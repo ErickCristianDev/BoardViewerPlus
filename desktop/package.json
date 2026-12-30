@@ -93,5 +93,5 @@
     "start": "electron .",
     "icon": "python3 make-icon.py"
   },
-  "version": "22.0.0"
+  "version": "23.0.0"
 }

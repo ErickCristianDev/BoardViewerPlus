@@ -15,6 +15,19 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
 
 ## ✨ Recursos
 
+- **⇄ Comparar duas placas (v23)**: aba **Comparar** (tecla `V` ou
+  Ferramentas → Comparar…) abre uma **segunda placa** — doadora, outra
+  revisão ou variante — e lista tudo que muda em relação à aberta:
+  componentes que só existem de um lado, **valor/lado/nº de pinos**
+  diferentes, redes que somem/aparecem/mudam de tamanho e **pinos que
+  trocaram de rede**, com resumo (em comum × idênticos × diferenças),
+  filtros Componentes/Redes/Pinos, clique p/ localizar na placa aberta
+  e exportação **CSV/TXT**. Trocar a placa principal recalcula a
+  comparação. Antes de transplantar peça da doadora ou confiar num
+  boardview de revisão vizinha, você vê onde eles divergem. Comparação
+  por referência/nome de rede (posição física não é comparada: cada
+  formato tem origem/escala própria)
+
 - **Abrir arquivo** pelo botão ou **arrastando e soltando** na página
 - **🔧 Bancada de diagnóstico (v22)**: aba **Bancada** (tecla `B` ou
   Ferramentas → Bancada) com três ferramentas de reparo: **caça-curto**
@@ -307,6 +320,7 @@ node test/file-search.test.js
 node test/power.test.js
 node test/export.test.js
 node test/bench.test.js
+node test/compare.test.js
 ```
 
 Eles cobrem BRD2, BVR1, BVR3, BDV/ASC (texto e codificado), BRD clássico
@@ -340,6 +354,7 @@ BoardViewerPlus/
 ├── js/file-search.js   # busca no GitHub + download e abertura no app
 ├── js/power.js         # árvore/filtros/checklist/diagnóstico de alimentações
 ├── js/export.js        # exportação: CSVs, relatório TXT/HTML e PDF (também roda no Node)
+├── js/compare.js       # comparação de duas placas: componentes/redes/pinos (também roda no Node)
 ├── examples/           # exemplos .brd, .bvr, .cad, .kicad_pcb, EAGLE, .ipc e .pos
 ├── desktop/            # executável desktop (Electron + electron-builder)
 │   ├── main.js         #   janela nativa que abre o index.html
@@ -354,6 +369,17 @@ BoardViewerPlus/
 ```
 
 ## 📝 Changelog
+
+### v23 (comparação de placas: doadora/revisão)
+- **Aba ⇄ Comparar** (tecla `V`, Ferramentas → Comparar…): abre uma
+  segunda placa em qualquer formato suportado e compara com a aberta —
+  componentes só de um lado, valor/lado/número de pinos alterados,
+  redes exclusivas ou com tamanho diferente e pinos que trocaram de
+  rede; resumo com contagens, filtros por tipo, busca na lista, clique
+  localiza na placa aberta e exporta **CSV/TXT** p/ guardar junto do
+  serviço. Lógica pura em `js/compare.js` + `test/compare.test.js`;
+  smoke de interface no Electron (aba abre, sem erro de console)
+- Versão desktop 23.0.0
 
 ### v22 (bancada de diagnóstico + Gerber/Excellon)
 - **Aba 🔧 Bancada** (tecla `B`, Ferramentas → Bancada): **caça-curto**

@@ -495,3 +495,12 @@ body.density-comfortable input[type=search]{padding:8px 10px}
 .item-list li.bench-short,.item-list li.bench-missing{border-left-color:#f87171}
 .item-list li.bench-low,.item-list li.bench-high{border-left-color:#ffb300}
 .bench-path{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+/* comparação de placas (v23) */
+.item-list li.cmp-head{display:block;cursor:default;padding:8px}
+.cmp-summary{font-size:12px;line-height:1.5;margin:4px 0}
+.cmp-actions{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.item-list li.cmp-row{align-items:flex-start;cursor:pointer;border-left:3px solid var(--border)}
+.item-list li.cmp-onlyA{border-left-color:#f87171}
+.item-list li.cmp-onlyB{border-left-color:#35c26a}
+.item-list li.cmp-changed{border-left-color:#ffb300}
+.cmp-badge{font-size:10px;font-weight:700;border:1px solid var(--border-soft);border-radius:2px;padding:0 5px;white-space:nowrap}

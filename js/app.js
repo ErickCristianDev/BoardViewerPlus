@@ -22,7 +22,8 @@
     crosshair: true, mouseScreen: null, // mira em cruz do cursor (v11)
     selKind: '',            // o que foi selecionado por último: part|pin|net (v12)
     notes: {}, notesKey: '', pinByLabel: {}, // anotações de reparo (v12)
-    measurements: {}, measKey: '', benchNet: '', benchFrom: '' // bancada (v22)
+    measurements: {}, measKey: '', benchNet: '', benchFrom: '', // bancada (v22)
+    compareBoard: null, compareName: '', compareDiff: null, compareFilter: 'all' // comparação (v23)
   };
 
 
@@ -2017,6 +2018,133 @@
     });
   }
 
+
+  /* ---------- comparação de placas (v23) ---------- */
+  function openCompareFile(file) {
+    if (!file) return;
+    file.arrayBuffer().then(function (buf) {
+      return window.BoardParser.parseBoardAsync(new Uint8Array(buf), file.name, {
+        fzKey: storedKey('fzKey'), caeKey: storedKey('caeKey')
+      });
+    }).then(function (board) {
+      state.compareBoard = board; state.compareName = file.name;
+      state.compareDiff = window.BoardCompare.compareBoards(
+        state.board, board, state.fileName, file.name);
+      setTab('compare');
+      toast('Comparação pronta: ' + state.compareDiff.summary.totalDiffs +
+        ' diferenças entre “' + state.fileName + '” e “' + file.name + '”.', true);
+    }).catch(function (e) {
+      toast('Não consegui abrir a outra placa “' + file.name + '”: ' + e.message);
+    });
+  }
+  function renderCompareList(ul, q) {
+    ul.innerHTML = '';
+    var C = window.BoardCompare;
+    var head = document.createElement('li');
+    head.className = 'cmp-head';
+    if (!C) { head.textContent = 'Módulo de comparação não carregou.'; ul.appendChild(head); return; }
+    var diff = state.compareDiff;
+    var html = '<strong>Comparar com outra placa</strong>' +
+      '<div class="cmp-summary">Abra a placa <b>doadora</b> ou de <b>outra revisão</b> ' +
+      'e veja o que muda em componentes, redes e pinos — antes de transplantar ' +
+      'peça ou confiar num boardview vizinho.</div>';
+    if (diff) {
+      var sm = diff.summary;
+      html += '<div class="cmp-summary"><b>A (aberta):</b> ' + esc(diff.nameA) +
+        ' · ' + sm.partsA + ' comp. / ' + sm.netsA + ' redes<br>' +
+        '<b>B (outra):</b> ' + esc(diff.nameB) + ' · ' + sm.partsB +
+        ' comp. / ' + sm.netsB + ' redes<br>' +
+        'Em comum: ' + sm.commonParts + ' componentes (' + sm.identicalParts +
+        ' idênticos), ' + sm.commonNets + ' redes · <b>' + sm.totalDiffs +
+        ' diferenças</b></div>';
+    }
+    html += '<div class="cmp-actions">' +
+      '<label class="btn primary" for="compareInput">' +
+      (diff ? 'Trocar a outra placa…' : 'Abrir a outra placa…') + '</label>';
+    if (diff) {
+      html += '<button type="button" class="btn" id="cmpCsv">⬇ CSV</button>' +
+        '<button type="button" class="btn" id="cmpTxt">⬇ TXT</button>' +
+        '<button type="button" class="btn" id="cmpClear">Limpar</button></div>' +
+        '<div class="bench-chips" style="margin-top:6px">' +
+        [['all', 'Tudo'], ['parts', 'Componentes'], ['nets', 'Redes'], ['pins', 'Pinos']]
+          .map(function (f) {
+            return '<button type="button" class="bench-chip' +
+              (state.compareFilter === f[0] ? ' active' : '') +
+              '" data-cmp-filter="' + f[0] + '">' + f[1] + '</button>';
+          }).join('') + '</div>';
+    } else html += '</div>';
+    head.innerHTML = html;
+    ul.appendChild(head);
+    head.querySelectorAll('[data-cmp-filter]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        state.compareFilter = btn.getAttribute('data-cmp-filter'); renderList();
+      });
+    });
+    var csvBtn = head.querySelector('#cmpCsv'), txtBtn = head.querySelector('#cmpTxt'),
+        clearBtn = head.querySelector('#cmpClear');
+    if (csvBtn) csvBtn.addEventListener('click', function () {
+      downloadBlob('comparacao.csv', new Blob([C.toCSV(diff)],
+        { type: 'text/csv;charset=utf-8' }));
+    });
+    if (txtBtn) txtBtn.addEventListener('click', function () {
+      downloadText('comparacao.txt', C.toText(diff));
+    });
+    if (clearBtn) clearBtn.addEventListener('click', function () {
+      state.compareBoard = null; state.compareName = ''; state.compareDiff = null;
+      renderList();
+    });
+    if (!diff) return;
+    var rows = [];
+    if (state.compareFilter === 'all' || state.compareFilter === 'parts')
+      diff.partDiffs.forEach(function (d) {
+        rows.push({ cls: 'cmp-' + d.type, badge: d.type === 'onlyA' ? 'só em A'
+          : d.type === 'onlyB' ? 'só em B' : 'alterado',
+          label: d.name, meta: d.detail, act: function () {
+            var i = state.board.parts.findIndex(function (p) {
+              return p.name.toUpperCase() === d.name.toUpperCase(); });
+            if (i >= 0) { selectPart(i, true); setTab('compare'); }
+            else toast(d.name + ' não existe na placa aberta (só na outra).', true);
+          } });
+      });
+    if (state.compareFilter === 'all' || state.compareFilter === 'nets')
+      diff.netDiffs.forEach(function (d) {
+        rows.push({ cls: 'cmp-' + d.type, badge: 'rede ' + (d.type === 'onlyA'
+          ? 'só em A' : d.type === 'onlyB' ? 'só em B' : 'alterada'),
+          label: d.name, meta: d.detail, act: function () {
+            if (state.nets.some(function (n) { return n.name === d.name; })) {
+              selectNet(d.name, true); setTab('compare');
+            } else toast('Rede ' + d.name + ' não existe na placa aberta.', true);
+          } });
+      });
+    if (state.compareFilter === 'all' || state.compareFilter === 'pins')
+      diff.pinDiffs.forEach(function (d) {
+        rows.push({ cls: 'cmp-changed', badge: 'pino',
+          label: d.part + '.' + d.pin, meta: d.netA + ' → ' + d.netB,
+          act: function () {
+            var i = state.pinByLabel[d.part + '.' + d.pin];
+            if (i != null) { selectPin(i, true); setTab('compare'); }
+          } });
+      });
+    if (!rows.length) {
+      var li = document.createElement('li');
+      li.className = 'cmp-head';
+      li.innerHTML = '✔ Nenhuma diferença neste filtro — placas iguais por ' +
+        'nome/valor/lado/pinos/redes.';
+      ul.appendChild(li); return;
+    }
+    rows.filter(function (r) {
+      return !q || (r.label + ' ' + r.meta).toLowerCase().indexOf(q) !== -1;
+    }).slice(0, 800).forEach(function (r) {
+      var li = document.createElement('li');
+      li.className = 'cmp-row ' + r.cls;
+      li.innerHTML = '<span class="bench-main"><strong>' + esc(r.label) +
+        '</strong><br><span class="meta">' + esc(r.meta) + '</span></span>' +
+        '<span class="cmp-badge">' + esc(r.badge) + '</span>';
+      li.addEventListener('click', r.act);
+      ul.appendChild(li);
+    });
+  }
+
   function renderList() {
     var ul = $('itemList'), b = state.board;
     $('partCount').textContent = b ? '(' + b.parts.length + ')' : '';
@@ -2024,6 +2152,9 @@
     $('powerCount').textContent = b ? '(' + state.rails.length + ')' : '';
     var nc = $('noteCount');
     if (nc) nc.textContent = b ? '(' + window.BoardNotes.list(state.notes).length + ')' : '';
+    var cc = $('compareCount');
+    if (cc) cc.textContent = state.compareDiff
+      ? '(' + state.compareDiff.summary.totalDiffs + ')' : '';
     var bc = $('benchCount');
     if (bc) bc.textContent = b && window.BoardBench ? '(' + window.BoardBench.listMeasurements(state.measurements).length + ')' : '';
     if (!b) { ul.innerHTML = ''; return; }
@@ -2031,6 +2162,7 @@
     if (state.tab === 'power') { renderPowerList(ul, q); return; }
     if (state.tab === 'notes') { renderNotesList(ul, q); return; }
     if (state.tab === 'bench') { renderBenchList(ul, q); return; }
+    if (state.tab === 'compare') { renderCompareList(ul, q); return; }
     var items = state.tab !== 'nets'
       ? b.parts.map(function (p, i) {
           return { label: p.name, meta: (window.BoardNotes.get(state.notes, 'part', p.name) ? '◆ nota · ' : '') + (p.value ? p.value + ' · ' : '') + p.side + ' · ' + partPins(i).length + ' pinos',
@@ -2131,6 +2263,9 @@
     try { state.measurements = window.BoardBench ? window.BoardBench.parseMeasurements(localStorage.getItem(state.measKey)) : {}; }
     catch (e) { state.measurements = {}; }
     state.benchNet = ''; state.benchFrom = '';
+    state.compareDiff = state.compareBoard && window.BoardCompare
+      ? window.BoardCompare.compareBoards(board, state.compareBoard, name, state.compareName)
+      : null;
     $('sideLabel').textContent = 'Topo';
     $('dropHint').style.display = 'none';
     $('fileInfo').textContent = name + ' — ' + board.format + ' · ' +
@@ -2506,6 +2641,10 @@
   $('tabPower').addEventListener('click', function () { setTab('power'); });
   $('tabNotes').addEventListener('click', function () { setTab('notes'); });
   $('tabBench').addEventListener('click', function () { setTab('bench'); });
+  $('tabCompare').addEventListener('click', function () { setTab('compare'); });
+  $('compareInput').addEventListener('change', function (e) {
+    openCompareFile(e.target.files[0]); e.target.value = '';
+  });
   $('powerBtn').addEventListener('click', function () { setAllPower(!state.allPower); });
   function setTab(tab) {
     state.tab = tab;
@@ -2514,6 +2653,7 @@
     $('tabPower').classList.toggle('active', tab === 'power');
     $('tabNotes').classList.toggle('active', tab === 'notes');
     $('tabBench').classList.toggle('active', tab === 'bench');
+    $('tabCompare').classList.toggle('active', tab === 'compare');
     renderList();
   }
   $('listFilter').addEventListener('input', renderList);
@@ -2671,6 +2811,7 @@
       case 'c': setCrosshair(!state.crosshair); break;
       case 'n': focusNoteEditor(); break;
       case 'b': setTab('bench'); break;
+      case 'v': setTab('compare'); break;
       case ',': if (window.__openPrefs) window.__openPrefs(); break;
       case 'x': fit(); break;
       case '/': e.preventDefault(); $('search').focus(); break;
@@ -2779,6 +2920,13 @@
       closeMenus();
       if (document.body.classList.contains('hide-left')) togglePanel('left');
       setPowerView(item.getAttribute('data-power-view'));
+    });
+  });
+  document.querySelectorAll('[data-compare]').forEach(function (item) {
+    item.addEventListener('click', function () {
+      closeMenus();
+      if (document.body.classList.contains('hide-left')) togglePanel('left');
+      setTab('compare');
     });
   });
   document.querySelectorAll('[data-bench]').forEach(function (item) {
