@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>BoardViewer Plus — visualizador de placas</title>
-<meta name="description" content="Visualizador de arquivos boardview (.brd, .bvr, .bv, .cad, .pcb, .cst, .fz, .kicad_pcb, EAGLE XML, IPC-D-356) moderno, direto no navegador. Inspirado no OpenBoardView.">
+<meta name="description" content="Visualizador de arquivos boardview (.brd, .bvr, .bv, .cad, .pcb, .cst, .fz, .kicad_pcb, EAGLE XML, IPC-D-356, Pick & Place .pos/.csv) moderno, direto no navegador. Inspirado no OpenBoardView.">
 <link rel="stylesheet" href="css/style.css">
 <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
 </head>
@@ -19,6 +19,7 @@
       <button class="menu-btn" type="button" data-menu="menuFile" aria-haspopup="true" aria-expanded="false">Arquivo</button>
       <div class="menu-drop" id="menuFile" role="menu" hidden>
         <label class="menu-item" for="fileInput" role="menuitem">Abrir arquivo…<span class="menu-key">Ctrl+O</span></label>
+        <button class="menu-item" type="button" data-file-search role="menuitem">Procurar boardview/esquemático…<span class="menu-key">Ctrl+K</span></button>
         <button class="menu-item" type="button" data-action="demoBtn" role="menuitem">Placa de demonstração</button>
         <div class="menu-sep"></div>
         <button class="menu-item" type="button" data-action="csvPartsBtn" role="menuitem">Exportar componentes (CSV)</button>
@@ -54,7 +55,11 @@
       <div class="menu-drop" id="menuTools" role="menu" hidden>
         <button class="menu-item" type="button" data-action="measureBtn" role="menuitem">Medir distância entre pinos<span class="menu-key">M</span></button>
         <button class="menu-item" type="button" data-action="powerBtn" role="menuitem">Alimentações principais<span class="menu-key">P</span></button>
+        <button class="menu-item" type="button" data-power-view="tree" role="menuitem">Árvore de alimentações (quem gera cada tensão)<span class="menu-key">T</span></button>
+        <button class="menu-item" type="button" data-power-view="check" role="menuitem">Checklist de medição das tensões<span class="menu-key">K</span></button>
+        <button class="menu-item" type="button" data-power-view="diag" role="menuitem">Diagnóstico: LED de carga / sem vídeo<span class="menu-key">G</span></button>
         <button class="menu-item" type="button" data-focus-search role="menuitem">Buscar componente ou rede<span class="menu-key">/</span></button>
+        <button class="menu-item" type="button" data-file-search role="menuitem">Procurar boardview/esquemático…<span class="menu-key">Ctrl+K</span></button>
         <button class="menu-item" type="button" data-note-action="edit" role="menuitem">Anotar seleção (nota de reparo)<span class="menu-key">N</span></button>
         <button class="menu-item" type="button" data-note-action="list" role="menuitem">Ver notas desta placa</button>
         <div class="menu-sep"></div>
@@ -77,7 +82,8 @@
 <!-- ===== Toolbar de ícones compacta ===== -->
 <div class="toolbar" role="toolbar" aria-label="Ferramentas">
   <label class="tool primary" for="fileInput" title="Abrir arquivo de placa"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="tool-label">Abrir</span></label>
-  <input type="file" id="fileInput" accept=".brd,.bvr,.bv,.bdv,.asc,.cad,.gencad,.pcb,.ad,.cst,.fz,.cae,.kicad_pcb,.ipc,.d356" multiple hidden>
+  <input type="file" id="fileInput" accept=".brd,.bvr,.bv,.bdv,.asc,.cad,.gencad,.pcb,.ad,.cst,.fz,.cae,.kicad_pcb,.ipc,.d356,.pos,.csv" multiple hidden>
+  <button class="tool" id="fileSearchBtn" type="button" data-file-search title="Procurar arquivo boardview/esquemático pelo modelo da placa (Ctrl+K)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><span class="tool-label">Procurar</span></button>
   <button class="tool" id="demoBtn" type="button" title="Placa de demonstração"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 4 20 12 6 20" fill="currentColor" stroke="none"/></svg><span class="tool-label">Demo</span></button>
   <span class="sep"></span>
   <button class="tool wide" id="flipBtn" type="button" title="Virar a placa (Espaço)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v13M7 4L4 7M7 4l3 3M17 20V7M17 20l3-3M17 20l-3-3"/></svg><span id="sideLabel">Topo</span></button>
@@ -142,7 +148,7 @@
       <div class="drop-card">
         <div class="drop-icon"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M10 7V3M14 7V3M10 21v-4M14 21v-4M7 10H3M7 14H3M21 10h-4M21 14h-4"/></svg></div>
         <h2>Arraste um arquivo boardview aqui</h2>
-        <p>Formatos: <strong>.brd</strong> (BRD/BRD2/EAGLE XML), <strong>.bvr</strong> (BVR1/BVR3), <strong>.bv</strong> (BDV/ASC), <strong>.asc</strong> solto (selecione <strong>format.asc + pins.asc + nails.asc</strong> juntos), <strong>.cad</strong> (GenCAD/CAD), <strong>.pcb</strong> (AD ASCII), <strong>.cst</strong>, <strong>.kicad_pcb</strong> (KiCad), <strong>.ipc/.d356</strong> (IPC-D-356) e <strong>.fz/.cae</strong> (criptografado pede a chave em Ferramentas → Chave FZ)</p>
+        <p>Formatos: <strong>.brd</strong> (BRD/BRD2/EAGLE XML), <strong>.bvr</strong> (BVR1/BVR3), <strong>.bv</strong> (BDV/ASC), <strong>.asc</strong> solto (selecione <strong>format.asc + pins.asc + nails.asc</strong> juntos), <strong>.cad</strong> (GenCAD/CAD), <strong>.pcb</strong> (AD ASCII), <strong>.cst</strong>, <strong>.kicad_pcb</strong> (KiCad), <strong>.ipc/.d356</strong> (IPC-D-356), <strong>.pos/.csv</strong> (Pick &amp; Place/centroid) e <strong>.fz/.cae</strong> (criptografado pede a chave em Ferramentas → Chave FZ)</p>
         <p>ou use <strong>Arquivo → Placa de demonstração</strong> para testar sem arquivo.</p>
       </div>
     </div>
@@ -186,6 +192,8 @@
           <li><kbd>W A S D</kbd> / setas mover · roda do mouse zoom</li>
           <li><kbd>M</kbd> medir distância entre 2 pinos</li>
           <li><kbd>P</kbd> alimentações principais (todos os rails coloridos)</li>
+      <li><kbd>T</kbd> árvore de alimentações · <kbd>K</kbd> checklist de medição · <kbd>G</kbd> diagnóstico (LED de carga/sem vídeo) · <kbd>F</kbd> alternar filtro Todas/Entrada/Primárias/Secundárias/GND</li>
+          <li><kbd>T</kbd> árvore de alimentações · <kbd>K</kbd> checklist de medição · <kbd>G</kbd> diagnóstico (LED/sem vídeo) · <kbd>F</kbd> filtrar primárias/secundárias</li>
       <li><kbd>C</kbd> mira em cruz do cursor (liga/desliga)</li>
           <li><kbd>N</kbd> anotar seleção (nota de reparo salva por placa)</li>
           <li><kbd>Ctrl+,</kbd> configurações da interface</li>
@@ -243,6 +251,7 @@
       <li><kbd>W A S D</kbd> / setas mover · roda do mouse zoom · <kbd>+</kbd>/<kbd>−</kbd> zoom</li>
       <li><kbd>M</kbd> medir distância entre 2 pinos</li>
       <li><kbd>P</kbd> alimentações principais (todos os rails coloridos)</li>
+      <li><kbd>T</kbd> árvore de alimentações · <kbd>K</kbd> checklist de medição · <kbd>G</kbd> diagnóstico (LED de carga/sem vídeo) · <kbd>F</kbd> alternar filtro Todas/Entrada/Primárias/Secundárias/GND</li>
       <li><kbd>C</kbd> mira em cruz do cursor (liga/desliga)</li>
       <li><kbd>N</kbd> anotar seleção (nota de reparo) · aba ◆ Notas lista tudo</li>
       <li><kbd>Ctrl+,</kbd> ou <kbd>,</kbd> configurações da interface</li>
@@ -257,7 +266,7 @@
     </ul>
     <p class="muted" id="aboutText">BoardViewer Plus — visualizador de placas boardview inspirado no
       OpenBoardView (MIT), com código web original. Abre .brd (incl. EAGLE XML), .bvr, .bv/.bdv, .asc solto,
-      .cad (GenCAD/CAD), .pcb (AD ASCII), .cst, .kicad_pcb (KiCad), .ipc/.d356 (IPC-D-356) e .fz/.cae (criptografado pede a sua chave).</p>
+      .cad (GenCAD/CAD), .pcb (AD ASCII), .cst, .kicad_pcb (KiCad), .ipc/.d356 (IPC-D-356), .pos/.csv (Pick &amp; Place/centroid) e .fz/.cae (criptografado pede a sua chave).</p>
     <div class="modal-actions">
       <span class="spacer"></span>
       <button class="btn primary" id="closeHelpBtn" type="button">Fechar</button>
@@ -361,10 +370,40 @@
   </div>
 </div>
 
+<div id="fileSearchModal" class="modal-backdrop" hidden>
+  <div class="modal fs-modal" role="dialog" aria-modal="true" aria-labelledby="fileSearchTitle">
+    <div class="prefs-head fs-head">
+      <div><h2 id="fileSearchTitle">Procurar boardview / esquemático</h2>
+      <p>Digite o modelo da placa e abra a busca pronta no GitHub, no acervo de esquemáticos ou na web.</p></div>
+      <button class="icon-btn" id="closeFileSearchTopBtn" type="button" aria-label="Fechar busca">×</button>
+    </div>
+    <div class="fs-body">
+      <label class="field">Modelo da placa
+        <input type="search" id="fileSearchInput" placeholder="Ex.: ASUS H81M-E, LA-9981P, NM-A271…" autocomplete="off">
+      </label>
+      <div class="fs-history-wrap">
+        <span class="fs-history-label">Buscas recentes</span>
+        <div id="fileSearchHistory" class="fs-history"></div>
+      </div>
+      <div id="fileSearchResults" class="fs-results"></div>
+      <p class="fs-warning">⚠️ Os arquivos encontrados são de <strong>terceiros</strong> — confira a
+        origem, a licença e a revisão da placa antes de baixar ou usar. Este app não baixa
+        nada automaticamente: depois de baixar o arquivo, é só arrastar e soltar aqui (ou
+        <strong>Arquivo → Abrir</strong>) que ele abre normalmente.</p>
+    </div>
+    <div class="modal-actions prefs-actions">
+      <span class="spacer"></span>
+      <button class="btn primary" id="closeFileSearchBtn" type="button">Fechar</button>
+    </div>
+  </div>
+</div>
+
 <div id="toast" class="toast" hidden></div>
 
 <script src="js/parser.js"></script>
 <script src="js/notes.js"></script>
+<script src="js/power.js"></script>
 <script src="js/app.js"></script>
+<script src="js/file-search.js"></script>
 </body>
 </html>

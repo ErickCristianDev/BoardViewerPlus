@@ -16,6 +16,16 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
 ## ✨ Recursos
 
 - **Abrir arquivo** pelo botão ou **arrastando e soltando** na página
+- **🔎 Procurar boardview/esquemático (v17)**: botão **Procurar** na
+  toolbar, **Arquivo/Ferramentas → Procurar boardview/esquemático** ou
+  `Ctrl+K` — digite o modelo da placa (ex.: ASUS H81M-E, LA-9981P) e
+  abra buscas prontas no **GitHub** (arquivos `.brd/.bdv/.fz/.cad/.bvr`
+  e repositórios), no **acervo público de esquemáticos**
+  (`vietluu2020/laptop-motherboard-schematics-boardview-bios-archive`)
+  e na **web** (esquemático PDF/boardview). Histórico de buscas
+  recentes salvo no navegador. O app **não baixa nada** sozinho: os
+  arquivos são de terceiros (confira origem/licença/revisão) e, depois
+  de baixar, é só arrastar o arquivo para a janela
 - **ASC solto**: selecione/arraste `format.asc` + `pins.asc` (+ `nails.asc`)
   juntos, da mesma pasta, que a placa abre como um arquivo só
 - **Placa de demonstração embutida** — abre já carregada, dá pra testar sem arquivo
@@ -225,6 +235,7 @@ O parser tem testes automatizados (Node, sem dependências):
 ```bash
 node test/parser.test.js
 node test/notes.test.js
+node test/file-search.test.js
 ```
 
 Eles cobrem BRD2, BVR1, BVR3, BDV/ASC (texto e codificado), BRD clássico
@@ -253,6 +264,7 @@ BoardViewerPlus/
 ├── js/parser.js        # parser dos formatos (também roda no Node)
 ├── js/notes.js         # anotações de reparo por placa (também roda no Node)
 ├── js/app.js           # interface, canvas, busca, demo
+├── js/file-search.js   # busca de boardview/esquemático (links externos)
 ├── examples/           # exemplos .brd, .bvr, .cad, .kicad_pcb, EAGLE e .ipc
 ├── desktop/            # executável desktop (Electron + electron-builder)
 │   ├── main.js         #   janela nativa que abre o index.html
@@ -260,10 +272,28 @@ BoardViewerPlus/
 │   └── build/icon.png  #   ícone do app (gerado por make-icon.py)
 ├── .github/workflows/release.yml  # builda e publica os executáveis
 ├── test/parser.test.js # testes do parser
-└── test/notes.test.js  # testes das anotações
+├── test/notes.test.js  # testes das anotações
+└── test/file-search.test.js # testes da busca de arquivos
 ```
 
 ## 📝 Changelog
+
+### v17 (procurar boardview/esquemático)
+- **Busca de arquivos pelo modelo da placa**: botão **Procurar** na
+  toolbar, menus Arquivo/Ferramentas e atalho `Ctrl+K` abrem o painel
+  "Procurar boardview / esquemático" (pré-preenchido com o nome do
+  arquivo aberto, quando houver)
+- Buscas prontas em nova aba: **GitHub arquivos** (modelo +
+  `path:*.brd/.bdv/.fz/.cad/.bvr/.bv/.asc/.cst/.cae`), **GitHub
+  repositórios**, busca dentro do **acervo público**
+  `vietluu2020/laptop-motherboard-schematics-boardview-bios-archive`
+  (+ link para o acervo) e **web** (esquemático PDF e boardview)
+- **Histórico de buscas recentes** (até 10, sem duplicar) salvo só no
+  navegador, com limpar; Enter abre a primeira busca
+- Aviso na interface: arquivos são de **terceiros**, conferir
+  origem/licença/revisão; o app não baixa nada automaticamente —
+  baixou, arrasta para a janela que abre. Módulo `js/file-search.js`
+  com testes em `test/file-search.test.js`
 
 ### v16 (formato IPC-D-356A .ipc/.d356)
 - **Novo formato além dos do OpenBoardView**: a **netlist de teste

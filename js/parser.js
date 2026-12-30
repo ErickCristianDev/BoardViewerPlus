@@ -18,6 +18,8 @@
  *   - EAGLE XML 6+ (<eagle><drawing><board>, mm)       — .brd
  *   - IPC-D-356/356A (317 through / 327 SMD, netlist
  *     de teste elétrico, métrico ou imperial)         — .ipc/.d356
+ *   - Pick & Place / centroid (KiCad .pos, Altium/JLCPCB
+ *     CSV: referência, valor, pacote, X/Y, rotação, lado) — .pos/.csv
  *   - FZ/CAE (A!schema/S!dados separados por '!'): variante zlib pura
  *     (4 bytes LE + zlib) e variante RC6 criptografada (ASUS/ASRock),
  *     que exige a chave de 44 palavras do usuário — nenhuma chave é
@@ -1007,6 +1009,143 @@
       /^999\s*$/m.test(text);
   }
 
+  /* ---------------- Pick & Place / centroid ----------------
+   * Lista de montagem (KiCad .pos, Altium, JLCPCB e afins): só traz
+   * referência, valor, pacote, centro X/Y, rotação e lado — sem pinos
+   * nem redes, e não inventamos nenhum. A caixa desenhada é estimada
+   * pelo nome do pacote (0805, SOT-23…) só para localizar a peça;
+   * pacote desconhecido vira caixa genérica de 3x3 mm. Coordenadas
+   * convertidas para µm (mm x1000, mil x25,4, polegada x25400). */
+  function ppNorm(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''); }
+  function ppSplit(line, delim) {
+    if (!delim) return (line.match(/"[^"]*"|\S+/g) || [])
+      .map(function (f) { return f.replace(/^"|"$/g, ''); });
+    var out = [], cur = '', quoted = false;
+    for (var i = 0; i < line.length; i++) {
+      var c = line[i];
+      if (quoted) {
+        if (c === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+        else if (c === '"') quoted = false;
+        else cur += c;
+      } else if (c === '"') quoted = true;
+      else if (c === delim) { out.push(cur.trim()); cur = ''; }
+      else cur += c;
+    }
+    out.push(cur.trim());
+    return out;
+  }
+  function ppHeaderMap(fields) {
+    var alias = {
+      ref: ['ref', 'designator', 'reference', 'component', 'part', 'refdes'],
+      value: ['val', 'value', 'comment'],
+      pkg: ['package', 'footprint'],
+      x: ['posx', 'midx', 'centerx', 'centerxmm', 'centerxmil', 'centerxinch', 'x'],
+      y: ['posy', 'midy', 'centery', 'centerymm', 'centerymil', 'centeryinch', 'y'],
+      rot: ['rot', 'rotation', 'angle'],
+      side: ['side', 'layer']
+    };
+    var map = {};
+    fields.forEach(function (f, i) {
+      var n = ppNorm(f);
+      Object.keys(alias).forEach(function (k) {
+        if (map[k] === undefined && alias[k].indexOf(n) !== -1) map[k] = i;
+      });
+    });
+    return (map.ref !== undefined && map.x !== undefined && map.y !== undefined &&
+      (map.pkg !== undefined || map.value !== undefined ||
+       map.side !== undefined || map.rot !== undefined)) ? map : null;
+  }
+  function ppDelim(line) {
+    if (line.indexOf('\t') !== -1) return '\t';
+    if (line.indexOf(',') !== -1) return ',';
+    if (line.indexOf(';') !== -1) return ';';
+    return null;
+  }
+  function ppFindHeader(lines) {
+    for (var i = 0; i < Math.min(lines.length, 40); i++) {
+      var clean = lines[i].replace(/^\s*#+\s*/, '');
+      var delim = ppDelim(clean);
+      var map = ppHeaderMap(ppSplit(clean, delim));
+      if (map) return { index: i, delim: delim, map: map, header: clean };
+    }
+    return null;
+  }
+  function ppCoord(v, scale) {
+    var s = String(v == null ? '' : v).trim();
+    var n = parseFloat(s.replace(',', '.'));
+    if (isNaN(n)) return null;
+    if (/mm$/i.test(s)) return n * 1000;
+    if (/mil$/i.test(s)) return n * 25.4;
+    if (/(in|inch|")$/i.test(s)) return n * 25400;
+    return n * scale;
+  }
+  function ppPackageSize(pkg) { // mm, estimativa só p/ desenhar a caixa
+    var p = String(pkg || '').toUpperCase();
+    var chip = { '01005': [0.4, 0.2], '0201': [0.6, 0.3], '0402': [1.0, 0.5],
+      '0603': [1.6, 0.8], '0805': [2.0, 1.25], '1206': [3.2, 1.6],
+      '1210': [3.2, 2.5], '2010': [5.0, 2.5], '2512': [6.3, 3.2] };
+    for (var k in chip) if (p.indexOf(k) !== -1) return chip[k];
+    if (/SOT-?23/.test(p)) return [2.9, 2.4];
+    if (/SOT-?223/.test(p)) return [6.5, 3.5];
+    if (/SOIC|SO-?8|SOP-?8/.test(p)) return [5.0, 4.0];
+    if (/QFN|DFN/.test(p)) return [5.0, 5.0];
+    if (/BGA/.test(p)) return [10.0, 10.0];
+    if (/DIP/.test(p)) return [7.6, 6.4];
+    if (/TO-?220/.test(p)) return [10.0, 4.5];
+    return [3.0, 3.0];
+  }
+  function parsePickPlace(text) {
+    var board = emptyBoard('Pick&Place');
+    var lines = text.split(/\r?\n/);
+    var scale = 1000; // padrão mm -> µm
+    var unit = text.match(/Unit\s*=\s*(mm|inch|mil)/i);
+    if (unit) scale = unit[1].toLowerCase() === 'inch' ? 25400
+      : unit[1].toLowerCase() === 'mil' ? 25.4 : 1000;
+    var found = ppFindHeader(lines);
+    if (!found) throw new Error('Arquivo Pick & Place sem cabeçalho ' +
+      'reconhecível (esperado Ref/Designator, PosX/Mid X, PosY/Mid Y…).');
+    if (/\(mil\)/i.test(found.header)) scale = 25.4;
+    else if (/\(inch\)/i.test(found.header)) scale = 25400;
+    var map = found.map;
+    for (var i = found.index + 1; i < lines.length; i++) {
+      var line = lines[i].trim();
+      if (!line || line.charAt(0) === '#') continue;
+      var f = ppSplit(line, found.delim);
+      var name = (f[map.ref] || '').trim();
+      var x = ppCoord(f[map.x], scale), y = ppCoord(f[map.y], scale);
+      if (!name || x === null || y === null) continue;
+      var pkg = map.pkg !== undefined ? (f[map.pkg] || '').trim() : '';
+      var rot = map.rot !== undefined ? num(f[map.rot]) : 0;
+      var sideTxt = map.side !== undefined ? String(f[map.side] || '') : '';
+      var side = /bottom|bot|back|b\.cu/i.test(sideTxt) ? 'bottom' : 'top';
+      var size = ppPackageSize(pkg);
+      var swap = Math.abs(Math.sin(rot * Math.PI / 180)) > 0.7;
+      var w = (swap ? size[1] : size[0]) * 1000 / 2;
+      var h = (swap ? size[0] : size[1]) * 1000 / 2;
+      board.parts.push({
+        name: name, side: side, type: 'SMD',
+        value: map.value !== undefined ? (f[map.value] || '').trim() : '',
+        package: pkg, rotation: rot,
+        p1: { x: x - w, y: y - h }, p2: { x: x + w, y: y + h }
+      });
+    }
+    if (board.parts.length) {
+      var xs = [], ys = [];
+      board.parts.forEach(function (p) { xs.push(p.p1.x, p.p2.x); ys.push(p.p1.y, p.p2.y); });
+      var m = 2000;
+      board.outline = [
+        { x: Math.min.apply(null, xs) - m, y: Math.min.apply(null, ys) - m },
+        { x: Math.max.apply(null, xs) + m, y: Math.min.apply(null, ys) - m },
+        { x: Math.max.apply(null, xs) + m, y: Math.max.apply(null, ys) + m },
+        { x: Math.min.apply(null, xs) - m, y: Math.max.apply(null, ys) + m }];
+    }
+    return board;
+  }
+  function looksLikePickPlace(text, ext) {
+    if (ext === 'pos' && /Module positions/i.test(text)) return true;
+    return !!ppFindHeader(text.split(/\r?\n/));
+  }
+
   /* ---------------- CST binário ---------------- */
   function parseCST(bytes) {
     var board = emptyBoard('CST');
@@ -1376,10 +1515,11 @@
           text = decoded;
       }
     }
-    if ((text.indexOf('(kicad_pcb') !== -1 || /<eagle[\s>]/.test(text)) && u8) // UTF-8 (rede com acento)
+    if ((text.indexOf('(kicad_pcb') !== -1 || /<eagle[\s>]/.test(text) || ext === 'pos' || ext === 'csv') && u8) // UTF-8 (rede com acento)
       text = new TextDecoder('utf-8').decode(u8);
     var board = null;
     if (looksLikeIPC356(text, ext)) board = parseIPC356(text);
+    else if (looksLikePickPlace(text, ext)) board = parsePickPlace(text);
     else if (/<eagle[\s>]/.test(text)) board = parseEagle(text);
     else if (text.indexOf('(kicad_pcb') !== -1) board = parseKiCad(text);
     else if (text.indexOf('BVRAW_FORMAT_3') !== -1) board = parseBVR3(text);
@@ -1401,7 +1541,7 @@
     if (!board) throw new Error('Formato não reconhecido. Suportados: BRD/BRD2 (.brd), ' +
       'BVR1/BVR3 (.bvr), BDV/ASC (.bv) e ASC solto (format.asc+pins.asc juntos), ' +
       'GenCAD e CAD (.cad), AD Protel/Altium ASCII (.pcb), ' +
-      'CST (.cst), KiCad (.kicad_pcb), EAGLE XML (.brd), IPC-D-356 (.ipc/.d356) e FZ/CAE (.fz/.cae, criptografado exige a chave nas configurações).');
+      'CST (.cst), KiCad (.kicad_pcb), EAGLE XML (.brd), IPC-D-356 (.ipc/.d356), Pick & Place/centroid (.pos/.csv) e FZ/CAE (.fz/.cae, criptografado exige a chave nas configurações).');
     return finish(board);
   }
 
@@ -1447,7 +1587,7 @@
               parseBVR3: parseBVR3, parseBDV: parseBDV, decodeBDV: decodeBDV,
               parseASCSet: parseASCSet,
               parseBRD: parseBRD, decodeBRD: decodeBRD, parseCAD: parseCAD,
-              parseGenCAD: parseGenCAD, parseAD: parseAD, parseCST: parseCST, parseKiCad: parseKiCad, parseEagle: parseEagle, parseIPC356: parseIPC356,
+              parseGenCAD: parseGenCAD, parseAD: parseAD, parseCST: parseCST, parseKiCad: parseKiCad, parseEagle: parseEagle, parseIPC356: parseIPC356, parsePickPlace: parsePickPlace,
               parseFZ: parseFZ, parseFZAsync: parseFZAsync, parseFZText: parseFZText,
               parseFZKey: parseFZKey, checkFZKey: checkFZKey,
               fzRc6Crypt: fzRc6Crypt };

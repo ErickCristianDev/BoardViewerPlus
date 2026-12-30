@@ -17,6 +17,8 @@
     nets: [],               // [{name, pins:[idx]}]
     rails: [], railByNet: {}, // alimentações detectadas (v8)
     selRail: '', allPower: false,
+    powerFilter: 'all', powerView: 'tree', powerAnalysis: null, // v17
+    powerChecks: {}, checksKey: '',
     crosshair: true, mouseScreen: null, // mira em cruz do cursor (v11)
     selKind: '',            // o que foi selecionado por último: part|pin|net (v12)
     notes: {}, notesKey: '', pinByLabel: {} // anotações de reparo (v12)
@@ -270,6 +272,18 @@
     twoPin('C4', 7000, 5600, 'top', '+12V', 'GND', '22uF');
     twoPin('C5', 5400, 5600, 'top', '+1V8', 'GND', '10uF');
     twoPin('L2', 6600, 5000, 'top', '+5V', 'VCORE', '1uH');
+    // v17: cadeia completa p/ árvore/checklist/diagnóstico da demo
+    chip('PU3', 8800, 4200, 900, 800, 'top', 2, 3, function (n) { return ['VIN_19V', 'GND', 'PPBUS_G3H', 'PPBUS_G3H', 'GND', 'ACOK'][n - 1]; });
+    parts[parts.length - 1].value = 'charger BQ';
+    chip('PU4', 7200, 4200, 1000, 800, 'top', 2, 4, function (n) { return ['VIN_19V', 'GND', '3VALW', '5VALW', '3VALW', 'GND', '5VALW', 'PWRGOOD'][n - 1]; });
+    chip('UEC1', 5200, 6400, 900, 800, 'top', 2, 3, function (n) { return ['3VALW', 'GND', 'ACIN', 'ACOK', 'LED_CHG#', 'PLTRST#'][n - 1]; });
+    parts[parts.length - 1].value = 'EC/KBC';
+    twoPin('LED1', 4200, 6400, 'top', 'LED_CHG#', 'GND', 'LED');
+    twoPin('C6', 6600, 4200, 'top', '3VALW', 'GND', '22uF');
+    twoPin('C7', 6600, 4800, 'top', '5VALW', 'GND', '22uF');
+    twoPin('Y1', 3000, 6400, 'top', 'CLK_25M', 'GND', '25MHz');
+    chip('U5', 1600, 6400, 1100, 800, 'top', 2, 4, function (n) { return ['VCORE', 'GND', '+1V8', 'EDP_TX', 'PWRGOOD', 'PLTRST#', 'HDMI_TX', 'GND'][n - 1]; });
+    parts[parts.length - 1].value = 'GPU';
     return {
       format: 'DEMO',
       outline: [{ x: 0, y: 0 }, { x: 10200, y: 0 }, { x: 10200, y: 7600 }, { x: 9200, y: 7600 },
@@ -447,6 +461,18 @@
              a.name.localeCompare(b.name);
     });
     state.rails.forEach(function (rail, i) { rail.color = railColor(rail, i); });
+    // v17: categoria primária/secundária, quem gera, árvore e sequência
+    state.powerAnalysis = window.BoardPower
+      ? window.BoardPower.analyze(state.board, state.rails) : null;
+  }
+  function filteredRails() {
+    if (!window.BoardPower || state.powerFilter === 'all') return state.rails;
+    return window.BoardPower.filterRails(state.rails, state.powerFilter);
+  }
+  function categoryBadge(rail) {
+    if (!rail.category) return '';
+    return '<span class="cat-badge cat-' + rail.category + '" title="Classificação inferida: ' +
+      esc(rail.categoryReason || '') + '">' + esc(rail.categoryLabel) + '</span>';
   }
   // Caminho sugerido do rail: começa no conector/entrada (ou na borda da
   // placa) e visita os componentes pelo vizinho mais próximo. É um guia
@@ -506,7 +532,7 @@
   }
   function fmtDist(a, b) {
     var d = Math.hypot(a.x - b.x, a.y - b.y);
-    var scaled = /BVR|BDV|ASC|CAD|GenCAD|KiCad|EAGLE|IPC/.test(state.board.format); // unidades ~µm
+    var scaled = /BVR|BDV|ASC|CAD|GenCAD|KiCad|EAGLE|IPC|Pick/.test(state.board.format); // unidades ~µm
     if (scaled) return (d / 1000).toFixed(2) + ' mm (' + Math.round(d) + ' un.)';
     if (/^(FZ|CAE)$/.test(state.board.format)) // coordenadas em thou
       return (d * 0.0254).toFixed(2) + ' mm (' + Math.round(d) + ' thou)';
@@ -677,7 +703,7 @@
   function drawPowerOverlay(r) {
     if (!state.board || (!state.allPower && !state.selRail)) return;
     var b = state.board, showPath = $('showPowerPath').checked;
-    var rails = state.allPower ? state.rails
+    var rails = state.allPower ? filteredRails()
       : [state.railByNet[state.selRail]].filter(Boolean);
     // caminhos primeiro (atrás dos anéis dos pinos)
     if (showPath && $('showRatsnest').checked)
@@ -1193,7 +1219,7 @@
 
   function fmtCoord(v) {
     if (!state.board) return '—';
-    if (/BVR|BDV|ASC|CAD|GenCAD|KiCad|EAGLE|IPC/.test(state.board.format)) return (v / 1000).toFixed(2) + ' mm';
+    if (/BVR|BDV|ASC|CAD|GenCAD|KiCad|EAGLE|IPC|Pick/.test(state.board.format)) return (v / 1000).toFixed(2) + ' mm';
     if (/^(FZ|CAE)$/.test(state.board.format)) return (v * 0.0254).toFixed(2) + ' mm';
     return Math.round(v) + ' un.';
   }
@@ -1201,7 +1227,7 @@
     var zoomEl = $('sbZoom'); if (!zoomEl) return;
     zoomEl.textContent = 'Zoom ' + (state.fitScale ? Math.round(state.scale / state.fitScale * 100) : 100) + '%';
     $('sbSide').textContent = state.side === 'top' ? 'Lado superior (top)' : 'Lado inferior (bottom)';
-    $('sbSel').textContent = state.allPower ? '⚡ Todas as alimentações (' + state.rails.length + ' rails)'
+    $('sbSel').textContent = state.allPower ? '⚡ Alimentações (' + filteredRails().length + ' de ' + state.rails.length + ' rails)'
       : state.selRail ? '⚡ Alimentação: ' + state.selRail
       : state.selNet ? 'Rede: ' + state.selNet
       : state.selPart >= 0 && state.board && state.board.parts[state.selPart]
@@ -1271,14 +1297,30 @@
     $('powerBtn').classList.remove('active');
     selectNet(name, false);
     var rail = state.railByNet[name];
-    if (rail) toast('Alimentação ' + name + ': ' + rail.pins.length + ' pinos em ' +
-      rail.parts.length + ' componentes. Linha tracejada = caminho sugerido pelos pinos (guia visual, não é a trilha real).', true);
+    if (rail) toast('Alimentação ' + name + ' (' + (rail.categoryLabel || rail.group) +
+      ', esperado ' + (rail.expected || '?') + ')' +
+      (rail.generator ? ' · gerada por ' + state.board.parts[rail.generator.part].name + ' (inferido)' : '') +
+      ': ' + rail.pins.length + ' pinos em ' + rail.parts.length +
+      ' componentes. Guia inferido pelos pinos/redes, não é o esquema.', true);
   }
   function setAllPower(on) {
     state.allPower = on;
     $('powerBtn').classList.toggle('active', on);
     if (on) setTab('power');
-    renderList(); draw();
+    renderList(); draw(); updateStatus();
+  }
+  function setPowerFilter(filter) {
+    state.powerFilter = filter;
+    if (state.tab !== 'power') setTab('power'); else renderList();
+    draw(); updateStatus();
+  }
+  function setPowerView(view) {
+    state.powerView = view;
+    if (state.tab !== 'power') setTab('power'); else renderList();
+  }
+  function savePowerChecks() {
+    try { localStorage.setItem(state.checksKey, JSON.stringify(state.powerChecks)); }
+    catch (e) { /* sem localStorage: vale só nesta sessão */ }
   }
   function clearSelection() {
     state.selPart = -1; state.selPin = -1; state.selNet = ''; state.selKind = '';
@@ -1315,10 +1357,58 @@
     if (state.selRail && state.railByNet[state.selRail]) {
       var rail = state.railByNet[state.selRail];
       var stops = powerPath(rail);
+      function partChip(i, prefix) {
+        return '<button type="button" class="chip" data-part="' + i + '">' +
+          esc(prefix || '') + esc(b.parts[i].name) +
+          (b.parts[i].value ? ' · ' + esc(b.parts[i].value) : '') + '</button>';
+      }
+      function keyLine(label, idxs) {
+        if (!idxs.length) return '';
+        return '<div class="rail-line"><span>' + label + ':</span><div class="path-chips">' +
+          idxs.slice(0, 10).map(function (i) { return partChip(i); }).join('') +
+          (idxs.length > 10 ? '<span class="chip">+' + (idxs.length - 10) + '…</span>' : '') +
+          '</div></div>';
+      }
+      var chk = state.powerChecks[rail.name];
       html += '<div class="rail-banner" style="border-left-color:' + rail.color + '">' +
-        '⚡ <strong>' + esc(rail.name) + '</strong> · ' + esc(rail.group) + '<br>' +
-        rail.pins.length + ' pinos em ' + rail.parts.length + ' componentes<br>' +
-        'Caminho sugerido (guia visual):' +
+        '⚡ <strong>' + esc(rail.name) + '</strong> ' + categoryBadge(rail) + '<br>' +
+        'Esperado: <strong>' + esc(rail.expected || rail.group) + '</strong> · ' +
+        rail.pins.length + ' pinos em ' + rail.parts.length + ' componentes' +
+        (chk && chk.status ? ' · medição: <strong>' +
+          esc({ ok: 'OK', sem: 'sem tensão', curto: 'curto' }[chk.status] || chk.status) +
+          (chk.measured ? ' (' + esc(chk.measured) + ')' : '') + '</strong>' : '') + '<br>' +
+        '<span class="rail-inferred">Classificação e gerador inferidos pelos nomes/redes — não é o esquema oficial.</span>';
+      if (rail.generator) {
+        html += '<div class="rail-line"><span>Gerada por (provável):</span><div class="path-chips">' +
+          partChip(rail.generator.part) + '</div></div>' +
+          '<div class="rail-why">' + esc(rail.generator.reasons.join('; ')) + '.</div>';
+      } else if (rail.category === 'entrada') {
+        html += '<div class="rail-line"><span>Vem de:</span> fonte/bateria pelo conector de entrada.</div>';
+      } else if (rail.category !== 'gnd') {
+        html += '<div class="rail-line"><span>Gerada por:</span> não deu para inferir um CI/MOSFET claro neste rail.</div>';
+      }
+      if (rail.source)
+        html += '<div class="rail-line"><span>Alimentada por:</span><div class="path-chips">' +
+          '<button type="button" class="chip" data-rail="' + esc(rail.source) + '">' +
+          esc(rail.source) + '</button></div></div>';
+      html += '<div class="rail-line"><span>Alimenta:</span> ' + rail.parts.length +
+        ' componente(s), ' + rail.pins.length + ' pino(s)' +
+        (rail.downstream && rail.downstream.length
+          ? ' e gera ' + rail.downstream.map(function (n) {
+              return '<button type="button" class="chip" data-rail="' + esc(n) + '">' + esc(n) + '</button>';
+            }).join(' ')
+          : '') + '</div>';
+      html += keyLine('Capacitores de filtro', rail.keyParts ? rail.keyParts.capacitors : []);
+      html += keyLine('Indutor(es)', rail.keyParts ? rail.keyParts.inductors : []);
+      html += keyLine('MOSFET(s)', rail.keyParts ? rail.keyParts.mosfets : []);
+      html += keyLine('Conector(es)', rail.keyParts ? rail.keyParts.connectors : []);
+      if (rail.testPoints && rail.testPoints.length)
+        html += '<div class="rail-line"><span>Test points:</span><div class="path-chips">' +
+          rail.testPoints.slice(0, 12).map(function (n, k) {
+            return '<button type="button" class="chip" data-nail="' + k + '">TP ' +
+              esc(n.probe || '?') + ' · ' + esc(n.side) + '</button>';
+          }).join('') + '</div></div>';
+      html += 'Caminho sugerido (guia visual):' +
         '<div class="path-chips">' + stops.slice(0, 24).map(function (s, k) {
           return '<button type="button" class="chip" data-part="' + s.part + '">' +
             (k + 1) + ' · ' + esc(b.parts[s.part].name) + '</button>';
@@ -1336,6 +1426,7 @@
       html += '<h3 class="comp-head">' + esc(part.name) + '</h3>' +
         '<p class="comp-meta">' +
         (part.value ? 'Valor: <strong>' + esc(part.value) + '</strong> · ' : '') +
+        (part.package ? 'Pacote: <strong>' + esc(part.package) + '</strong>' + (part.rotation ? ' · Rotação: ' + esc(part.rotation) + '°' : '') + ' · ' : '') +
         'Lado: <strong>' + esc(part.side === 'bottom' ? 'baixo (bottom)' : part.side === 'top' ? 'topo (top)' : part.side) + '</strong>' +
         ' · Tipo: ' + esc(part.type || 'SMD') + ' · ' + idxs.length + ' pino(s)';
       if (state.selPin >= 0 && b.pins[state.selPin]) {
@@ -1384,6 +1475,20 @@
     el.querySelectorAll('[data-pin]').forEach(function (row) {
       row.addEventListener('click', function () { selectPin(+row.dataset.pin, true); });
     });
+    el.querySelectorAll('[data-rail]').forEach(function (chip) {
+      chip.addEventListener('click', function () { selectRail(chip.getAttribute('data-rail')); });
+    });
+    el.querySelectorAll('[data-nail]').forEach(function (chip) {
+      chip.addEventListener('click', function () {
+        var rail = state.railByNet[state.selRail];
+        var nail = rail && rail.testPoints[+chip.getAttribute('data-nail')];
+        if (!nail) return;
+        if (nail.side !== 'both' && nail.side !== state.side) setSide(nail.side);
+        centerOn(nail); draw();
+        toast('Test point ' + (nail.probe || '?') + ' de ' + rail.name +
+          ' (' + nail.side + '): medir aqui, esperado ' + rail.expected + '.', true);
+      });
+    });
     if (target && window.BoardNotes) {
       var ta = el.querySelector('#noteText');
       el.querySelectorAll('[data-tag]').forEach(function (chip) {
@@ -1411,64 +1516,272 @@
   }
 
   /* ---------- listas laterais ---------- */
-  function renderPowerList(ul, q) {
-    ul.innerHTML = '';
+  /* ---------- alimentações v17: filtros, árvore, checklist, diagnóstico ---------- */
+  function railMatchesQ(rail, q) {
+    if (!q) return true;
+    var gen = rail.generator ? state.board.parts[rail.generator.part].name : '';
+    return (rail.name + ' ' + rail.group + ' ' + (rail.categoryLabel || '') +
+      ' ' + gen + ' ' + (rail.source || '')).toLowerCase().indexOf(q) !== -1;
+  }
+  function powerHeader(ul) {
+    var counts = state.powerAnalysis ? state.powerAnalysis.counts
+      : { all: state.rails.length, entrada: 0, primaria: 0, secundaria: 0, gnd: 0 };
     var head = document.createElement('li');
     head.className = 'power-head';
     head.innerHTML =
       '<button type="button" class="btn power-all' + (state.allPower ? ' active' : '') +
-      '" id="allPowerBtn">' + (state.allPower ? '⚡ Todas as alimentações: LIGADO' : '⚡ Ver todas as alimentações') + '</button>' +
-      '<p class="power-hint">Cada rail com sua cor. Clique numa alimentação para ver ' +
-      'todos os pinos e o caminho sugerido (entrada → componentes, guia visual pelos pinos).</p>';
+      '" id="allPowerBtn">' + (state.allPower ? '⚡ Destaque na placa: LIGADO' : '⚡ Destacar na placa') + '</button>' +
+      '<div class="power-filters" role="group" aria-label="Filtrar por categoria de alimentação">' +
+      window.BoardPower.CATEGORIES.map(function (c) {
+        return '<button type="button" class="filter-chip' +
+          (state.powerFilter === c.id ? ' active' : '') + '" data-power-filter="' + c.id +
+          '" title="Filtrar: ' + c.label + '">' + c.label +
+          ' <span>' + (counts[c.id] || 0) + '</span></button>';
+      }).join('') + '</div>' +
+      '<div class="power-views" role="group" aria-label="Visão das alimentações">' +
+      [['tree', '🌳 Árvore'], ['list', 'Lista'], ['check', '☑ Checklist'], ['diag', '🩺 Diagnóstico']]
+        .map(function (v) {
+          return '<button type="button" class="view-chip' +
+            (state.powerView === v[0] ? ' active' : '') + '" data-power-view="' + v[0] +
+            '">' + v[1] + '</button>';
+        }).join('') + '</div>' +
+      '<p class="power-hint">Primárias = always-on (ALW/3V3/5V, presentes só plugado); ' +
+      'secundárias nascem ao ligar. Classificação, gerador e árvore são ' +
+      '<strong>inferidos</strong> pelos nomes/redes — guia de bancada, não é o esquema.</p>';
     ul.appendChild(head);
     head.querySelector('#allPowerBtn').addEventListener('click', function () {
       setAllPower(!state.allPower);
     });
-    if (!state.rails.length) {
-      var none = document.createElement('li');
-      none.innerHTML = '<span class="meta">Nenhuma alimentação detectada pelo nome das redes nesta placa.</span>';
-      ul.appendChild(none);
-      return;
+    head.querySelectorAll('[data-power-filter]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        setPowerFilter(btn.getAttribute('data-power-filter'));
+      });
+    });
+    head.querySelectorAll('[data-power-view]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        setPowerView(btn.getAttribute('data-power-view'));
+      });
+    });
+  }
+  function railRow(rail, depth) {
+    var li = document.createElement('li');
+    li.className = 'rail-row' + (rail.name === state.selRail ? ' selected' : '');
+    li.style.paddingLeft = (8 + Math.min(depth || 0, 6) * 14) + 'px';
+    var gen = rail.generator ? state.board.parts[rail.generator.part].name : '';
+    li.innerHTML = '<span class="rail-main"><span class="rail-name">' +
+      (depth ? '<span class="tree-branch">└</span>' : '') +
+      '<span class="rail-dot" style="background:' + rail.color + ';color:' + rail.color +
+      '"></span>' + esc(rail.name) + '</span>' +
+      '<span class="rail-sub">' + categoryBadge(rail) +
+      '<span class="meta">' + esc(rail.expected || '') + ' · ' + rail.pins.length +
+      ' pinos · alimenta ' + rail.parts.length + ' comp.' +
+      (gen ? ' · gerada por <strong>' + esc(gen) + '</strong>' : '') +
+      (rail.source ? ' · ← ' + esc(rail.source) : '') + '</span></span></span>';
+    li.title = rail.name + ' — ' + (rail.categoryLabel || '') +
+      (rail.categoryReason ? ' (' + rail.categoryReason + ')' : '') +
+      (gen ? '; gerador provável ' + gen + ': ' + rail.generator.reasons.join('; ') : '');
+    li.addEventListener('click', function () { selectRail(rail.name); });
+    return li;
+  }
+  function renderPowerTree(ul, q) {
+    var tree = state.powerAnalysis ? state.powerAnalysis.tree : [];
+    var shown = 0;
+    tree.forEach(function (node) {
+      if (state.powerFilter !== 'all' && node.rail.category !== state.powerFilter) return;
+      if (!railMatchesQ(node.rail, q)) return;
+      ul.appendChild(railRow(node.rail, state.powerFilter === 'all' ? node.depth : 0));
+      shown++;
+    });
+    // GND fica fora da árvore (é referência), mas aparece no filtro GND/Todas
+    if (state.powerFilter === 'all' || state.powerFilter === 'gnd') {
+      filteredRails().filter(function (r) { return r.category === 'gnd'; })
+        .forEach(function (rail) {
+          if (!railMatchesQ(rail, q)) return;
+          ul.appendChild(railRow(rail, 0)); shown++;
+        });
     }
-    var lastGroup = '';
-    state.rails.forEach(function (rail) {
-      if (q && rail.name.toLowerCase().indexOf(q) === -1 &&
-          rail.group.toLowerCase().indexOf(q) === -1) return;
+    if (!shown) emptyPower(ul, q);
+  }
+  function renderPowerFlat(ul, q) {
+    var lastGroup = '', shown = 0;
+    filteredRails().forEach(function (rail) {
+      if (!railMatchesQ(rail, q)) return;
       if (rail.group !== lastGroup) {
         lastGroup = rail.group;
         var g = document.createElement('li');
         g.className = 'rail-group'; g.textContent = rail.group;
         ul.appendChild(g);
       }
-      var li = document.createElement('li');
-      if (rail.name === state.selRail) li.className = 'selected';
-      li.innerHTML = '<span class="rail-name"><span class="rail-dot" style="background:' +
-        rail.color + ';color:' + rail.color + '"></span>' + esc(rail.name) + '</span>' +
-        '<span class="meta">' + rail.pins.length + ' pinos · ' + rail.parts.length + ' comp.</span>';
-      li.addEventListener('click', function () { selectRail(rail.name); });
-      ul.appendChild(li);
-      if (rail.name === state.selRail) {
-        var stops = powerPath(rail);
-        var ol = document.createElement('ol');
-        ol.className = 'path-list';
-        stops.slice(0, 40).forEach(function (s, k) {
-          var part = state.board.parts[s.part];
-          var item = document.createElement('li');
-          if (s.part === state.selPart) item.className = 'selected';
-          item.innerHTML = '<span class="step">' + (k + 1) + '</span><span>' +
-            esc(part.name) + '.' + esc(state.board.pins[s.pin].name || '') + '</span>' +
-            '<span class="meta">' + esc(part.side) + '</span>';
-          item.addEventListener('click', function () { selectPart(s.part, true, true); });
-          ol.appendChild(item);
-        });
-        ul.appendChild(ol);
-        var note = document.createElement('li');
-        note.className = 'path-note';
-        note.textContent = 'Ordem sugerida por proximidade a partir da entrada/conector — guia visual, não é a trilha real.' +
-          (stops.length > 40 ? ' Mostrando 40 de ' + stops.length + ' componentes.' : '');
-        ul.appendChild(note);
-      }
+      ul.appendChild(railRow(rail, 0)); shown++;
+      if (rail.name === state.selRail) appendPathList(ul, rail);
     });
+    if (!shown) emptyPower(ul, q);
+  }
+  function appendPathList(ul, rail) {
+    var stops = powerPath(rail);
+    var ol = document.createElement('ol');
+    ol.className = 'path-list';
+    stops.slice(0, 40).forEach(function (s, k) {
+      var part = state.board.parts[s.part];
+      var item = document.createElement('li');
+      if (s.part === state.selPart) item.className = 'selected';
+      item.innerHTML = '<span class="step">' + (k + 1) + '</span><span>' +
+        esc(part.name) + '.' + esc(state.board.pins[s.pin].name || '') + '</span>' +
+        '<span class="meta">' + esc(part.side) + '</span>';
+      item.addEventListener('click', function () { selectPart(s.part, true, true); });
+      ol.appendChild(item);
+    });
+    ul.appendChild(ol);
+    var note = document.createElement('li');
+    note.className = 'path-note';
+    note.textContent = 'Ordem sugerida por proximidade a partir da entrada/conector — guia visual, não é a trilha real.' +
+      (stops.length > 40 ? ' Mostrando 40 de ' + stops.length + ' componentes.' : '');
+    ul.appendChild(note);
+  }
+  function emptyPower(ul, q) {
+    var none = document.createElement('li');
+    none.innerHTML = '<span class="meta">' + (q
+      ? 'Nenhuma alimentação bate com o filtro/busca.'
+      : 'Nenhuma alimentação nesta categoria.') + '</span>';
+    ul.appendChild(none);
+  }
+  function renderPowerChecklist(ul, q) {
+    var seq = (state.powerAnalysis ? state.powerAnalysis.sequence : [])
+      .filter(function (r) {
+        return (state.powerFilter === 'all' || r.category === state.powerFilter) &&
+          railMatchesQ(r, q);
+      });
+    var done = seq.filter(function (r) {
+      var c = state.powerChecks[r.name];
+      return c && c.status;
+    }).length;
+    var head = document.createElement('li');
+    head.className = 'power-head';
+    head.innerHTML = '<p class="power-hint"><strong>Sequência de partida sugerida</strong> — ' +
+      'meça nesta ordem e marque o resultado (' + done + '/' + seq.length +
+      ' marcados, salvo nesta placa). Comece pela entrada: sem ela, o resto nem tenta nascer.</p>';
+    ul.appendChild(head);
+    if (!seq.length) { emptyPower(ul, q); return; }
+    seq.forEach(function (rail, k) {
+      var chk = state.powerChecks[rail.name] || { status: '', measured: '' };
+      var gen = rail.generator ? state.board.parts[rail.generator.part].name : '';
+      var where = rail.testPoints && rail.testPoints.length
+        ? 'TP ' + rail.testPoints.map(function (n) { return n.probe || '?'; }).slice(0, 4).join(', ')
+        : (rail.keyParts.capacitors.length
+            ? 'capacitor ' + state.board.parts[rail.keyParts.capacitors[0]].name
+            : gen ? 'saída de ' + gen : 'pino do rail');
+      var li = document.createElement('li');
+      li.className = 'check-row' + (rail.name === state.selRail ? ' selected' : '') +
+        (chk.status ? ' check-' + chk.status : '');
+      li.innerHTML =
+        '<div class="check-top"><span class="step">' + (k + 1) + '</span>' +
+        '<button type="button" class="check-rail"><span class="rail-dot" style="background:' +
+        rail.color + '"></span>' + esc(rail.name) + '</button>' + categoryBadge(rail) + '</div>' +
+        '<div class="check-meta">Esperado <strong>' + esc(rail.expected || '?') + '</strong> · medir em ' +
+        esc(where) + (gen ? ' · gerada por ' + esc(gen) : '') + '</div>' +
+        '<div class="check-controls">' +
+        '<select data-check-status aria-label="Resultado da medição de ' + esc(rail.name) + '">' +
+        [['', '— medir —'], ['ok', '✓ OK'], ['sem', '✕ Sem tensão'], ['curto', '⚠ Curto']]
+          .map(function (o) {
+            return '<option value="' + o[0] + '"' + (chk.status === o[0] ? ' selected' : '') +
+              '>' + o[1] + '</option>';
+          }).join('') + '</select>' +
+        '<input data-check-measured type="text" inputmode="decimal" placeholder="medido (V)" value="' +
+        esc(chk.measured || '') + '" aria-label="Tensão medida em ' + esc(rail.name) + '">' +
+        '<button type="button" class="check-note" title="Anotar esta alimentação (nota de reparo)">◆</button>' +
+        '</div>';
+      li.querySelector('.check-rail').addEventListener('click', function () {
+        selectRail(rail.name);
+      });
+      li.querySelector('[data-check-status]').addEventListener('change', function () {
+        window.BoardPower.setCheck(state.powerChecks, rail.name, { status: this.value });
+        savePowerChecks(); renderList(); renderDetails();
+        if (this.value === 'sem' || this.value === 'curto')
+          toast(rail.name + (this.value === 'curto' ? ' em curto' : ' sem tensão') +
+            ': confira ' + (gen ? 'o gerador ' + gen : 'quem gera este rail') +
+            (rail.source ? ' e se ' + rail.source + ' está presente' : '') +
+            '. Veja a aba Diagnóstico.', true);
+      });
+      li.querySelector('[data-check-measured]').addEventListener('change', function () {
+        window.BoardPower.setCheck(state.powerChecks, rail.name, { measured: this.value.trim() });
+        savePowerChecks(); renderDetails();
+      });
+      li.querySelector('.check-note').addEventListener('click', function () {
+        selectRail(rail.name);
+        focusNoteEditor();
+      });
+      ul.appendChild(li);
+    });
+  }
+  function renderPowerDiag(ul, q) {
+    var guides = window.BoardPower.diagnostics(state.board, state.powerAnalysis);
+    guides.forEach(function (guide) {
+      var head = document.createElement('li');
+      head.className = 'diag-head';
+      head.innerHTML = '<strong>🩺 ' + esc(guide.title) + '</strong>' +
+        '<p class="power-hint">' + esc(guide.intro) +
+        ' Guia inferido pelos nomes/redes desta placa — não é o esquema oficial.</p>';
+      ul.appendChild(head);
+      guide.stages.forEach(function (st) {
+        var railObjs = st.rails.map(function (n) { return state.railByNet[n]; })
+          .filter(Boolean)
+          .filter(function (r) {
+            return state.powerFilter === 'all' || r.category === state.powerFilter;
+          });
+        if (state.powerFilter !== 'all' && st.rails.length && !railObjs.length) return;
+        if (q && (guide.title + ' ' + st.title + ' ' + st.rails.join(' ') + ' ' +
+            st.nets.join(' ')).toLowerCase().indexOf(q) === -1) return;
+        var li = document.createElement('li');
+        li.className = 'diag-stage' + (st.found ? '' : ' diag-missing');
+        var chips = railObjs.slice(0, 8).map(function (r) {
+          return '<button type="button" class="diag-chip" data-diag-rail="' + esc(r.name) +
+            '"><span class="rail-dot" style="background:' + r.color + '"></span>' +
+            esc(r.name) + '</button>';
+        }).join('') + st.parts.slice(0, 8).map(function (i) {
+          return '<button type="button" class="diag-chip" data-diag-part="' + i + '">' +
+            esc(state.board.parts[i].name) + '</button>';
+        }).join('') + st.nets.slice(0, 6).map(function (n) {
+          return '<button type="button" class="diag-chip" data-diag-net="' + esc(n) + '">' +
+            esc(n) + '</button>';
+        }).join('');
+        li.innerHTML = '<div class="diag-title">' + esc(st.title) +
+          (st.found ? '' : ' <span class="meta">(não achei nesta placa)</span>') + '</div>' +
+          '<div class="diag-body"><strong>Medir:</strong> ' + esc(st.measure) + '<br>' +
+          '<strong>Esperado:</strong> ' + esc(st.expected) + '<br>' +
+          '<strong>Se faltar:</strong> ' + esc(st.absence) + '</div>' +
+          (chips ? '<div class="diag-chips">' + chips + '</div>' : '');
+        li.querySelectorAll('[data-diag-rail]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            selectRail(btn.getAttribute('data-diag-rail'));
+          });
+        });
+        li.querySelectorAll('[data-diag-part]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            selectPart(+btn.getAttribute('data-diag-part'), true, true);
+          });
+        });
+        li.querySelectorAll('[data-diag-net]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            selectNet(btn.getAttribute('data-diag-net'), true);
+          });
+        });
+        ul.appendChild(li);
+      });
+    });
+  }
+  function renderPowerList(ul, q) {
+    ul.innerHTML = '';
+    powerHeader(ul);
+    if (!state.rails.length) {
+      var none = document.createElement('li');
+      none.innerHTML = '<span class="meta">Nenhuma alimentação detectada pelo nome das redes nesta placa.</span>';
+      ul.appendChild(none);
+      return;
+    }
+    if (state.powerView === 'check') renderPowerChecklist(ul, q);
+    else if (state.powerView === 'diag') renderPowerDiag(ul, q);
+    else if (state.powerView === 'list') renderPowerFlat(ul, q);
+    else renderPowerTree(ul, q);
   }
   function renderNotesList(ul, q) {
     ul.innerHTML = '';
@@ -1612,6 +1925,11 @@
     state.notesKey = window.BoardNotes.boardKey(name, board);
     try { state.notes = window.BoardNotes.parse(localStorage.getItem(state.notesKey)); }
     catch (e) { state.notes = {}; }
+    state.checksKey = state.notesKey.replace('boardviewerplus.notes.', 'boardviewerplus.powerchecks.');
+    try {
+      state.powerChecks = window.BoardPower
+        ? window.BoardPower.sanitizeChecks(localStorage.getItem(state.checksKey)) : {};
+    } catch (e) { state.powerChecks = {}; }
     $('sideLabel').textContent = 'Topo';
     $('dropHint').style.display = 'none';
     $('fileInfo').textContent = name + ' — ' + board.format + ' · ' +
@@ -1978,6 +2296,14 @@
       case 'r': $('rotateBtn').click(); break;
       case 'm': setMeasure(!state.measure); break;
       case 'p': setAllPower(!state.allPower); break;
+      case 't': setPowerView('tree'); break;
+      case 'k': setPowerView('check'); break;
+      case 'g': setPowerView('diag'); break;
+      case 'f': {
+        var cats = window.BoardPower.CATEGORIES.map(function (c) { return c.id; });
+        setPowerFilter(cats[(cats.indexOf(state.powerFilter) + 1) % cats.length]);
+        break;
+      }
       case 'c': setCrosshair(!state.crosshair); break;
       case 'n': focusNoteEditor(); break;
       case ',': if (window.__openPrefs) window.__openPrefs(); break;
@@ -2081,6 +2407,13 @@
         if (document.body.classList.contains('hide-left')) togglePanel('left');
         setTab('notes');
       } else focusNoteEditor();
+    });
+  });
+  document.querySelectorAll('[data-power-view]').forEach(function (item) {
+    item.addEventListener('click', function () {
+      closeMenus();
+      if (document.body.classList.contains('hide-left')) togglePanel('left');
+      setPowerView(item.getAttribute('data-power-view'));
     });
   });
   document.querySelectorAll('[data-focus-search]').forEach(function (item) {

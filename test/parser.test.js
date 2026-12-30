@@ -472,6 +472,33 @@ assert.ok(Math.abs(b.pins[0].x - 25400) < 0.01);    // 1" em µm
 assert.ok(Math.abs(b.pins[0].y - 50800) < 0.01);    // 2" em µm
 console.log('IPC-D-356 ok: métrico, imperial, via, N/C e tooling fora');
 
+// Pick & Place KiCad .pos: valor/pacote/rotação/lado, sem pinos inventados
+b = P.parseBoard(read('exemplo.pos'), 'exemplo.pos');
+assert.strictEqual(b.format, 'Pick&Place');
+assert.strictEqual(b.parts.length, 4);
+assert.strictEqual(b.pins.length, 0);              // formato não traz pinos/redes
+assert.strictEqual(b.parts[0].value, 'STM32F103');
+assert.strictEqual(b.parts[0].package, 'LQFP-48');
+assert.strictEqual(b.parts[1].rotation, 90);
+assert.ok(Math.abs((b.parts[1].p2.x - b.parts[1].p1.x) - 1250) < 1); // 0805 girado: largura 1,25 mm
+assert.ok(Math.abs((b.parts[1].p2.y - b.parts[1].p1.y) - 2000) < 1);
+assert.strictEqual(b.parts[2].side, 'bottom');
+assert.strictEqual(b.outline.length, 4);
+// CSV estilo Altium/JLCPCB: cabeçalho detectado pelo conteúdo, sufixo mm e valor com vírgula
+const centroidCsv = [
+  'Designator,Val,Package,Mid X,Mid Y,Rotation,Layer',
+  'R2,"10k, 1%",0805,5.5mm,2mm,270,Top',
+  'U2,AMS1117,SOT-223,1000mil,0.5inch,0,Bottom'
+].join('\n');
+b = P.parseBoard(centroidCsv, 'centroid.csv');
+assert.strictEqual(b.format, 'Pick&Place');
+assert.strictEqual(b.parts[0].value, '10k, 1%');
+assert.strictEqual((b.parts[0].p1.x + b.parts[0].p2.x) / 2, 5500);
+assert.strictEqual(b.parts[1].side, 'bottom');
+assert.ok(Math.abs((b.parts[1].p1.x + b.parts[1].p2.x) / 2 - 25400) < 1); // 1000 mil = 25,4 mm
+assert.ok(Math.abs((b.parts[1].p1.y + b.parts[1].p2.y) / 2 - 12700) < 1); // 0,5" = 12,7 mm
+console.log('Pick&Place ok: .pos KiCad, CSV centroid, unidades e rotação');
+
 (async () => {
   // 1) FZ-zlib puro (dominante em campo), sem chave nenhuma
   const plainFZ = buildFZ(fzContent, fzDescr);
