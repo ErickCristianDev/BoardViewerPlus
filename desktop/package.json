@@ -73,7 +73,7 @@
     },
     "afterPack": "scripts/after-pack.cjs"
   },
-  "description": "Visualizador de placas (boardview) estilo BoardViewer \u2014 vers\u00e3o desktop do BoardViewer Plus",
+  "description": "Visualizador de placas (boardview) estilo BoardViewer — versão desktop do BoardViewer Plus",
   "devDependencies": {
     "electron": "^33.2.0",
     "electron-builder": "^25.1.8",
@@ -92,5 +92,5 @@
     "start": "electron .",
     "icon": "python3 make-icon.py"
   },
-  "version": "14.0.0"
+  "version": "15.0.0"
 }

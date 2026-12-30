@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>BoardViewer Plus — visualizador de placas</title>
-<meta name="description" content="Visualizador de arquivos boardview (.brd, .bvr, .bv, .cad, .pcb, .cst, .fz, .kicad_pcb) moderno, direto no navegador. Inspirado no OpenBoardView.">
+<meta name="description" content="Visualizador de arquivos boardview (.brd, .bvr, .bv, .cad, .pcb, .cst, .fz, .kicad_pcb, EAGLE XML) moderno, direto no navegador. Inspirado no OpenBoardView.">
 <link rel="stylesheet" href="css/style.css">
 <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
 </head>
@@ -142,7 +142,7 @@
       <div class="drop-card">
         <div class="drop-icon"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M10 7V3M14 7V3M10 21v-4M14 21v-4M7 10H3M7 14H3M21 10h-4M21 14h-4"/></svg></div>
         <h2>Arraste um arquivo boardview aqui</h2>
-        <p>Formatos: <strong>.brd</strong> (BRD/BRD2), <strong>.bvr</strong> (BVR1/BVR3), <strong>.bv</strong> (BDV/ASC), <strong>.asc</strong> solto (selecione <strong>format.asc + pins.asc + nails.asc</strong> juntos), <strong>.cad</strong> (GenCAD/CAD), <strong>.pcb</strong> (AD ASCII), <strong>.cst</strong>, <strong>.kicad_pcb</strong> (KiCad) e <strong>.fz/.cae</strong> (criptografado pede a chave em Ferramentas → Chave FZ)</p>
+        <p>Formatos: <strong>.brd</strong> (BRD/BRD2/EAGLE XML), <strong>.bvr</strong> (BVR1/BVR3), <strong>.bv</strong> (BDV/ASC), <strong>.asc</strong> solto (selecione <strong>format.asc + pins.asc + nails.asc</strong> juntos), <strong>.cad</strong> (GenCAD/CAD), <strong>.pcb</strong> (AD ASCII), <strong>.cst</strong>, <strong>.kicad_pcb</strong> (KiCad) e <strong>.fz/.cae</strong> (criptografado pede a chave em Ferramentas → Chave FZ)</p>
         <p>ou use <strong>Arquivo → Placa de demonstração</strong> para testar sem arquivo.</p>
       </div>
     </div>
@@ -256,7 +256,7 @@
       <li><span class="dot nail"></span> Test point / furo</li>
     </ul>
     <p class="muted" id="aboutText">BoardViewer Plus — visualizador de placas boardview inspirado no
-      OpenBoardView (MIT), com código web original. Abre .brd, .bvr, .bv/.bdv, .asc solto,
+      OpenBoardView (MIT), com código web original. Abre .brd (incl. EAGLE XML), .bvr, .bv/.bdv, .asc solto,
       .cad (GenCAD/CAD), .pcb (AD ASCII), .cst, .kicad_pcb (KiCad) e .fz/.cae (criptografado pede a sua chave).</p>
     <div class="modal-actions">
       <span class="spacer"></span>

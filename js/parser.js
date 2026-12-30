@@ -15,6 +15,7 @@
  *   - AD Protel/Altium ASCII (|KIND=Protel_Advanced_PCB) — .pcb/.ad
  *   - CST binário (seções de peças/redes/CPad)         — .cst
  *   - KiCad (S-expression (kicad_pcb …), mm)           — .kicad_pcb
+ *   - EAGLE XML 6+ (<eagle><drawing><board>, mm)       — .brd
  *   - FZ/CAE (A!schema/S!dados separados por '!'): variante zlib pura
  *     (4 bytes LE + zlib) e variante RC6 criptografada (ASUS/ASRock),
  *     que exige a chave de 44 palavras do usuário — nenhuma chave é
@@ -759,6 +760,167 @@
     return board;
   }
 
+  /* ---------------- EAGLE XML (.brd, versão 6+) ----------------
+   * Placa do EAGLE (CadSoft/Autodesk) em XML, coordenadas em mm com Y
+   * para cima. Os pads moram nos <package> das bibliotecas embutidas
+   * (chave biblioteca+pacote: duas bibliotecas podem ter um "0805"
+   * diferente), a posição/rotação em <elements> e a rede de cada pad
+   * nos <contactref> de <signals>. rot="MR90" = espelhado (lado de
+   * baixo) e girado: espelha o X local e nega o ângulo. Contorno =
+   * camada 20 (Dimension) do <plain>. Vias viram test points.
+   * Trilhas/planos não entram (foco boardview). EAGLE antigo binário
+   * (pré-6) e esquemático .sch ganham erro honesto na detecção. */
+  function xmlUnescape(s) {
+    return String(s == null ? '' : s)
+      .replace(/&#x([0-9a-fA-F]+);/g, function (_, h) { return String.fromCharCode(parseInt(h, 16)); })
+      .replace(/&#(\d+);/g, function (_, d) { return String.fromCharCode(parseInt(d, 10)); })
+      .replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+      .replace(/&amp;/g, '&');
+  }
+  function xmlAttrs(s) {
+    var o = {}, m, re = /([\w.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+    while ((m = re.exec(s))) o[m[1]] = xmlUnescape(m[2] != null ? m[2] : m[3]);
+    return o;
+  }
+  function parseEagleRot(rot) {
+    var s = String(rot || 'R0').toUpperCase();
+    var m = s.match(/([0-9]+(?:\.[0-9]+)?)\s*$/);
+    return { mirrored: s.indexOf('M') !== -1, angle: m ? num(m[1]) : 0 };
+  }
+  function parseEagle(text) {
+    if (!/<board[\s>]/.test(text))
+      throw new Error('Arquivo EAGLE sem <board>: parece esquemático (.sch) ou ' +
+        'biblioteca (.lbr). Abra o arquivo .brd da placa.');
+    var board = emptyBoard('EAGLE');
+    var scale = 1000; // mm -> µm
+    var packages = {}, elements = [], padNet = {}, segments = [], shapes = [];
+    var stack = [], curLibrary = '', curPackage = null, curSignal = '', curPolygon = null;
+    var tagRe = /<(\/?)([a-zA-Z][\w.-]*)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/g, m;
+    while ((m = tagRe.exec(text))) {
+      var closing = m[1] === '/', tag = m[2].toLowerCase(),
+          attrs = xmlAttrs(m[3] || ''), selfClose = m[4] === '/';
+      var inPlain = stack.indexOf('plain') !== -1;
+      var inSignals = stack.indexOf('signals') !== -1;
+      if (closing) {
+        if (tag === 'package') curPackage = null;
+        if (tag === 'library') curLibrary = '';
+        if (tag === 'signal') curSignal = '';
+        if (tag === 'polygon' && curPolygon) {
+          if (curPolygon.length > 2) shapes.push(curPolygon);
+          curPolygon = null;
+        }
+        var at = stack.lastIndexOf(tag);
+        if (at !== -1) stack.length = at;
+        continue;
+      }
+      if (tag === 'library' && stack.indexOf('libraries') !== -1) curLibrary = attrs.name || '';
+      else if (tag === 'package' && stack.indexOf('packages') !== -1) {
+        curPackage = [];
+        packages[curLibrary + '\0' + (attrs.name || '')] = curPackage;
+      } else if ((tag === 'smd' || tag === 'pad') && curPackage) {
+        curPackage.push({
+          name: attrs.name || '', x: num(attrs.x), y: num(attrs.y),
+          smd: tag === 'smd', layer: parseInt(attrs.layer, 10) || 1,
+          radius: tag === 'smd'
+            ? Math.min(num(attrs.dx), num(attrs.dy)) / 2
+            : (num(attrs.diameter) || num(attrs.drill)) / 2
+        });
+      } else if (tag === 'element' && stack.indexOf('elements') !== -1) {
+        elements.push(attrs);
+      } else if (tag === 'signal' && inSignals) {
+        curSignal = attrs.name || '';
+      } else if (tag === 'contactref' && inSignals) {
+        padNet[(attrs.element || '') + '\0' + (attrs.pad || '')] = curSignal;
+      } else if (tag === 'via' && inSignals) {
+        board.nails.push({
+          probe: 'VIA', x: num(attrs.x) * scale, y: num(attrs.y) * scale,
+          net: curSignal, side: 'both'
+        });
+      } else if (inPlain && parseInt(attrs.layer, 10) === 20) {
+        if (tag === 'wire') {
+          segments.push([{ x: num(attrs.x1), y: num(attrs.y1) },
+                         { x: num(attrs.x2), y: num(attrs.y2) }]);
+        } else if (tag === 'rectangle') {
+          var rx1 = num(attrs.x1), ry1 = num(attrs.y1), rx2 = num(attrs.x2), ry2 = num(attrs.y2);
+          shapes.push([{ x: rx1, y: ry1 }, { x: rx2, y: ry1 },
+                       { x: rx2, y: ry2 }, { x: rx1, y: ry2 }]);
+        } else if (tag === 'circle') {
+          var cx = num(attrs.x), cy = num(attrs.y), r = num(attrs.radius), pts = [];
+          for (var k = 0; k < 32; k++) {
+            var t = k / 32 * Math.PI * 2;
+            pts.push({ x: cx + r * Math.cos(t), y: cy + r * Math.sin(t) });
+          }
+          if (r > 0) shapes.push(pts);
+        } else if (tag === 'polygon') {
+          curPolygon = [];
+        }
+      } else if (tag === 'vertex' && curPolygon) {
+        curPolygon.push({ x: num(attrs.x), y: num(attrs.y) });
+      }
+      if (!selfClose) stack.push(tag);
+    }
+    // encadeia os wires do contorno (podem vir fora de ordem)
+    while (segments.length) {
+      var chain = segments.shift().slice(), grew = true;
+      while (grew && segments.length) {
+        grew = false;
+        for (var si = 0; si < segments.length; si++) {
+          var seg = segments[si], head = chain[0], tail = chain[chain.length - 1];
+          var near = function (p, q) {
+            return Math.abs(p.x - q.x) < 1e-6 && Math.abs(p.y - q.y) < 1e-6;
+          };
+          if (near(seg[0], tail)) chain.push(seg[1]);
+          else if (near(seg[1], tail)) chain.push(seg[0]);
+          else if (near(seg[1], head)) chain.unshift(seg[0]);
+          else if (near(seg[0], head)) chain.unshift(seg[1]);
+          else continue;
+          segments.splice(si, 1); grew = true; break;
+        }
+      }
+      if (chain.length > 2) shapes.push(chain);
+    }
+    var best = null, bestArea = -1;
+    shapes.forEach(function (pts) {
+      var xs = pts.map(function (p) { return p.x; }), ys = pts.map(function (p) { return p.y; });
+      var area = (Math.max.apply(null, xs) - Math.min.apply(null, xs)) *
+                 (Math.max.apply(null, ys) - Math.min.apply(null, ys));
+      if (area > bestArea) { bestArea = area; best = pts; }
+    });
+    if (best) board.outline = best.map(function (p) {
+      return { x: p.x * scale, y: p.y * scale };
+    });
+    elements.forEach(function (el) {
+      var pads = packages[(el.library || '') + '\0' + (el.package || '')];
+      if (!pads || !pads.length) return; // furo/logo sem pad não é componente
+      var rot = parseEagleRot(el.rot);
+      var side = rot.mirrored ? 'bottom' : 'top';
+      var rad = (rot.mirrored ? -rot.angle : rot.angle) * Math.PI / 180;
+      var cos = Math.cos(rad), sin = Math.sin(rad);
+      var ox = num(el.x), oy = num(el.y), partIdx = board.parts.length, through = false;
+      pads.forEach(function (pad) {
+        if (!pad.smd) through = true;
+        var lx = rot.mirrored ? -pad.x : pad.x, ly = pad.y;
+        var padSide = !pad.smd ? 'both'
+          : ((pad.layer === 16) !== rot.mirrored) ? 'bottom' : 'top';
+        board.pins.push({
+          x: (ox + lx * cos - ly * sin) * scale,
+          y: (oy + lx * sin + ly * cos) * scale,
+          net: padNet[(el.name || '') + '\0' + pad.name] || '',
+          side: padSide, name: pad.name, part: partIdx,
+          radius: pad.radius > 0 ? pad.radius * scale : 0
+        });
+      });
+      board.parts.push({
+        name: el.name || '?', side: side,
+        type: through ? 'ThroughHole' : 'SMD', p1: null, p2: null,
+        value: el.value || ''
+      });
+    });
+    outlineFromPins(board, 1000);
+    return board;
+  }
+
   /* ---------------- CST binário ---------------- */
   function parseCST(bytes) {
     var board = emptyBoard('CST');
@@ -1103,6 +1265,11 @@
             'Use o Allegro FREE Physical Viewer ou exporte para GenCAD/.brd.');
       }
       if (ext === 'cst') return finish(parseCST(u8));
+      // EAGLE antigo (pré-6) é binário: registro inicial 0x10 + era + 0x00
+      if ((ext === 'brd' || ext === 'sch') && u8.length > 4 && u8[0] === 0x10 &&
+          (u8[1] === 0x80 || u8[1] === 0x00) && u8[3] === 0x00)
+        throw new Error('Arquivo EAGLE antigo (binário, antes da versão 6): ' +
+          'abra no EAGLE e salve de novo (vira XML) para abrir aqui.');
       // FZ-zlib reconhecido pelo conteúdo (zlib logo após os 4 bytes de tamanho)
       if (isZlibAt(u8, 4)) {
         try { return parseFZ(u8, 'fz', opts.fzKey); }
@@ -1116,17 +1283,18 @@
         text = new TextDecoder('latin1').decode(decodeBRD(u8));
       else text = new TextDecoder('latin1').decode(u8);
       if (text.indexOf('<<format.asc>>') === -1 && text.indexOf('<<pins.asc>>') === -1 &&
-          !/BRDOUT:|BVRAW_FORMAT|str_length:|GENCAD|Protel_Advanced_PCB|###Panel Added|\(kicad_pcb/.test(text.slice(0, 8192))) {
+          !/BRDOUT:|BVRAW_FORMAT|str_length:|GENCAD|Protel_Advanced_PCB|###Panel Added|\(kicad_pcb|<eagle[\s>]/.test(text.slice(0, 8192))) {
         // tenta decodificar BDV e só aceita se aparecerem os marcadores
         var decoded = new TextDecoder('latin1').decode(decodeBDV(u8));
         if (decoded.indexOf('<<format.asc>>') !== -1 && decoded.indexOf('<<pins.asc>>') !== -1)
           text = decoded;
       }
     }
-    if (text.indexOf('(kicad_pcb') !== -1 && u8) // KiCad é UTF-8 (rede com acento)
+    if ((text.indexOf('(kicad_pcb') !== -1 || /<eagle[\s>]/.test(text)) && u8) // UTF-8 (rede com acento)
       text = new TextDecoder('utf-8').decode(u8);
     var board = null;
-    if (text.indexOf('(kicad_pcb') !== -1) board = parseKiCad(text);
+    if (/<eagle[\s>]/.test(text)) board = parseEagle(text);
+    else if (text.indexOf('(kicad_pcb') !== -1) board = parseKiCad(text);
     else if (text.indexOf('BVRAW_FORMAT_3') !== -1) board = parseBVR3(text);
     else if (text.indexOf('BVRAW_FORMAT_1') !== -1) board = parseBVR1(text);
     else if (text.indexOf('BRDOUT:') !== -1 && text.indexOf('NETS:') !== -1) board = parseBRD2(text);
@@ -1146,7 +1314,7 @@
     if (!board) throw new Error('Formato não reconhecido. Suportados: BRD/BRD2 (.brd), ' +
       'BVR1/BVR3 (.bvr), BDV/ASC (.bv) e ASC solto (format.asc+pins.asc juntos), ' +
       'GenCAD e CAD (.cad), AD Protel/Altium ASCII (.pcb), ' +
-      'CST (.cst), KiCad (.kicad_pcb) e FZ/CAE (.fz/.cae, criptografado exige a chave nas configurações).');
+      'CST (.cst), KiCad (.kicad_pcb), EAGLE XML (.brd) e FZ/CAE (.fz/.cae, criptografado exige a chave nas configurações).');
     return finish(board);
   }
 
@@ -1192,7 +1360,7 @@
               parseBVR3: parseBVR3, parseBDV: parseBDV, decodeBDV: decodeBDV,
               parseASCSet: parseASCSet,
               parseBRD: parseBRD, decodeBRD: decodeBRD, parseCAD: parseCAD,
-              parseGenCAD: parseGenCAD, parseAD: parseAD, parseCST: parseCST, parseKiCad: parseKiCad,
+              parseGenCAD: parseGenCAD, parseAD: parseAD, parseCST: parseCST, parseKiCad: parseKiCad, parseEagle: parseEagle,
               parseFZ: parseFZ, parseFZAsync: parseFZAsync, parseFZText: parseFZText,
               parseFZKey: parseFZKey, checkFZKey: checkFZKey,
               fzRc6Crypt: fzRc6Crypt };

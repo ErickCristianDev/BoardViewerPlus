@@ -54,6 +54,12 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
 - **Novo formato KiCad (v13)**: abre `.kicad_pcb` direto — footprints
   com referência/valor/lado/rotação, pads com rede e tamanho, vias
   como test points e contorno `Edge.Cuts`; medir distância sai em mm
+- **Novo formato EAGLE (v15)**: abre o `.brd` em **XML do EAGLE 6+**
+  direto — pacotes das bibliotecas embutidas, rotação e componente
+  espelhado (`MR90` = lado de baixo), rede pelo `contactref`, vias
+  como test points e contorno da camada Dimension; medir sai em mm.
+  Esquemático `.sch` e EAGLE binário antigo (pré-6) mostram erro
+  explicando o caminho, sem fingir que abriram
 - **◆ Notas de reparo (v12)**: selecione um componente, pino ou rede e
   aperte `N` para anotar (ex.: "sem tensão", "curto p/ GND", "trocado" —
   tem etiquetas rápidas). A nota fica **salva por placa, só no seu
@@ -123,6 +129,7 @@ e implementamos no navegador todos os viáveis sem chave:
 | FZ / CAE criptografado | `.fz`, `.cae` | mesmo container, mas o arquivo inteiro é cifrado com **RC6** (ASUS/ASRock) | ✅ testado com chave sintética — exige a **sua** chave de 44 palavras (ver abaixo); nenhuma chave vem embutida |
 | XZZPCB | `.xzz`, `.pcb` | criptografado **DES**, exige a chave XZZ | ❌ sem a chave não abre |
 | Allegro binário | `.brd` | binário proprietário Cadence | ❌ nem o OpenBoardView suporta — use o Allegro FREE Physical Viewer ou exporte p/ GenCAD |
+| EAGLE XML | `.brd` | `<eagle><drawing><board>` (EAGLE 6+): pacotes por biblioteca, `element` com `rot`/`MR`, `contactref`, contorno Dimension (camada 20) | ✅ testado |
 | KiCad | `.kicad_pcb` | S-expression `(kicad_pcb …)` em mm: `footprint`/`module`, `pad`, `via`, contorno `Edge.Cuts` (além dos formatos do OpenBoardView) | ✅ testado |
 | ASC solto | `.asc` | conjunto de arquivos (`format.asc`+`pins.asc`, `nails.asc` opcional) selecionados/arrastados juntos; aceita a variante codificada igual à do BDV | ✅ testado |
 
@@ -151,7 +158,7 @@ explicando o motivo.
 
 Exemplos para testar estão na pasta [`examples/`](examples/):
 `exemplo.brd` (BRD2), `exemplo.bvr` (BVR3), `exemplo.cad` (GenCAD) e
-`exemplo.kicad_pcb` (KiCad).
+`exemplo.kicad_pcb` (KiCad) e `exemplo-eagle.brd` (EAGLE XML).
 
 ## ▶️ Como usar
 
@@ -217,6 +224,9 @@ Eles cobrem BRD2, BVR1, BVR3, BDV/ASC (texto e codificado), BRD clássico
 (texto e codificado), CAD, GenCAD, AD Protel/Altium ASCII, CST binário, ASC solto (com/sem `nails.asc`, codificado e conjunto
 incompleto com erro guiando),
 KiCad (rotação, bottom, thru-hole, via, Edge.Cuts fora de ordem),
+EAGLE XML (rotação, espelhado MR90, thru-hole, via, Dimension fora
+de ordem, pacote homônimo em outra biblioteca, erros de .sch e de
+EAGLE binário antigo),
 FZ-zlib (com/sem seção de descrição), FZ e CAE criptografados com RC6
 (chave de teste gerada no próprio teste, com paridade válida — não é
 chave de fabricante), os erros de chave ausente/inválida e os erros
@@ -234,7 +244,7 @@ BoardViewerPlus/
 ├── js/parser.js        # parser dos formatos (também roda no Node)
 ├── js/notes.js         # anotações de reparo por placa (também roda no Node)
 ├── js/app.js           # interface, canvas, busca, demo
-├── examples/           # arquivos de exemplo .brd, .bvr, .cad e .kicad_pcb
+├── examples/           # exemplos .brd, .bvr, .cad, .kicad_pcb e EAGLE
 ├── desktop/            # executável desktop (Electron + electron-builder)
 │   ├── main.js         #   janela nativa que abre o index.html
 │   ├── package.json    #   scripts start/dist e config do builder
@@ -245,6 +255,28 @@ BoardViewerPlus/
 ```
 
 ## 📝 Changelog
+
+### v15 (formato EAGLE XML .brd)
+- **Novo formato além dos do OpenBoardView**: placa do **EAGLE**
+  (`.brd` em XML, versão 6 em diante — Arduino, Adafruit, SparkFun e
+  muito projeto legado) abre direto no navegador/desktop, parser
+  original em `js/parser.js`, coordenadas em mm (medir mostra mm)
+- Lê os **pacotes das bibliotecas embutidas** com chave
+  biblioteca+pacote (dois `0805` de bibliotecas diferentes não se
+  misturam), `element` com valor, **rotação** e **espelhado**
+  (`rot="MR90"` cai no lado de baixo com a geometria certa), rede de
+  cada pad pelo `contactref`, tamanho do pad SMD/thru-hole e
+  entidades XML no valor (`&amp;` etc.)
+- **Vias viram test points** e o contorno vem da camada **20
+  (Dimension)** do `<plain>` (`wire` encadeado mesmo fora de ordem,
+  `rectangle`, `circle`, `polygon`); sem contorno, caixa dos pinos.
+  Trilhas/planos não são desenhados (foco boardview)
+- Erro honesto para **esquemático `.sch`** (sem `<board>`) e para
+  **EAGLE binário antigo (pré-6)**, orientando a re-salvar no EAGLE;
+  exemplo `examples/exemplo-eagle.brd`, testes no `parser.test.js`,
+  textos da interface atualizados e versão desktop 15.0.0.
+  De quebra, as coordenadas da barra de status do KiCad agora
+  também saem em mm, igual à medição
 
 ### v14 (configurações e opções de interface)
 - **Painel de Configurações profissional** (Ferramentas →

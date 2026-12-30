@@ -409,6 +409,38 @@ assert.strictEqual(b.nails[0].net, 'GND');       // rede pelo id da declaração
 assert.strictEqual(b.outline.length, 5);         // retângulo encadeado (fecha no início)
 console.log('KiCad ok:', b.parts.length, 'partes,', b.pins.length, 'pinos, contorno', b.outline.length, 'pts');
 
+// EAGLE XML (.brd 6+): rotação, espelhado (MR), thru-hole, via, Dimension,
+// pacote homônimo em outra biblioteca e entidade XML no valor
+b = P.parseBoard(read('exemplo-eagle.brd'), 'exemplo-eagle.brd');
+assert.strictEqual(b.format, 'EAGLE');
+assert.strictEqual(b.parts.length, 4);
+assert.strictEqual(b.pins.length, 8);
+assert.strictEqual(b.parts[0].value, 'LM358');
+assert.ok(Math.abs(b.pins[0].x - 10000) < 1);    // R90: (-2,0) -> (10,8) mm
+assert.ok(Math.abs(b.pins[0].y - 8000) < 1);
+assert.ok(Math.abs(b.pins[1].y - 12000) < 1);    // (2,0) -> (10,12) mm
+assert.strictEqual(b.pins[0].net, 'GND');        // contactref
+assert.strictEqual(b.parts[1].side, 'bottom');   // MR90 = espelhado
+assert.strictEqual(b.parts[1].value, '10k & 1%'); // &amp; decodificado
+assert.ok(Math.abs(b.pins[2].x - 25000) < 1);    // MR90: (-0.8,0) -> (25,14.2)
+assert.ok(Math.abs(b.pins[2].y - 14200) < 1);
+assert.ok(Math.abs(b.pins[3].y - 15800) < 1);
+assert.strictEqual(b.pins[2].side, 'bottom');
+assert.strictEqual(b.parts[2].type, 'ThroughHole');
+assert.strictEqual(b.pins[4].side, 'both');
+assert.strictEqual(b.pins[6].x, 29000);          // R0805 da outra biblioteca (±1 mm)
+assert.strictEqual(b.nails.length, 1);           // via como test point
+assert.strictEqual(b.nails[0].net, 'GND');
+assert.strictEqual(b.outline.length, 5);         // Dimension encadeado fora de ordem
+// esquemático .sch e EAGLE binário antigo: erro honesto, sem fingir suporte
+assert.throws(
+  () => P.parseBoard('<eagle version="9.0"><drawing><schematic></schematic></drawing></eagle>', 'placa.sch'),
+  /sem <board>/);
+assert.throws(
+  () => P.parseBoard(new Uint8Array([0x10, 0x00, 0x64, 0x00, 1, 2, 3]), 'placa.brd'),
+  /EAGLE antigo \(binário/);
+console.log('EAGLE ok:', b.parts.length, 'partes,', b.pins.length, 'pinos, contorno', b.outline.length, 'pts');
+
 (async () => {
   // 1) FZ-zlib puro (dominante em campo), sem chave nenhuma
   const plainFZ = buildFZ(fzContent, fzDescr);
