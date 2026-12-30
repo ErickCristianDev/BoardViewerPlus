@@ -34,6 +34,16 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
 - **Exportar CSV** da lista de componentes e da lista de redes
 - **⚙ Chave FZ**: campo para colar a sua chave FZ/CAE e abrir `.fz`
   criptografado (ASUS/ASRock); a chave fica só no seu navegador
+- **Visual de PCB de verdade**: solder mask com textura e sombra, serigrafia
+  (silkscreen) com marca do pino 1, pads metálicos dourados/prateados com
+  brilho, halo de seleção pulsante e **ratsnest** (linhas tracejadas ligando
+  os pinos da rede selecionada, com botão liga/desliga)
+- **Temas de placa**: verde, azul, preta, vermelha ou roxa (fica salvo)
+- **Barra de status**: coordenadas do mouse em mm, zoom %, lado atual e seleção
+- Painel lateral com abas **Componentes / Redes / Detalhes**, busca com o
+  trecho encontrado destacado, toolbar com ícones e legenda de cores
+- Desenho otimizado para placa grande (sprites de pad, lote em zoom baixo,
+  rótulos só quando cabem) — 10 mil pinos sem travar
 - **Modo escuro** bonito, responsivo (funciona no celular)
 - Atalhos de teclado no estilo do OpenBoardView
 
@@ -132,6 +142,22 @@ BoardViewerPlus/
 ```
 
 ## 📝 Changelog
+
+### v4 (visual)
+- Placa desenhada como PCB: temas de solder mask (verde/azul/preta/
+  vermelha/roxa, salvos no navegador), textura sutil, sombra, borda com
+  brilho e marca TOP/BOT em serigrafia
+- Componentes com corpo escuro, silkscreen ao redor e ponto do pino 1;
+  pads com brilho metálico (dourado no topo, prateado embaixo; GND verde e
+  alimentação vermelho refinados); test points/furos com anel metálico
+- **Ratsnest** opcional ligando os pinos da rede selecionada e halo de
+  seleção/rede pulsante; rótulo do pino em caixinha
+- Interface: toolbar com ícones SVG, abas Componentes/Redes/Detalhes,
+  busca com destaque do trecho, legenda de cores, toasts com ícone, área
+  de arrastar arquivo estilizada e **barra de status** (coordenadas em mm,
+  zoom %, lado, seleção)
+- Desempenho: sprites pré-renderizados, desenho em lote em zoom baixo e
+  LOD de rótulos para placas com ~10 mil pinos continuarem fluidas
 
 ### v3
 - **Suporte a `.fz`/`.cae`**: variante zlib pura abre direto; variante
