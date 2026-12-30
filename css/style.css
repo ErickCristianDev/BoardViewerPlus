@@ -189,3 +189,23 @@ body.classic .statusbar{background:rgba(0,0,0,.92);border-top-color:#2a2a2a}
 .pin-panel tr.sel .net-gnd,.pin-panel tr.sel .net-pwr{color:#fff}
 .dot.selred{background:#ff0000}
 @media (max-width:980px){.panel.right{max-height:52vh}}
+
+/* ===== v8 alimentações principais ===== */
+.btn#powerBtn.active{color:#1a1200;border-color:#ffb300;background:linear-gradient(180deg,#ffd54d,#ffb300);font-weight:700}
+.tabs .tab{font-size:12.5px;padding:8px 2px}
+.power-head{display:flex;flex-direction:column;gap:7px;margin-bottom:4px}
+.power-all{width:100%;justify-content:center;font-weight:700}
+.power-all.active{color:#1a1200;border-color:#ffb300;background:linear-gradient(180deg,#ffd54d,#ffb300)}
+.power-hint{color:var(--muted);font-size:11.5px;line-height:1.45;margin:0}
+.rail-group{list-style:none;color:var(--muted);font-size:11px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;padding:12px 9px 3px}
+.rail-dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:8px;vertical-align:-1px;box-shadow:0 0 0 2px rgba(255,255,255,.12),0 0 8px currentColor;flex:none}
+.item-list li .rail-name{display:flex;align-items:center;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.path-list{list-style:none;margin:2px 0 8px 14px;padding:0 0 0 12px;border-left:2px dashed #ffb300}
+.path-list li{display:flex;gap:8px;align-items:center;padding:4px 7px;font-size:12.5px}
+.path-list .step{flex:none;width:19px;height:19px;border-radius:50%;background:#ffb300;color:#1a1200;font-weight:800;font-size:11px;display:flex;align-items:center;justify-content:center}
+.path-note{color:var(--muted);font-size:11px;line-height:1.4;margin:0 0 6px 14px}
+.rail-banner{border:1px solid #e5e5e5;border-left:6px solid #ffb300;border-radius:5px;padding:7px 9px;margin-bottom:8px;background:#fffdf5;color:#333;font-size:12px;line-height:1.5}
+.rail-banner strong{font-size:14px;color:#111}
+.rail-banner .path-chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+.rail-banner .chip{border:1px solid #ddd;background:#fff;border-radius:12px;padding:1px 8px;cursor:pointer;font-size:11.5px;color:#222}
+.rail-banner .chip:hover{border-color:#ffb300;background:#fff7e0}

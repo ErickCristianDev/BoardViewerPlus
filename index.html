@@ -26,6 +26,7 @@
     <button class="btn" id="rotateBtn" type="button" title="Rotacionar 90° (R)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6"/></svg> Girar</button>
     <button class="btn" id="fitBtn" type="button" title="Enquadrar placa (X)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg> Enquadrar</button>
     <button class="btn" id="measureBtn" type="button" title="Medir distância entre 2 pinos (M)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17 17 3l4 4L7 21zM8 16l1.5 1.5M11 13l1.5 1.5M14 10l1.5 1.5"/></svg> Medir</button>
+    <button class="btn" id="powerBtn" type="button" title="Alimentações principais: ver todos os rails coloridos (P)"><svg class="ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5z"/></svg> Alimentações</button>
     <span class="sep"></span>
     <button class="btn" id="csvPartsBtn" type="button" title="Exportar lista de componentes em CSV"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 11l5 5 5-5M4 21h16"/></svg> Componentes CSV</button>
     <button class="btn" id="csvNetsBtn" type="button" title="Exportar lista de redes em CSV"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 11l5 5 5-5M4 21h16"/></svg> Redes CSV</button>
@@ -35,6 +36,7 @@
     <label class="check"><input type="checkbox" id="showPins" checked> Pinos</label>
     <label class="check"><input type="checkbox" id="showOther" > Outro lado</label>
     <label class="check"><input type="checkbox" id="showRatsnest" checked> Ratsnest</label>
+    <label class="check"><input type="checkbox" id="showPowerPath" checked> Caminho da alimentação</label>
     <label class="theme-pick" title="Estilo de desenho da placa">Estilo
       <select id="boardTheme" aria-label="Estilo da placa">
         <option value="classic" selected>BoardViewer clássico</option>
@@ -57,6 +59,7 @@
     <div class="tabs" role="tablist">
       <button class="tab active" id="tabParts" type="button">Componentes <span id="partCount"></span></button>
       <button class="tab" id="tabNets" type="button">Redes <span id="netCount"></span></button>
+      <button class="tab" id="tabPower" type="button" title="Alimentações principais (P)">⚡ Aliment. <span id="powerCount"></span></button>
     </div>
     <div id="listPane">
       <input type="search" id="listFilter" class="list-filter" placeholder="Filtrar lista…">
@@ -110,6 +113,7 @@
       <li><kbd>/</kbd> buscar · <kbd>Esc</kbd> limpar seleção</li>
       <li><kbd>W A S D</kbd> / setas mover · roda do mouse zoom</li>
       <li><kbd>M</kbd> medir distância entre 2 pinos</li>
+      <li><kbd>P</kbd> alimentações principais (todos os rails coloridos)</li>
       <li>Pinos <span style="color:#4ade80">verdes</span> = GND · <span style="color:#f87171">vermelhos</span> = alimentação (VCC/VDD/PP…)</li>
       <li>Arrastar move a placa · clique seleciona</li>
     </ul>

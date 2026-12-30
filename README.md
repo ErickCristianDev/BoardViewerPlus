@@ -33,6 +33,14 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
 - Mostrar/ocultar rótulos, pinos e componentes do outro lado
 - **Pinos coloridos por função**: verde = GND, vermelho = alimentação
   (VCC/VDD/PP…/+5V…), no estilo do BoardViewer
+- **⚡ Alimentações principais** (aba **Aliment.** ou tecla `P`): detecta
+  os rails pelo nome da rede (entrada VIN/B+/PPBUS, +12V, +5V, +3V3,
+  +1V8, VCORE, GND…), agrupados por tensão, com contagem de pinos e
+  componentes. **Ver todas as alimentações** pinta cada rail de uma cor
+  ao mesmo tempo; clicar num rail destaca todos os pinos dele e mostra o
+  **caminho sugerido** entrada → componentes (linha tracejada com setas
+  e números de ordem, lista clicável que centraliza) — guia visual pelos
+  pinos, não é a trilha real. Toggle **Caminho da alimentação** na toolbar
 - **Valor do componente** (10k, 10uF…) e **diâmetro do pad** quando o
   formato traz essa informação
 - **Medir distância** entre dois pinos (botão 📏 ou tecla `M`)
@@ -192,6 +200,22 @@ BoardViewerPlus/
 ```
 
 ## 📝 Changelog
+
+### v8 (alimentações principais)
+- Nova aba **⚡ Aliment.** e botão/tecla `P`: detecção automática dos
+  rails de alimentação pelo nome da rede (VIN, B+, PPBUS, +12V, +5V,
+  +3V3, +1V8, PP3V3, VCORE, GND…; sinais de controle como `_EN`/`_PG`
+  ficam de fora), agrupados por tensão/tipo das principais para as
+  secundárias, com pinos e componentes de cada um
+- **Ver todas as alimentações**: cada rail pintado com cor própria por
+  tensão ao mesmo tempo, com legenda na lista
+- Clicar num rail destaca todos os pinos dele na cor do rail e desenha
+  o **caminho sugerido** entrada/conector → componentes (vizinho mais
+  próximo, setas + números de ordem, lista clicável no painel e chips
+  no painel direito) — deixando claro que é guia visual pelos pinos,
+  não a trilha real. Toggle **Caminho da alimentação** na toolbar
+- Placa demo enriquecida com caminho de alimentação completo
+  (JDC1/VIN_19V → PU1 → +12V/+5V/+3V3 → PU2 → +1V8/VCORE)
 
 ### v7 (ASC solto)
 - Novo formato: **ASC solto** — placas que vêm como `format.asc` +

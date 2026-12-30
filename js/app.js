@@ -13,7 +13,9 @@
     selPart: -1, selPin: -1, selNet: '',
     measure: false, measurePins: [],
     tab: 'parts', theme: 'classic', fitScale: 1, pulse: 0, mouse: null,
-    nets: []                // [{name, pins:[idx]}]
+    nets: [],               // [{name, pins:[idx]}]
+    rails: [], railByNet: {}, // alimentações detectadas (v8)
+    selRail: '', allPower: false
   };
 
   /* ---------- placa de demonstração ---------- */
@@ -36,19 +38,27 @@
       pins.push({ x: x + 130, y: y + 200, net: netA, side: side, name: '1', part: idx });
       pins.push({ x: x + 570, y: y + 200, net: netB, side: side, name: '2', part: idx });
     }
-    var nets = ['GND', 'VCC3V3', 'VCC5V', 'SDA', 'SCL', 'USB_DP', 'USB_DM', 'TX', 'RX', 'CLK_25M', 'RESET#', 'PPBUS_G3H'];
+    var nets = ['GND', '+3V3', '+5V', 'SDA', 'SCL', 'USB_DP', 'USB_DM', 'TX', 'RX', 'CLK_25M', 'RESET#', 'PPBUS_G3H', '+1V8', 'VCORE', '+12V'];
     chip('U1', 1200, 1400, 3200, 3200, 'top', 6, 6, function (n) { return nets[n % nets.length]; });
     chip('U2', 5600, 1200, 2200, 1600, 'top', 4, 5, function (n) { return nets[(n + 3) % nets.length]; });
-    chip('J1', 900, 5600, 3000, 900, 'top', 1, 8, function (n) { return ['GND', 'USB_DP', 'USB_DM', 'VCC5V', 'GND', 'SDA', 'SCL', 'GND'][n - 1]; });
+    chip('J1', 900, 5600, 3000, 900, 'top', 1, 8, function (n) { return ['GND', 'USB_DP', 'USB_DM', '+5V', 'GND', 'SDA', 'SCL', 'GND'][n - 1]; });
     chip('U3', 6200, 4200, 1800, 1800, 'bottom', 4, 4, function (n) { return nets[(n + 6) % nets.length]; });
-    twoPin('R1', 4800, 3400, 'top', 'VCC3V3', 'SDA', '4.7k');
-    twoPin('R2', 4800, 4000, 'top', 'VCC3V3', 'SCL', '4.7k');
-    twoPin('C1', 8600, 1400, 'top', 'VCC5V', 'GND', '10uF');
+    twoPin('R1', 4800, 3400, 'top', '+3V3', 'SDA', '4.7k');
+    twoPin('R2', 4800, 4000, 'top', '+3V3', 'SCL', '4.7k');
+    twoPin('C1', 8600, 1400, 'top', '+5V', 'GND', '10uF');
     twoPin('C2', 8600, 2100, 'top', 'PPBUS_G3H', 'GND', '22uF');
-    twoPin('L1', 8400, 3400, 'top', 'PPBUS_G3H', 'VCC5V', '2.2uH');
+    twoPin('L1', 8400, 3400, 'top', 'PPBUS_G3H', '+5V', '2.2uH');
     twoPin('D1', 4600, 5600, 'bottom', 'GND', 'RESET#');
     twoPin('Q1', 5800, 6400, 'bottom', 'GND', 'CLK_25M');
     twoPin('R10', 1200, 4200, 'bottom', 'TX', 'RX');
+    // caminho das alimentações da demo: entrada -> reguladores -> rails
+    chip('JDC1', 9000, 6400, 900, 700, 'top', 1, 3, function (n) { return ['VIN_19V', 'GND', 'VIN_19V'][n - 1]; });
+    chip('PU1', 7600, 6200, 1100, 900, 'top', 2, 4, function (n) { return ['VIN_19V', 'GND', '+12V', '+5V', '+12V', 'GND', '+5V', '+3V3'][n - 1]; });
+    chip('PU2', 6000, 6400, 900, 800, 'top', 2, 3, function (n) { return ['+5V', 'GND', '+1V8', '+1V8', 'GND', 'VCORE'][n - 1]; });
+    twoPin('C3', 8800, 5600, 'top', 'VIN_19V', 'GND', '47uF');
+    twoPin('C4', 7000, 5600, 'top', '+12V', 'GND', '22uF');
+    twoPin('C5', 5400, 5600, 'top', '+1V8', 'GND', '10uF');
+    twoPin('L2', 6600, 5000, 'top', '+5V', 'VCORE', '1uH');
     return {
       format: 'DEMO',
       outline: [{ x: 0, y: 0 }, { x: 10200, y: 0 }, { x: 10200, y: 7600 }, { x: 9200, y: 7600 },
@@ -57,7 +67,7 @@
       nails: [
         { probe: '1', x: 500, y: 500, net: 'GND', side: 'top' },
         { probe: '2', x: 9700, y: 500, net: 'PPBUS_G3H', side: 'top' },
-        { probe: '3', x: 500, y: 7700, net: 'VCC3V3', side: 'bottom' }
+        { probe: '3', x: 500, y: 7700, net: '+3V3', side: 'bottom' }
       ]
     };
   }
@@ -152,6 +162,132 @@
   function isPowerNet(net) {
     return /^(VCC|VDD|VBAT|VIN|VOUT|PP[A-Z0-9_]*|\+?\d+V\d*|PWR|POWER|AVDD|DVDD)/i.test(net || '');
   }
+
+  /* ---------- alimentações principais (v8) ---------- */
+  var RAIL_COLORS = {
+    entrada: '#ff7a00', gnd: '#35c26a', vcore: '#ff3df0', generica: '#ff5da2',
+    24: '#ff5252', 19: '#ff7a00', 16: '#ff9500', 12: '#ffd400', 9: '#c6ff00',
+    5: '#ff2d2d', 3.3: '#00cfff', 2.5: '#b26bff', 1.8: '#00e5a0',
+    1.5: '#69f0ae', 1.35: '#40c4ff', 1.2: '#7c4dff', 1.05: '#ff80ab',
+    1: '#ff80ab', 0.9: '#ea80fc', 0.8: '#b388ff'
+  };
+  var RAIL_PALETTE = ['#ffea00', '#00e5ff', '#ff6e40', '#69f0ae', '#e040fb',
+                      '#40c4ff', '#ffd740', '#ff4081', '#64ffda', '#b2ff59'];
+  // Extrai a tensão do nome da rede: +3V3, 3.3V, PP5V, VCC1V8, 12V_AUX…
+  function railVoltage(u) {
+    var m = u.match(/(?:^|[^0-9])([0-9]{1,2})V([0-9]{1,2})(?![0-9])/) ||
+            u.match(/(?:^|[^0-9])([0-9])D([0-9])V(?![0-9])/) ||
+            u.match(/(?:^|[^0-9])([0-9]{1,2})[._]([0-9]{1,2})V(?![0-9])/) ||
+            u.match(/(?:^|[^0-9])([0-9]{1,2})V(?![0-9A-Z]*[0-9])/);
+    if (!m) return null;
+    var v = parseFloat(m[1] + '.' + (m[2] || '0'));
+    return (v > 0 && v <= 60) ? v : null;
+  }
+  function fmtVoltage(v) {
+    return String(v).replace('.', ',').replace(/,0$/, '') + ' V';
+  }
+  // Classifica uma rede como alimentação (ou null). Sinais de controle
+  // (_EN, _PG, _FB…) não são rail, mesmo com nome parecido.
+  function classifyRail(name) {
+    var u = String(name || '').toUpperCase().replace(/\s+/g, '');
+    if (!u) return null;
+    if (/(_EN|_ENABLE|_PG|_PGOOD|_FB|_SNS|_SENSE|_REF|_CLK|_RST|_RESET|_PWM|_DRV|_GATE|_BOOT|_LX|_SW|_PHASE|_COMP|_SS|_ILIM)/.test(u))
+      return null;
+    if (isGroundNet(u))
+      return { kind: 'gnd', group: 'Terra (GND)', voltage: 0, rank: 900 };
+    var v = railVoltage(u);
+    var entrada = /^(VIN|DCIN|AC_?BAT|ADAPTER|PPBUS|B\+|VBAT|DCBAT|BAT\+|MAIN_?PWR|PWR_?IN|DC_?JACK|\+?19V|\+?20V)/.test(u) ||
+                  /(^|_)VIN(_|$)/.test(u);
+    if (entrada)
+      return { kind: 'entrada', group: 'Entrada principal', voltage: v, rank: 0 };
+    if (/VCORE|VCC_?CORE|CPU_?V|VDD_?CPU|CORE_?V/.test(u))
+      return { kind: 'vcore', group: 'Núcleo (VCORE)', voltage: v, rank: 500 };
+    var nomeRail = /^(\+|PP|VCC|VDD|AVDD|DVDD|PWR|POWER|VOUT|VSYS|VREG|V_)/.test(u) ||
+                   /(^|_)(3V3|5V|12V|1V8|1V5|1V2|1V05|2V5|0V9|3VALW|5VALW|3VS|5VS|12VS)(_|$|A|B|S|W)/.test(u) ||
+                   /VALW|VSUS|_ALW(_|$)|_SUS(_|$)/.test(u);
+    if (v != null && (nomeRail || /^[+]?[0-9]/.test(u)))
+      return { kind: 'tensao', group: fmtVoltage(v), voltage: v, rank: 100 - v };
+    if (nomeRail || isPowerNet(u))
+      return { kind: 'generica', group: 'Alimentações (sem tensão no nome)', voltage: null, rank: 600 };
+    return null;
+  }
+  function railColor(rail, idx) {
+    if (rail.kind === 'tensao' && RAIL_COLORS[rail.voltage]) return RAIL_COLORS[rail.voltage];
+    if (RAIL_COLORS[rail.kind]) return RAIL_COLORS[rail.kind];
+    return RAIL_PALETTE[idx % RAIL_PALETTE.length];
+  }
+  function indexRails() {
+    state.rails = []; state.railByNet = {};
+    state.nets.forEach(function (n) {
+      var c = classifyRail(n.name);
+      if (!c) return;
+      var parts = {};
+      n.pins.forEach(function (i) {
+        var p = state.board.pins[i];
+        if (p.part >= 0) parts[p.part] = true;
+      });
+      var rail = { name: n.name, pins: n.pins, parts: Object.keys(parts).map(Number),
+                   kind: c.kind, group: c.group, voltage: c.voltage, rank: c.rank };
+      state.rails.push(rail);
+      state.railByNet[n.name] = rail;
+    });
+    state.rails.sort(function (a, b) {
+      return a.rank - b.rank || b.pins.length - a.pins.length ||
+             a.name.localeCompare(b.name);
+    });
+    state.rails.forEach(function (rail, i) { rail.color = railColor(rail, i); });
+  }
+  // Caminho sugerido do rail: começa no conector/entrada (ou na borda da
+  // placa) e visita os componentes pelo vizinho mais próximo. É um guia
+  // visual pelos pinos — NÃO é a trilha real da placa.
+  function powerPath(rail) {
+    if (rail._path) return rail._path;
+    var b = state.board, byPart = {};
+    rail.pins.forEach(function (i) {
+      var p = b.pins[i];
+      if (p.part < 0) return;
+      (byPart[p.part] = byPart[p.part] || []).push(i);
+    });
+    var partIdx = Object.keys(byPart).map(Number);
+    if (!partIdx.length) { rail._path = []; return rail._path; }
+    function isConnector(i) {
+      return /^(J|P|CN|DC|CON|USB|BAT)/i.test(b.parts[i].name || '');
+    }
+    var bd = state.bounds;
+    function edgeDist(i) {
+      var p = b.pins[byPart[i][0]];
+      return Math.min(p.x - bd.minX, bd.maxX - p.x, p.y - bd.minY, bd.maxY - p.y);
+    }
+    var start = partIdx.filter(isConnector)
+      .sort(function (a, c) { return edgeDist(a) - edgeDist(c); })[0];
+    if (start == null)
+      start = partIdx.slice().sort(function (a, c) { return edgeDist(a) - edgeDist(c); })[0];
+    var left = partIdx.filter(function (i) { return i !== start; });
+    var stops = [], cur = null;
+    var curPart = start;
+    while (curPart != null) {
+      // pino representativo: o do rail mais perto do ponto atual
+      var rep = byPart[curPart][0], bestD = Infinity;
+      byPart[curPart].forEach(function (i) {
+        var p = b.pins[i];
+        var d = cur ? Math.hypot(p.x - cur.x, p.y - cur.y) : edgeDist(curPart);
+        if (d < bestD) { bestD = d; rep = i; }
+      });
+      stops.push({ part: curPart, pin: rep });
+      cur = b.pins[rep];
+      if (!left.length) break;
+      var bi = 0; bestD = Infinity;
+      left.forEach(function (pi, k) {
+        byPart[pi].forEach(function (i) {
+          var p = b.pins[i], d = Math.hypot(p.x - cur.x, p.y - cur.y);
+          if (d < bestD) { bestD = d; bi = k; }
+        });
+      });
+      curPart = left.splice(bi, 1)[0];
+    }
+    rail._path = stops;
+    return stops;
+  }
   function pinLabel(i) {
     var pin = state.board.pins[i];
     var pn = pin.part >= 0 && state.board.parts[pin.part] ? state.board.parts[pin.part].name : '?';
@@ -226,14 +362,94 @@
   }
   var pulseRaf = 0;
   function ensurePulse() {
-    if (pulseRaf || (!state.selNet && state.selPin < 0 && !state.measurePins.length)) return;
+    if (pulseRaf || (!state.selNet && state.selPin < 0 && !state.measurePins.length && !state.allPower && !state.selRail)) return;
     var tick = function () {
       pulseRaf = 0;
-      if (!state.selNet && state.selPin < 0 && !state.measurePins.length) return;
+      if (!state.selNet && state.selPin < 0 && !state.measurePins.length && !state.allPower && !state.selRail) return;
       state.pulse = (performance.now() % 1400) / 1400;
       draw();
     };
     pulseRaf = requestAnimationFrame(tick);
+  }
+
+  /* ---------- desenho das alimentações (v8) ---------- */
+  function drawRailPath(rail, r, numbered) {
+    var b = state.board;
+    var stops = powerPath(rail).filter(function (s) {
+      return visibleSide(b.pins[s.pin].side);
+    });
+    if (stops.length < 2) return;
+    var pts = stops.map(function (s) { return toScreen(b.pins[s.pin]); });
+    ctx.save();
+    ctx.strokeStyle = rail.color; ctx.globalAlpha = 0.85;
+    ctx.lineWidth = numbered ? 2.2 : 1.4;
+    ctx.setLineDash([8, 5]); ctx.lineDashOffset = -state.pulse * 26;
+    ctx.beginPath();
+    pts.forEach(function (pt, i) { if (i === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y); });
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // setas no meio de cada trecho, apontando o sentido do caminho
+    ctx.fillStyle = rail.color;
+    for (var i = 1; i < pts.length; i++) {
+      var a = pts[i - 1], c = pts[i];
+      var mx = (a.x + c.x) / 2, my = (a.y + c.y) / 2;
+      var ang = Math.atan2(c.y - a.y, c.x - a.x), sz = numbered ? 7 : 5;
+      if (Math.hypot(c.x - a.x, c.y - a.y) < 26) continue;
+      ctx.beginPath();
+      ctx.moveTo(mx + Math.cos(ang) * sz, my + Math.sin(ang) * sz);
+      ctx.lineTo(mx + Math.cos(ang + 2.5) * sz, my + Math.sin(ang + 2.5) * sz);
+      ctx.lineTo(mx + Math.cos(ang - 2.5) * sz, my + Math.sin(ang - 2.5) * sz);
+      ctx.closePath(); ctx.fill();
+    }
+    if (numbered) {
+      stops.slice(0, 60).forEach(function (s, k) {
+        var pt = pts[k];
+        if (pt.x < -30 || pt.y < -30 || pt.x > r.width + 30 || pt.y > r.height + 30) return;
+        ctx.beginPath(); ctx.arc(pt.x, pt.y - 14, 9, 0, 7);
+        ctx.fillStyle = rail.color; ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,.65)'; ctx.lineWidth = 1.2; ctx.stroke();
+        ctx.fillStyle = '#111';
+        ctx.font = '800 10px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(String(k + 1), pt.x, pt.y - 13.5);
+      });
+    }
+    ctx.restore();
+  }
+  function drawPowerOverlay(r) {
+    if (!state.board || (!state.allPower && !state.selRail)) return;
+    var b = state.board, showPath = $('showPowerPath').checked;
+    var rails = state.allPower ? state.rails
+      : [state.railByNet[state.selRail]].filter(Boolean);
+    // caminhos primeiro (atrás dos anéis dos pinos)
+    if (showPath && $('showRatsnest').checked)
+      rails.forEach(function (rail) {
+        if (rail.pins.length <= 900) drawRailPath(rail, r, !state.allPower);
+      });
+    rails.forEach(function (rail) {
+      rail.pins.forEach(function (i) {
+        var pin = b.pins[i];
+        if (!visibleSide(pin.side)) return;
+        var s = toScreen(pin);
+        if (s.x < -30 || s.y < -30 || s.x > r.width + 30 || s.y > r.height + 30) return;
+        var rad = Math.max(4.5, Math.min(11, state.scale * 110));
+        ctx.beginPath(); ctx.arc(s.x, s.y, rad, 0, 7);
+        ctx.fillStyle = rail.color; ctx.globalAlpha = state.allPower ? 0.92 : 1;
+        ctx.fill(); ctx.globalAlpha = 1;
+        ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 1.2; ctx.stroke();
+        if (i === state.selPin) {
+          ctx.beginPath(); ctx.arc(s.x, s.y, rad + 5, 0, 7);
+          ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+        }
+      });
+      // test points do rail também acendem
+      b.nails.forEach(function (n) {
+        if (n.net !== rail.name || !visibleSide(n.side)) return;
+        var s = toScreen(n);
+        ctx.beginPath(); ctx.arc(s.x, s.y, 6, 0, 7);
+        ctx.fillStyle = rail.color; ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 1.2; ctx.stroke();
+      });
+    });
   }
 
   /* ---------- estilo BoardViewer clássico (v5) ---------- */
@@ -376,6 +592,7 @@
       ctx.beginPath(); ctx.arc(s.x, s.y, 1.8, 0, 7);
       ctx.fillStyle = inNet ? '#ffd166' : '#2ee6a8'; ctx.fill();
     });
+    drawPowerOverlay(r);
     drawMeasure(b);
   }
   function drawMeasure(b) {
@@ -586,6 +803,7 @@
       ctx.fillStyle = inNet ? '#ffd166' : '#2ee6a8'; ctx.fill();
     });
 
+    drawPowerOverlay(r);
     if (state.measurePins.length) {
       var mp = state.measurePins.map(function (i) { return toScreen(b.pins[i]); });
       ctx.strokeStyle = '#f472b6'; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
@@ -627,7 +845,9 @@
     var zoomEl = $('sbZoom'); if (!zoomEl) return;
     zoomEl.textContent = 'Zoom ' + (state.fitScale ? Math.round(state.scale / state.fitScale * 100) : 100) + '%';
     $('sbSide').textContent = state.side === 'top' ? 'Lado superior (top)' : 'Lado inferior (bottom)';
-    $('sbSel').textContent = state.selNet ? 'Rede: ' + state.selNet
+    $('sbSel').textContent = state.allPower ? '⚡ Todas as alimentações (' + state.rails.length + ' rails)'
+      : state.selRail ? '⚡ Alimentação: ' + state.selRail
+      : state.selNet ? 'Rede: ' + state.selNet
       : state.selPart >= 0 && state.board && state.board.parts[state.selPart]
         ? 'Selecionado: ' + state.board.parts[state.selPart].name : '';
     if (state.mouse) {
@@ -650,8 +870,9 @@
   }
 
   /* ---------- seleção e detalhes ---------- */
-  function selectPart(i, center) {
+  function selectPart(i, center, keepRail) {
     state.selPart = i; state.selPin = -1;
+    if (!keepRail) state.selRail = '';
     if (i >= 0) {
       var part = state.board.parts[i];
       if (part.side !== 'both' && part.side !== state.side) setSide(part.side);
@@ -670,6 +891,7 @@
       var pin = state.board.pins[i];
       state.selPart = pin.part;
       state.selNet = pin.net || '';
+      state.selRail = state.railByNet[state.selNet] ? state.selNet : '';
       if (pin.side !== 'both' && pin.side !== state.side) setSide(pin.side);
       if (center) centerOn(pin);
     }
@@ -677,6 +899,7 @@
   }
   function selectNet(name, center) {
     state.selNet = name; state.selPin = -1;
+    state.selRail = state.railByNet[name] ? name : '';
     var net = state.nets.filter(function (n) { return n.name === name; })[0];
     if (net && net.pins.length) {
       var first = state.board.pins[net.pins[0]];
@@ -686,8 +909,25 @@
     }
     renderDetails(); renderList(); draw();
   }
+  function selectRail(name) {
+    // não centraliza: a ideia é ver o caminho inteiro do rail na placa
+    state.allPower = false;
+    $('powerBtn').classList.remove('active');
+    selectNet(name, false);
+    var rail = state.railByNet[name];
+    if (rail) toast('Alimentação ' + name + ': ' + rail.pins.length + ' pinos em ' +
+      rail.parts.length + ' componentes. Linha tracejada = caminho sugerido pelos pinos (guia visual, não é a trilha real).', true);
+  }
+  function setAllPower(on) {
+    state.allPower = on;
+    $('powerBtn').classList.toggle('active', on);
+    if (on) setTab('power');
+    renderList(); draw();
+  }
   function clearSelection() {
     state.selPart = -1; state.selPin = -1; state.selNet = '';
+    state.selRail = ''; state.allPower = false;
+    var pb = $('powerBtn'); if (pb) pb.classList.remove('active');
     renderDetails(); renderList(); draw();
   }
 
@@ -716,6 +956,19 @@
         pinRows(idxs, showPart) + '</tbody></table>';
     }
     var html = '';
+    if (state.selRail && state.railByNet[state.selRail]) {
+      var rail = state.railByNet[state.selRail];
+      var stops = powerPath(rail);
+      html += '<div class="rail-banner" style="border-left-color:' + rail.color + '">' +
+        '⚡ <strong>' + esc(rail.name) + '</strong> · ' + esc(rail.group) + '<br>' +
+        rail.pins.length + ' pinos em ' + rail.parts.length + ' componentes<br>' +
+        'Caminho sugerido (guia visual):' +
+        '<div class="path-chips">' + stops.slice(0, 24).map(function (s, k) {
+          return '<button type="button" class="chip" data-part="' + s.part + '">' +
+            (k + 1) + ' · ' + esc(b.parts[s.part].name) + '</button>';
+        }).join('') + (stops.length > 24 ? '<span class="chip">+' + (stops.length - 24) + '…</span>' : '') +
+        '</div></div>';
+    }
     if (state.selPart >= 0 && b.parts[state.selPart]) {
       var part = b.parts[state.selPart], idxs = partPins(state.selPart);
       // ordena pelos números dos pinos quando são numéricos (1,2,…,10)
@@ -752,6 +1005,9 @@
         ' · posição ' + Math.round(pin.x) + ', ' + Math.round(pin.y) + '</p>';
     }
     el.innerHTML = html || '<p class="muted">Clique num componente ou pino da placa, ou busque pelo nome/rede. A tabela de pinos aparece aqui.</p>';
+    el.querySelectorAll('[data-part]').forEach(function (chip) {
+      chip.addEventListener('click', function () { selectPart(+chip.dataset.part, true, true); });
+    });
     el.querySelectorAll('[data-pin]').forEach(function (row) {
       row.addEventListener('click', function () { selectPin(+row.dataset.pin, true); });
     });
@@ -760,12 +1016,73 @@
   }
 
   /* ---------- listas laterais ---------- */
+  function renderPowerList(ul, q) {
+    ul.innerHTML = '';
+    var head = document.createElement('li');
+    head.className = 'power-head';
+    head.innerHTML =
+      '<button type="button" class="btn power-all' + (state.allPower ? ' active' : '') +
+      '" id="allPowerBtn">' + (state.allPower ? '⚡ Todas as alimentações: LIGADO' : '⚡ Ver todas as alimentações') + '</button>' +
+      '<p class="power-hint">Cada rail com sua cor. Clique numa alimentação para ver ' +
+      'todos os pinos e o caminho sugerido (entrada → componentes, guia visual pelos pinos).</p>';
+    ul.appendChild(head);
+    head.querySelector('#allPowerBtn').addEventListener('click', function () {
+      setAllPower(!state.allPower);
+    });
+    if (!state.rails.length) {
+      var none = document.createElement('li');
+      none.innerHTML = '<span class="meta">Nenhuma alimentação detectada pelo nome das redes nesta placa.</span>';
+      ul.appendChild(none);
+      return;
+    }
+    var lastGroup = '';
+    state.rails.forEach(function (rail) {
+      if (q && rail.name.toLowerCase().indexOf(q) === -1 &&
+          rail.group.toLowerCase().indexOf(q) === -1) return;
+      if (rail.group !== lastGroup) {
+        lastGroup = rail.group;
+        var g = document.createElement('li');
+        g.className = 'rail-group'; g.textContent = rail.group;
+        ul.appendChild(g);
+      }
+      var li = document.createElement('li');
+      if (rail.name === state.selRail) li.className = 'selected';
+      li.innerHTML = '<span class="rail-name"><span class="rail-dot" style="background:' +
+        rail.color + ';color:' + rail.color + '"></span>' + esc(rail.name) + '</span>' +
+        '<span class="meta">' + rail.pins.length + ' pinos · ' + rail.parts.length + ' comp.</span>';
+      li.addEventListener('click', function () { selectRail(rail.name); });
+      ul.appendChild(li);
+      if (rail.name === state.selRail) {
+        var stops = powerPath(rail);
+        var ol = document.createElement('ol');
+        ol.className = 'path-list';
+        stops.slice(0, 40).forEach(function (s, k) {
+          var part = state.board.parts[s.part];
+          var item = document.createElement('li');
+          if (s.part === state.selPart) item.className = 'selected';
+          item.innerHTML = '<span class="step">' + (k + 1) + '</span><span>' +
+            esc(part.name) + '.' + esc(state.board.pins[s.pin].name || '') + '</span>' +
+            '<span class="meta">' + esc(part.side) + '</span>';
+          item.addEventListener('click', function () { selectPart(s.part, true, true); });
+          ol.appendChild(item);
+        });
+        ul.appendChild(ol);
+        var note = document.createElement('li');
+        note.className = 'path-note';
+        note.textContent = 'Ordem sugerida por proximidade a partir da entrada/conector — guia visual, não é a trilha real.' +
+          (stops.length > 40 ? ' Mostrando 40 de ' + stops.length + ' componentes.' : '');
+        ul.appendChild(note);
+      }
+    });
+  }
   function renderList() {
     var ul = $('itemList'), b = state.board;
     $('partCount').textContent = b ? '(' + b.parts.length + ')' : '';
     $('netCount').textContent = b ? '(' + state.nets.length + ')' : '';
+    $('powerCount').textContent = b ? '(' + state.rails.length + ')' : '';
     if (!b) { ul.innerHTML = ''; return; }
     var q = $('listFilter').value.trim().toLowerCase();
+    if (state.tab === 'power') { renderPowerList(ul, q); return; }
     var items = state.tab !== 'nets'
       ? b.parts.map(function (p, i) {
           return { label: p.name, meta: (p.value ? p.value + ' · ' : '') + p.side + ' · ' + partPins(i).length + ' pinos',
@@ -828,6 +1145,8 @@
     state.bounds = computeBounds(board);
     state.side = 'top'; state.rotation = 0;
     state.selPart = -1; state.selPin = -1; state.selNet = '';
+    state.selRail = ''; state.allPower = false;
+    var pb0 = $('powerBtn'); if (pb0) pb0.classList.remove('active');
     state.measure = false; state.measurePins = [];
     var mb = $('measureBtn'); if (mb) mb.classList.remove('active');
     // caixa de cada componente a partir dos pinos (p/ peças sem p1/p2)
@@ -841,7 +1160,7 @@
         bb.x2 = Math.max(bb.x2, pin.x); bb.y2 = Math.max(bb.y2, pin.y);
       }
     });
-    indexNets();
+    indexNets(); indexRails();
     $('sideLabel').textContent = 'Topo';
     $('dropHint').style.display = 'none';
     $('fileInfo').textContent = name + ' — ' + board.format + ' · ' +
@@ -1039,7 +1358,7 @@
     downloadCSV('redes.csv', rows);
     toast('Lista de redes exportada (redes.csv).', true);
   });
-  ['showLabels', 'showPins', 'showOther', 'showRatsnest'].forEach(function (id) {
+  ['showLabels', 'showPins', 'showOther', 'showRatsnest', 'showPowerPath'].forEach(function (id) {
     $(id).addEventListener('change', draw);
   });
   function applyTheme() {
@@ -1059,10 +1378,13 @@
   });
   $('tabParts').addEventListener('click', function () { setTab('parts'); });
   $('tabNets').addEventListener('click', function () { setTab('nets'); });
+  $('tabPower').addEventListener('click', function () { setTab('power'); });
+  $('powerBtn').addEventListener('click', function () { setAllPower(!state.allPower); });
   function setTab(tab) {
     state.tab = tab;
     $('tabParts').classList.toggle('active', tab === 'parts');
     $('tabNets').classList.toggle('active', tab === 'nets');
+    $('tabPower').classList.toggle('active', tab === 'power');
     renderList();
   }
   $('listFilter').addEventListener('input', renderList);
@@ -1186,6 +1508,7 @@
       case ' ': e.preventDefault(); $('flipBtn').click(); break;
       case 'r': $('rotateBtn').click(); break;
       case 'm': setMeasure(!state.measure); break;
+      case 'p': setAllPower(!state.allPower); break;
       case 'x': fit(); break;
       case '/': e.preventDefault(); $('search').focus(); break;
       case 'escape': state.measurePins = []; clearSelection(); break;
