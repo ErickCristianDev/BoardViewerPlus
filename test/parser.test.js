@@ -550,3 +550,39 @@ console.log('Pick&Place ok: .pos KiCad, CSV centroid, unidades e rotação');
 
   console.log('Todos os testes v3 (FZ/CAE) passaram ✔');
 })().catch(e => { console.error(e); process.exit(1); });
+
+// v22: Gerber RS-274X (pads D03, contorno G36, lado pelo nome) e
+// Excellon (furos como test points, broca no rótulo, INCH)
+{
+  const gerber = [
+    'G04 teste*', '%FSLAX46Y46*%', '%MOMM*%',
+    '%ADD10C,0.800*%', '%ADD11R,1.600X0.800*%',
+    'G36*', 'X0Y0D02*', 'X50000000Y0D01*', 'X50000000Y30000000D01*',
+    'X0Y30000000D01*', 'X0Y0D01*', 'G37*',
+    'D10*', 'X10000000Y10000000D03*', 'X20000000D03*',
+    'D11*', 'X30000000Y20000000D03*', 'M02*'
+  ].join('\n');
+  const g = P.parseBoard(gerber, 'placa.gtl');
+  assert.strictEqual(g.format, 'Gerber');
+  assert.strictEqual(g.pins.length, 3);
+  assert.strictEqual(g.pins[0].x, 10000); assert.strictEqual(g.pins[0].radius, 400);
+  assert.strictEqual(g.pins[1].y, 10000); // Y herdado
+  assert.strictEqual(g.pins[2].radius, 800);
+  assert.strictEqual(g.outline.length, 5);
+  assert.strictEqual(P.parseBoard(gerber, 'placa.gbl').pins[0].side, 'bottom');
+  // polegada: 1.0" = 25400 µm
+  const gin = P.parseBoard('%FSLAX25Y25*%\n%MOIN*%\n%ADD10C,0.032*%\nD10*\nX100000Y200000D03*\nM02*', 'p.gbr');
+  assert.strictEqual(gin.pins[0].x, 25400); assert.strictEqual(gin.pins[0].y, 50800);
+  console.log('Gerber RS-274X ok');
+
+  const drl = ['M48', ';FILE_FORMAT=3:3', 'METRIC,TZ', 'T1C0.800', 'T2C3.200',
+    '%', 'G90', 'G05', 'T1', 'X10.0Y10.0', 'X20000Y10000', 'T2', 'X2.5Y2.5', 'M30'].join('\n');
+  const d = P.parseBoard(drl, 'placa.drl');
+  assert.strictEqual(d.format, 'Excellon');
+  assert.strictEqual(d.nails.length, 3);
+  assert.strictEqual(d.nails[0].probe, 'T1 Ø0,8mm');
+  assert.strictEqual(d.nails[1].x, 20000); // inteiro 3:3 = 20,000 mm
+  assert.strictEqual(d.nails[2].radius, 1600);
+  assert.strictEqual(d.outline.length, 4);
+  console.log('Excellon ok');
+}

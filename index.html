@@ -65,6 +65,7 @@
         <button class="menu-item" type="button" data-power-view="diag" role="menuitem">Diagnóstico: LED de carga / sem vídeo<span class="menu-key">G</span></button>
         <button class="menu-item" type="button" data-focus-search role="menuitem">Buscar componente ou rede<span class="menu-key">/</span></button>
         <button class="menu-item" type="button" data-file-search role="menuitem">Procurar boardview/esquemático…<span class="menu-key">Ctrl+K</span></button>
+        <button class="menu-item" type="button" data-bench role="menuitem">Bancada: caça-curto e medições<span class="menu-key">B</span></button>
         <button class="menu-item" type="button" data-note-action="edit" role="menuitem">Anotar seleção (nota de reparo)<span class="menu-key">N</span></button>
         <button class="menu-item" type="button" data-note-action="list" role="menuitem">Ver notas desta placa</button>
         <div class="menu-sep"></div>
@@ -84,7 +85,7 @@
   <span class="sep topbar-sep"></span>
   <div class="toolbar" role="toolbar" aria-label="Ferramentas">
   <label class="tool primary" for="fileInput" title="Abrir arquivo de placa"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="tool-label">Abrir</span></label>
-  <input type="file" id="fileInput" accept=".brd,.bvr,.bv,.bdv,.asc,.cad,.gencad,.pcb,.ad,.cst,.fz,.cae,.kicad_pcb,.ipc,.d356,.pos,.csv" multiple hidden>
+  <input type="file" id="fileInput" accept=".brd,.bvr,.bv,.bdv,.asc,.cad,.gencad,.pcb,.ad,.cst,.fz,.cae,.kicad_pcb,.ipc,.d356,.pos,.csv,.gbr,.ger,.gtl,.gbl,.gts,.gbs,.gto,.gbo,.gtp,.gbp,.gm1,.drl,.xln,.exc" multiple hidden>
   <button class="tool tool-tiny-hide" id="fileSearchBtn" type="button" data-file-search title="Procurar arquivo boardview/esquemático pelo modelo da placa (Ctrl+K)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><span class="tool-label">Procurar</span></button>
   <button class="tool tool-secondary" id="demoBtn" type="button" title="Placa de demonstração"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 4 20 12 6 20" fill="currentColor" stroke="none"/></svg><span class="tool-label">Demo</span></button>
   <span class="sep"></span>
@@ -146,6 +147,7 @@
       <button class="tab active" id="tabParts" type="button">Componentes <span id="partCount"></span></button>
       <button class="tab" id="tabNets" type="button">Redes <span id="netCount"></span></button>
       <button class="tab" id="tabPower" type="button" title="Alimentações principais (P)">⚡ Aliment. <span id="powerCount"></span></button>
+      <button class="tab" id="tabBench" type="button" title="Bancada: caça-curto, medições e caminho entre redes (B)">🔧 Bancada <span id="benchCount"></span></button>
       <button class="tab" id="tabNotes" type="button" title="Anotações de reparo desta placa (N anota a seleção)">◆ Notas <span id="noteCount"></span></button>
     </div>
     <div id="listPane">
@@ -161,7 +163,7 @@
       <div class="drop-card">
         <div class="drop-icon"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M10 7V3M14 7V3M10 21v-4M14 21v-4M7 10H3M7 14H3M21 10h-4M21 14h-4"/></svg></div>
         <h2>Arraste um arquivo boardview aqui</h2>
-        <p>Formatos: <strong>.brd</strong> (BRD/BRD2/EAGLE XML), <strong>.bvr</strong> (BVR1/BVR3), <strong>.bv</strong> (BDV/ASC), <strong>.asc</strong> solto (selecione <strong>format.asc + pins.asc + nails.asc</strong> juntos), <strong>.cad</strong> (GenCAD/CAD), <strong>.pcb</strong> (AD ASCII), <strong>.cst</strong>, <strong>.kicad_pcb</strong> (KiCad), <strong>.ipc/.d356</strong> (IPC-D-356), <strong>.pos/.csv</strong> (Pick &amp; Place/centroid) e <strong>.fz/.cae</strong> (criptografado pede a chave em Ferramentas → Chave FZ)</p>
+        <p>Formatos: <strong>.brd</strong> (BRD/BRD2/EAGLE XML), <strong>.bvr</strong> (BVR1/BVR3), <strong>.bv</strong> (BDV/ASC), <strong>.asc</strong> solto (selecione <strong>format.asc + pins.asc + nails.asc</strong> juntos), <strong>.cad</strong> (GenCAD/CAD), <strong>.pcb</strong> (AD ASCII), <strong>.cst</strong>, <strong>.kicad_pcb</strong> (KiCad), <strong>.ipc/.d356</strong> (IPC-D-356), <strong>.pos/.csv</strong> (Pick &amp; Place/centroid), <strong>.gbr/.gtl/.gbl</strong> (Gerber), <strong>.drl</strong> (furação Excellon) e <strong>.fz/.cae</strong> (criptografado pede a chave em Ferramentas → Chave FZ)</p>
         <p>ou use <strong>Arquivo → Placa de demonstração</strong> para testar sem arquivo.</p>
       </div>
     </div>
@@ -209,6 +211,7 @@
           <li><kbd>T</kbd> árvore de alimentações · <kbd>K</kbd> checklist de medição · <kbd>G</kbd> diagnóstico (LED/sem vídeo) · <kbd>F</kbd> filtrar primárias/secundárias</li>
       <li><kbd>C</kbd> mira em cruz do cursor (liga/desliga)</li>
           <li><kbd>N</kbd> anotar seleção (nota de reparo salva por placa)</li>
+          <li><kbd>B</kbd> bancada: caça-curto p/ GND, registro de medições e caminho entre redes</li>
           <li><kbd>Ctrl+,</kbd> configurações da interface</li>
           <li>Pinos com contorno esverdeado discreto = GND · avermelhado = alimentação; cor forte só na seleção/rede/rail ativo</li>
           <li>Arrastar move a placa · clique seleciona</li>
@@ -449,6 +452,7 @@
 <script src="js/notes.js"></script>
 <script src="js/power.js"></script>
 <script src="js/export.js"></script>
+<script src="js/bench.js"></script>
 <script src="js/app.js"></script>
 <script src="js/file-search.js"></script>
 </body>

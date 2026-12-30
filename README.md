@@ -16,6 +16,26 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
 ## ✨ Recursos
 
 - **Abrir arquivo** pelo botão ou **arrastando e soltando** na página
+- **🔧 Bancada de diagnóstico (v22)**: aba **Bancada** (tecla `B` ou
+  Ferramentas → Bancada) com três ferramentas de reparo: **caça-curto**
+  — escolha o rail em curto e veja os componentes ligados entre ele e
+  o GND **ranqueados por ordem de teste** (capacitor de filtro
+  primeiro, depois shunt/diodo/MOSFET/CI; resistor alto por último),
+  clicável p/ localizar na placa; **registro de medições** — digite o
+  que o multímetro mostrou (`3,3V`, `0V`, `0,4Ω`, `0,45 diodo`, `OL`)
+  no pino/rede selecionado e o app avalia contra o esperado do rail
+  (OK / sem tensão / baixo / alto / curto provável), salva por placa
+  no navegador e exporta em `.txt`; e **caminho entre redes** —
+  marque a origem e veja por quais componentes o sinal passa até a
+  rede atual (guia, não é continuidade direta)
+- **Novos formatos de fabricação (v22)**: **Gerber RS-274X**
+  (`.gbr/.gtl/.gbl/.gts/.gbs/.gto/.gbo/.gtp/.gbp/.gm1`) — flashes de
+  abertura viram pads com tamanho real, região `G36` vira o contorno
+  e o lado vem do nome do arquivo; e **furação Excellon**
+  (`.drl/.xln/.exc`, METRIC/INCH) — cada furo vira test point com a
+  broca no rótulo (`T1 Ø0,8mm`). Gerber/Excellon não trazem rede nem
+  componente (nada é inventado): servem p/ localizar pad/furo e
+  conferir geometria quando só tem o pacote de fabricação
 - **⬇ Exportação de bancada (v21)**: botão **Exportar** na barra,
   **Arquivo → Exportar…** ou `Ctrl+E` abre o painel com 10 saídas:
   **PNG da vista atual** (com zoom/seleção/rede destacada) e **PNG da
@@ -192,6 +212,8 @@ e implementamos no navegador todos os viáveis sem chave:
 | KiCad | `.kicad_pcb` | S-expression `(kicad_pcb …)` em mm: `footprint`/`module`, `pad`, `via`, contorno `Edge.Cuts` (além dos formatos do OpenBoardView) | ✅ testado |
 | IPC-D-356 / 356A | `.ipc`, `.d356` | registros `317`/`327` de largura fixa + `P UNITS CUST` (1 = métrico 0,001 mm, 0 = imperial 0,0001"), acesso `A00/A01/A02+`, via como test point, `367` (fixação) ignorado | ✅ testado |
 | Pick & Place / centroid | `.pos`, `.csv` | cabeçalho `Ref/Designator` + `PosX/Mid X` + `PosY/Mid Y` (KiCad `.pos`, Altium/JLCPCB CSV), unidades mm/mil/polegada, rotação e lado; sem pinos/redes no formato | ✅ testado |
+| Gerber RS-274X | `.gbr`, `.gtl`, `.gbl`, `.gts`, `.gbs`, `.gto`, `.gbo`, `.gtp`, `.gbp`, `.gm1` | `%FSLAX..Y..%`/`%MOMM|MOIN%`, aberturas `%AD`, flash `D03` = pad, região `G36/G37` = contorno; lado pelo nome (`.gbl`… = baixo); sem rede/componente no formato | ✅ testado |
+| Excellon (furação) | `.drl`, `.xln`, `.exc` | `M48` + `METRIC/INCH` + brocas `TnC<Ø>`, furos como test points com a broca no rótulo, `;FILE_FORMAT` respeitado | ✅ testado |
 | ASC solto | `.asc` | conjunto de arquivos (`format.asc`+`pins.asc`, `nails.asc` opcional) selecionados/arrastados juntos; aceita a variante codificada igual à do BDV | ✅ testado |
 
 ### 🔑 Arquivo .fz/.cae criptografado e a chave
@@ -219,8 +241,9 @@ explicando o motivo.
 
 Exemplos para testar estão na pasta [`examples/`](examples/):
 `exemplo.brd` (BRD2), `exemplo.bvr` (BVR3), `exemplo.cad` (GenCAD) e
-`exemplo.kicad_pcb` (KiCad), `exemplo-eagle.brd` (EAGLE XML) e
-`exemplo.ipc` (IPC-D-356A métrico) e `exemplo.pos` (Pick & Place KiCad).
+`exemplo.kicad_pcb` (KiCad), `exemplo-eagle.brd` (EAGLE XML),
+`exemplo.ipc` (IPC-D-356A métrico), `exemplo.pos` (Pick & Place KiCad),
+`exemplo.gtl` (Gerber) e `exemplo.drl` (Excellon).
 
 ## ▶️ Como usar
 
@@ -283,6 +306,7 @@ node test/notes.test.js
 node test/file-search.test.js
 node test/power.test.js
 node test/export.test.js
+node test/bench.test.js
 ```
 
 Eles cobrem BRD2, BVR1, BVR3, BDV/ASC (texto e codificado), BRD clássico
@@ -330,6 +354,28 @@ BoardViewerPlus/
 ```
 
 ## 📝 Changelog
+
+### v22 (bancada de diagnóstico + Gerber/Excellon)
+- **Aba 🔧 Bancada** (tecla `B`, Ferramentas → Bancada): **caça-curto**
+  ranqueia os componentes entre o rail escolhido e o GND por ordem
+  de teste (capacitor de filtro → shunt de valor baixo → diodo/TVS →
+  MOSFET → CI de alimentação → resistor alto por último), com o
+  motivo de cada um e clique p/ localizar; **registro de medições**
+  aceita o que o técnico digita (`3,3V`, `3300mV`, `0,4Ω`, `12kΩ`,
+  `0,45 diodo`, `OL`), avalia contra a tensão esperada do rail
+  (OK/sem tensão/baixo/alto/curto provável), guarda por placa só no
+  navegador, mostra na aba com cor por status e exporta `.txt`;
+  **caminho entre redes** (BFS rede→componente→rede) p/ seguir um
+  sinal pela placa. Lógica pura em `js/bench.js` + `test/bench.test.js`
+- **Novos formatos**: **Gerber RS-274X** (`.gbr/.gtl/.gbl` e demais
+  camadas: `%FS/%MO/%AD`, flash `D03` vira pad com raio da abertura,
+  região `G36` vira contorno, mm/polegada, lado pelo nome do arquivo)
+  e **Excellon** (`.drl/.xln/.exc`: `M48`, METRIC/INCH, brocas
+  `TnC<Ø>`, `;FILE_FORMAT`, furo como test point rotulado com a
+  broca). Ambos honestos: sem rede/componente no formato, nada é
+  inventado. Exemplos `examples/exemplo.gtl` e `examples/exemplo.drl`
+  + testes no `parser.test.js`
+- Versão desktop 22.0.0
 
 ### v21 (busca em todas as fontes: AcervoFS, Enginerys, Archive.org, GitHub)
 - **Buscar só a marca agora funciona** (ex.: `Acer`): o GitHub quase

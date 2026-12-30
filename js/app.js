@@ -21,7 +21,8 @@
     powerChecks: {}, checksKey: '',
     crosshair: true, mouseScreen: null, // mira em cruz do cursor (v11)
     selKind: '',            // o que foi selecionado por último: part|pin|net (v12)
-    notes: {}, notesKey: '', pinByLabel: {} // anotações de reparo (v12)
+    notes: {}, notesKey: '', pinByLabel: {}, // anotações de reparo (v12)
+    measurements: {}, measKey: '', benchNet: '', benchFrom: '' // bancada (v22)
   };
 
 
@@ -319,6 +320,7 @@
     var xs = [], ys = [];
     b.outline.forEach(function (p) { xs.push(p.x); ys.push(p.y); });
     b.pins.forEach(function (p) { xs.push(p.x); ys.push(p.y); });
+    (b.nails || []).forEach(function (p) { xs.push(p.x); ys.push(p.y); });
     if (!xs.length) return { minX: 0, minY: 0, maxX: 100, maxY: 100 };
     return { minX: Math.min.apply(null, xs), minY: Math.min.apply(null, ys),
              maxX: Math.max.apply(null, xs), maxY: Math.max.apply(null, ys) };
@@ -532,7 +534,7 @@
   }
   function fmtDist(a, b) {
     var d = Math.hypot(a.x - b.x, a.y - b.y);
-    var scaled = /BVR|BDV|ASC|CAD|GenCAD|KiCad|EAGLE|IPC|Pick/.test(state.board.format); // unidades ~µm
+    var scaled = /BVR|BDV|ASC|CAD|GenCAD|KiCad|EAGLE|IPC|Pick|Gerber|Excellon/.test(state.board.format); // unidades ~µm
     if (scaled) return (d / 1000).toFixed(2) + ' mm (' + Math.round(d) + ' un.)';
     if (/^(FZ|CAE)$/.test(state.board.format)) // coordenadas em thou
       return (d * 0.0254).toFixed(2) + ' mm (' + Math.round(d) + ' thou)';
@@ -1219,7 +1221,7 @@
 
   function fmtCoord(v) {
     if (!state.board) return '—';
-    if (/BVR|BDV|ASC|CAD|GenCAD|KiCad|EAGLE|IPC|Pick/.test(state.board.format)) return (v / 1000).toFixed(2) + ' mm';
+    if (/BVR|BDV|ASC|CAD|GenCAD|KiCad|EAGLE|IPC|Pick|Gerber|Excellon/.test(state.board.format)) return (v / 1000).toFixed(2) + ' mm';
     if (/^(FZ|CAE)$/.test(state.board.format)) return (v * 0.0254).toFixed(2) + ' mm';
     return Math.round(v) + ' un.';
   }
@@ -1823,6 +1825,198 @@
       ul.appendChild(li);
     });
   }
+
+  /* ---------- bancada de diagnóstico (v22) ---------- */
+  function saveMeasurements() {
+    try { localStorage.setItem(state.measKey, JSON.stringify(state.measurements)); }
+    catch (e) { /* sem localStorage: vale só nesta sessão */ }
+  }
+  function benchTarget() {
+    // onde a medição entra: pino selecionado, senão a rede em foco
+    if (state.selPin >= 0 && state.board.pins[state.selPin]) {
+      var pin = state.board.pins[state.selPin];
+      var part = pin.part >= 0 ? state.board.parts[pin.part] : null;
+      return { kind: 'pin', label: (part ? part.name : '?') + '.' + (pin.name || '?'),
+               net: pin.net || '' };
+    }
+    var net = state.benchNet || state.selNet;
+    return net ? { kind: 'net', label: net, net: net } : null;
+  }
+  function expectedVoltsFor(net) {
+    var rail = state.railByNet[net];
+    return rail && rail.voltage ? rail.voltage : null;
+  }
+  function exportMeasurements() {
+    var text = window.BoardBench.exportMeasurements(state.fileName, state.measurements,
+      new Date().toLocaleString('pt-BR'));
+    var blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = (state.fileName || 'placa').replace(/\.[^.]+$/, '') + '-medicoes.txt';
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+  }
+  function renderBenchList(ul, q) {
+    ul.innerHTML = '';
+    var B = window.BoardBench;
+    if (!B) return;
+    var focusNet = state.benchNet || state.selNet;
+    var head = document.createElement('li');
+    head.className = 'power-head';
+    var railChips = state.rails.filter(function (r) { return r.kind !== 'gnd'; })
+      .slice(0, 8).map(function (r) {
+        return '<button type="button" class="bench-chip' +
+          (r.name === focusNet ? ' active' : '') + '" data-bench-net="' + esc(r.name) + '">' +
+          esc(r.name) + '</button>';
+      }).join('');
+    head.innerHTML =
+      '<p class="power-hint"><strong>🔧 Bancada</strong> — caça-curto, medições e ' +
+      'caminho entre redes. Escolha o rail/rede em curto (ou clique numa rede da placa):</p>' +
+      '<div class="bench-chips">' + (railChips || '<span class="meta">sem rails detectados</span>') + '</div>';
+    ul.appendChild(head);
+    head.querySelectorAll('[data-bench-net]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        state.benchNet = btn.getAttribute('data-bench-net');
+        selectNet(state.benchNet, false);
+        setTab('bench');
+      });
+    });
+
+    // --- caça-curto ---
+    var title = document.createElement('li');
+    title.className = 'bench-title';
+    title.innerHTML = focusNet
+      ? '⚡ Suspeitos de curto <strong>' + esc(focusNet) + ' → GND</strong> (ordem de teste)'
+      : '⚡ Caça-curto: selecione uma rede/rail p/ ver os suspeitos';
+    ul.appendChild(title);
+    if (focusNet && !B.isGroundNet(focusNet)) {
+      var suspects = B.shortSuspects(state.board, focusNet)
+        .filter(function (x) { return !q || x.name.toLowerCase().indexOf(q) !== -1; });
+      if (!suspects.length) {
+        var none = document.createElement('li');
+        none.innerHTML = '<span class="meta">Nenhum componente liga ' + esc(focusNet) +
+          ' ao GND nesta placa (curto pode ser trilha, outro lado ou rede vizinha).</span>';
+        ul.appendChild(none);
+      }
+      suspects.slice(0, 60).forEach(function (x, k) {
+        var li = document.createElement('li');
+        li.className = 'bench-suspect' + (x.part === state.selPart ? ' selected' : '');
+        li.innerHTML = '<span class="bench-rank">' + (k + 1) + '</span>' +
+          '<span class="bench-main"><strong>' + esc(x.name) + '</strong>' +
+          (x.value ? ' · ' + esc(x.value) : '') +
+          '<br><span class="meta">' + esc(x.reason) + ' · ' + x.pinsNet.length +
+          ' pino(s) no rail, ' + x.pinsGnd.length + ' no GND</span></span>' +
+          '<span class="bench-score" title="Prioridade de teste">' + x.score + '</span>';
+        li.title = 'Clique p/ localizar ' + x.name + ' na placa';
+        li.addEventListener('click', function () { selectPart(x.part, true, true); });
+        ul.appendChild(li);
+      });
+      var tip = document.createElement('li');
+      tip.className = 'power-head';
+      tip.innerHTML = '<p class="power-hint">Ordem sugerida p/ testar com multímetro/fonte: ' +
+        'capacitor de filtro primeiro. Guia pelos pinos/redes — quem confirma o curto é a medição.</p>';
+      ul.appendChild(tip);
+    }
+
+    // --- registro de medições ---
+    var target = benchTarget();
+    var measHead = document.createElement('li');
+    measHead.className = 'bench-title';
+    measHead.textContent = '📟 Registrar medição';
+    ul.appendChild(measHead);
+    var form = document.createElement('li');
+    form.className = 'power-head';
+    form.innerHTML =
+      '<p class="power-hint">' + (target
+        ? 'Medindo: <strong>' + esc(target.label) + '</strong>' +
+          (target.net && target.kind === 'pin' ? ' (rede ' + esc(target.net) + ')' : '') +
+          (expectedVoltsFor(target.net) ? ' · esperado ~' + expectedVoltsFor(target.net) + ' V' : '')
+        : 'Selecione um pino ou rede e digite o que o multímetro mostrou.') + '</p>' +
+      '<div class="bench-form"><input type="text" id="benchInput" placeholder="Ex.: 3,3V · 0V · 0,4Ω · 0,45 diodo · OL" ' +
+      (target ? '' : 'disabled') + '>' +
+      '<button type="button" class="btn primary" id="benchSave"' + (target ? '' : ' disabled') + '>Salvar</button></div>' +
+      '<button type="button" class="btn" id="benchExport">⬇ Exportar medições (.txt)</button>';
+    ul.appendChild(form);
+    var saveMeas = function () {
+      var input = form.querySelector('#benchInput');
+      var entry = B.upsertMeasurement(state.measurements, target.kind, target.label,
+        input.value, expectedVoltsFor(target.net));
+      if (!entry) { toast('Não entendi a medição. Ex.: 3,3V, 0,4Ω, 0,45 diodo, OL.'); return; }
+      saveMeasurements();
+      var a = B.assess(entry.expected, B.entryMeasured(entry));
+      toast(target.label + ' = ' + B.fmtMeasured(B.entryMeasured(entry)) + ' — ' + a.label,
+        a.status === 'ok');
+      renderList();
+    };
+    if (target) {
+      form.querySelector('#benchSave').addEventListener('click', saveMeas);
+      form.querySelector('#benchInput').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') saveMeas();
+        e.stopPropagation();
+      });
+    }
+    form.querySelector('#benchExport').addEventListener('click', exportMeasurements);
+    B.listMeasurements(state.measurements).forEach(function (e) {
+      var a = B.assess(e.expected, B.entryMeasured(e));
+      var li = document.createElement('li');
+      li.className = 'bench-meas bench-' + a.status;
+      li.innerHTML = '<span class="bench-main"><strong>' + esc(e.label) + '</strong> = ' +
+        esc(B.fmtMeasured(B.entryMeasured(e))) +
+        '<br><span class="meta">' + esc(a.label) + '</span></span>' +
+        '<button type="button" class="note-del" title="Apagar medição">×</button>';
+      li.addEventListener('click', function () {
+        if (e.kind === 'net') { state.benchNet = e.label; selectNet(e.label, true); setTab('bench'); }
+        else if (state.pinByLabel[e.label] != null) { selectPin(state.pinByLabel[e.label], true); setTab('bench'); }
+      });
+      li.querySelector('.note-del').addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        B.removeMeasurement(state.measurements, e.kind, e.label);
+        saveMeasurements(); renderList();
+      });
+      ul.appendChild(li);
+    });
+
+    // --- caminho entre redes ---
+    var pathHead = document.createElement('li');
+    pathHead.className = 'bench-title';
+    pathHead.textContent = '🧭 Caminho entre redes (seguir o sinal)';
+    ul.appendChild(pathHead);
+    var pathBox = document.createElement('li');
+    pathBox.className = 'power-head';
+    var from = state.benchFrom, to = focusNet;
+    var pathHtml = '<p class="power-hint">' +
+      (from ? 'Origem: <strong>' + esc(from) + '</strong>. ' : 'Sem origem marcada. ') +
+      (to ? 'Destino atual: <strong>' + esc(to) + '</strong>.' : 'Selecione a rede de destino.') +
+      ' O caminho passa por componentes (não é continuidade direta).</p>' +
+      '<div class="bench-chips"><button type="button" class="bench-chip" id="benchMarkFrom"' +
+      (to ? '' : ' disabled') + '>Marcar ' + esc(to || 'rede') + ' como origem</button>' +
+      (from ? '<button type="button" class="bench-chip" id="benchClearFrom">Limpar origem</button>' : '') +
+      '</div>';
+    if (from && to && from !== to) {
+      var steps = B.netPath(state.board, from, to);
+      if (!steps) pathHtml += '<p class="power-hint">Sem caminho em até 6 componentes entre ' +
+        esc(from) + ' e ' + esc(to) + '.</p>';
+      else pathHtml += '<div class="bench-path">' + steps.map(function (st, k) {
+        var via = st.via != null && state.board.parts[st.via]
+          ? ' <span class="meta">via ' + esc(state.board.parts[st.via].name) + '</span> → ' : '';
+        return (k ? via : '') + '<button type="button" class="bench-chip" data-path-net="' +
+          esc(st.net) + '">' + esc(st.net) + '</button>';
+      }).join('') + '</div>';
+    }
+    pathBox.innerHTML = pathHtml;
+    ul.appendChild(pathBox);
+    var mark = pathBox.querySelector('#benchMarkFrom');
+    if (mark) mark.addEventListener('click', function () { state.benchFrom = to; renderList(); });
+    var clear = pathBox.querySelector('#benchClearFrom');
+    if (clear) clear.addEventListener('click', function () { state.benchFrom = ''; renderList(); });
+    pathBox.querySelectorAll('[data-path-net]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        state.benchNet = btn.getAttribute('data-path-net');
+        selectNet(state.benchNet, true); setTab('bench');
+      });
+    });
+  }
+
   function renderList() {
     var ul = $('itemList'), b = state.board;
     $('partCount').textContent = b ? '(' + b.parts.length + ')' : '';
@@ -1830,10 +2024,13 @@
     $('powerCount').textContent = b ? '(' + state.rails.length + ')' : '';
     var nc = $('noteCount');
     if (nc) nc.textContent = b ? '(' + window.BoardNotes.list(state.notes).length + ')' : '';
+    var bc = $('benchCount');
+    if (bc) bc.textContent = b && window.BoardBench ? '(' + window.BoardBench.listMeasurements(state.measurements).length + ')' : '';
     if (!b) { ul.innerHTML = ''; return; }
     var q = $('listFilter').value.trim().toLowerCase();
     if (state.tab === 'power') { renderPowerList(ul, q); return; }
     if (state.tab === 'notes') { renderNotesList(ul, q); return; }
+    if (state.tab === 'bench') { renderBenchList(ul, q); return; }
     var items = state.tab !== 'nets'
       ? b.parts.map(function (p, i) {
           return { label: p.name, meta: (window.BoardNotes.get(state.notes, 'part', p.name) ? '◆ nota · ' : '') + (p.value ? p.value + ' · ' : '') + p.side + ' · ' + partPins(i).length + ' pinos',
@@ -1930,6 +2127,10 @@
       state.powerChecks = window.BoardPower
         ? window.BoardPower.sanitizeChecks(localStorage.getItem(state.checksKey)) : {};
     } catch (e) { state.powerChecks = {}; }
+    state.measKey = state.notesKey.replace('boardviewerplus.notes.', 'boardviewerplus.measurements.');
+    try { state.measurements = window.BoardBench ? window.BoardBench.parseMeasurements(localStorage.getItem(state.measKey)) : {}; }
+    catch (e) { state.measurements = {}; }
+    state.benchNet = ''; state.benchFrom = '';
     $('sideLabel').textContent = 'Topo';
     $('dropHint').style.display = 'none';
     $('fileInfo').textContent = name + ' — ' + board.format + ' · ' +
@@ -2304,6 +2505,7 @@
   $('tabNets').addEventListener('click', function () { setTab('nets'); });
   $('tabPower').addEventListener('click', function () { setTab('power'); });
   $('tabNotes').addEventListener('click', function () { setTab('notes'); });
+  $('tabBench').addEventListener('click', function () { setTab('bench'); });
   $('powerBtn').addEventListener('click', function () { setAllPower(!state.allPower); });
   function setTab(tab) {
     state.tab = tab;
@@ -2311,6 +2513,7 @@
     $('tabNets').classList.toggle('active', tab === 'nets');
     $('tabPower').classList.toggle('active', tab === 'power');
     $('tabNotes').classList.toggle('active', tab === 'notes');
+    $('tabBench').classList.toggle('active', tab === 'bench');
     renderList();
   }
   $('listFilter').addEventListener('input', renderList);
@@ -2467,6 +2670,7 @@
       }
       case 'c': setCrosshair(!state.crosshair); break;
       case 'n': focusNoteEditor(); break;
+      case 'b': setTab('bench'); break;
       case ',': if (window.__openPrefs) window.__openPrefs(); break;
       case 'x': fit(); break;
       case '/': e.preventDefault(); $('search').focus(); break;
@@ -2575,6 +2779,13 @@
       closeMenus();
       if (document.body.classList.contains('hide-left')) togglePanel('left');
       setPowerView(item.getAttribute('data-power-view'));
+    });
+  });
+  document.querySelectorAll('[data-bench]').forEach(function (item) {
+    item.addEventListener('click', function () {
+      closeMenus();
+      if (document.body.classList.contains('hide-left')) togglePanel('left');
+      setTab('bench');
     });
   });
   document.querySelectorAll('[data-focus-search]').forEach(function (item) {

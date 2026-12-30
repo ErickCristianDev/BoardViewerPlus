@@ -18,6 +18,8 @@
  *   - EAGLE XML 6+ (<eagle><drawing><board>, mm)       — .brd
  *   - IPC-D-356/356A (317 through / 327 SMD, netlist
  *     de teste elétrico, métrico ou imperial)         — .ipc/.d356
+ *   - Gerber RS-274X (pads D03 + contorno G36)        — .gbr/.gtl/.gbl…
+ *   - Excellon (furação, furos como test points)      — .drl/.xln
  *   - Pick & Place / centroid (KiCad .pos, Altium/JLCPCB
  *     CSV: referência, valor, pacote, X/Y, rotação, lado) — .pos/.csv
  *   - FZ/CAE (A!schema/S!dados separados por '!'): variante zlib pura
@@ -1146,6 +1148,187 @@
     return !!ppFindHeader(text.split(/\r?\n/));
   }
 
+
+  /* ---------------- Gerber RS-274X (fabricação) ----------------
+   * Camada de cobre/pasta/silkscreen/contorno (.gbr/.gtl/.gbl/.gm1…):
+   * flashes de abertura (D03) viram pads, região G36 vira contorno.
+   * Gerber NÃO traz componente nem rede — nada é inventado; serve p/
+   * localizar pad/furo e conferir a geometria da placa. Coordenadas
+   * convertidas p/ µm (medir sai em mm). Lado inferido do nome do
+   * arquivo (.gbl/.gbs/.gbo/.gbp ou "bottom" = baixo). */
+  function gerberSide(fileName) {
+    return /\.(gbl|gbs|gbo|gbp)$|bottom|bot[_-]|[_-]bot/i.test(fileName || '')
+      ? 'bottom' : 'top';
+  }
+  function parseGerber(text, fileName) {
+    var board = emptyBoard('Gerber');
+    var side = gerberSide(fileName);
+    var unitScale = 1000; // mm -> µm
+    var decX = 6, decY = 6;
+    var apertures = {}; // Dnn -> raio em µm
+    var curAp = null, cur = null, inRegion = false, regionPts = [];
+    var contours = [];
+    function coord(raw, dec) {
+      if (raw.indexOf('.') !== -1) return parseFloat(raw) * unitScale;
+      var neg = raw.charAt(0) === '-';
+      var digits = raw.replace(/^[+-]/, '');
+      var v = parseInt(digits, 10) / Math.pow(10, dec);
+      return (neg ? -v : v) * unitScale;
+    }
+    // comandos estendidos %...% e blocos terminados em *
+    var body = text.replace(/G04[^*]*\*/g, '');
+    var extRe = /%([^%]*)%/g, m;
+    while ((m = extRe.exec(body))) {
+      var cmd = m[1].trim();
+      var mm;
+      if ((mm = cmd.match(/^FS[LT][AI]X(\d)(\d)Y(\d)(\d)/))) {
+        decX = +mm[2]; decY = +mm[4];
+      } else if (/^MOMM/.test(cmd)) unitScale = 1000;
+      else if (/^MOIN/.test(cmd)) unitScale = 25400;
+      else if ((mm = cmd.match(/^ADD(\d+)([A-Za-z][\w.]*)(?:,(.*))?$/))) {
+        var params = (mm[3] || '').split('X').map(function (v) { return parseFloat(v); });
+        var size = 0;
+        if (mm[2] === 'C') size = params[0] || 0;
+        else if (mm[2] === 'R' || mm[2] === 'O') size = Math.max(params[0] || 0, params[1] || 0);
+        else if (mm[2] === 'P') size = params[0] || 0;
+        apertures[+mm[1]] = size * unitScale / 2;
+      }
+    }
+    body.replace(/%[^%]*%/g, '').split('*').forEach(function (rawBlock) {
+      var block = rawBlock.replace(/\s+/g, '');
+      if (!block) return;
+      if (/G36/.test(block)) { inRegion = true; regionPts = []; }
+      if (/G37/.test(block)) {
+        inRegion = false;
+        if (regionPts.length > 2) contours.push(regionPts);
+        regionPts = [];
+      }
+      var sel = block.match(/(?:G54)?D(\d+)$/);
+      var xy = block.match(/X([+-]?[\d.]+)(?:Y([+-]?[\d.]+))?/);
+      var yOnly = !xy && block.match(/Y([+-]?[\d.]+)/);
+      var op = block.match(/D0([123])$/);
+      if (xy || yOnly) {
+        var nx = xy ? coord(xy[1], decX) : (cur ? cur.x : 0);
+        var ny = xy && xy[2] !== undefined ? coord(xy[2], decY)
+          : yOnly ? coord(yOnly[1], decY) : (cur ? cur.y : 0);
+        var code = op ? +op[1] : 1;
+        if (code === 3) {
+          board.pins.push({
+            x: nx, y: ny, net: '', side: side,
+            name: curAp ? 'D' + curAp : '', part: -1,
+            radius: curAp && apertures[curAp] ? apertures[curAp] : 0
+          });
+        } else if (inRegion && code === 1) {
+          if (cur && !regionPts.length) regionPts.push({ x: cur.x, y: cur.y });
+          regionPts.push({ x: nx, y: ny });
+        }
+        cur = { x: nx, y: ny };
+      } else if (sel && +sel[1] >= 10) {
+        curAp = +sel[1];
+      }
+    });
+    if (contours.length) {
+      contours.sort(function (a, b) { return b.length - a.length; });
+      board.outline = contours[0];
+    } else if (board.pins.length) {
+      var xs = board.pins.map(function (q) { return q.x; });
+      var ys = board.pins.map(function (q) { return q.y; });
+      var mg = 2000;
+      board.outline = [
+        { x: Math.min.apply(null, xs) - mg, y: Math.min.apply(null, ys) - mg },
+        { x: Math.max.apply(null, xs) + mg, y: Math.min.apply(null, ys) - mg },
+        { x: Math.max.apply(null, xs) + mg, y: Math.max.apply(null, ys) + mg },
+        { x: Math.min.apply(null, xs) - mg, y: Math.max.apply(null, ys) + mg }];
+    }
+    return board;
+  }
+  var GERBER_EXTS = ['gbr', 'ger', 'pho', 'art', 'gtl', 'gbl', 'gts', 'gbs',
+    'gto', 'gbo', 'gtp', 'gbp', 'gm1', 'gko', 'oln'];
+  function looksLikeGerber(text, ext) {
+    if (/%FS[LT][AI]X\d\dY\d\d/.test(text) || /%MO(MM|IN)\*/.test(text)) return true;
+    return GERBER_EXTS.indexOf(ext) !== -1 && /%AD|G04|D0[123]\*/.test(text);
+  }
+
+  /* ---------------- Excellon (furação) ----------------
+   * Arquivo de furos (.drl/.xln/.exc) do pacote de fabricação: cada furo
+   * vira test point com a broca (T1 Ø0,8mm…). Não traz rede/componente.
+   * METRIC/INCH, LZ/TZ e ;FILE_FORMAT respeitados; coordenadas p/ µm. */
+  function parseExcellon(text) {
+    var board = emptyBoard('Excellon');
+    var metric = true, dec = 3, intDigits = 3;
+    var tools = {}, curTool = null, cur = { x: 0, y: 0 }, inHeader = true;
+    function coord(raw) {
+      var scale = metric ? 1000 : 25400;
+      if (raw.indexOf('.') !== -1) return parseFloat(raw) * scale;
+      var neg = raw.charAt(0) === '-';
+      var digits = raw.replace(/^[+-]/, '');
+      var v = parseInt(digits, 10) / Math.pow(10, dec);
+      return (neg ? -v : v) * scale;
+    }
+    function hole(x, y) {
+      var t = tools[curTool];
+      board.nails.push({
+        probe: (curTool ? 'T' + curTool : '?') +
+          (t ? ' Ø' + String(Math.round(t * 100) / 100).replace('.', ',') + 'mm' : ''),
+        x: x, y: y, net: '', side: 'both', radius: t ? t * 500 : 0
+      });
+    }
+    text.split(/\r?\n/).forEach(function (rawLine) {
+      var line = rawLine.trim().toUpperCase();
+      if (!line) return;
+      var m;
+      if ((m = line.match(/FILE_FORMAT\s*=\s*(\d+)\s*:\s*(\d+)/))) {
+        intDigits = +m[1]; dec = +m[2]; return;
+      }
+      if (/^;/.test(line)) return;
+      if (line === 'M48') { inHeader = true; return; }
+      if (line === '%') { inHeader = false; return; }
+      if (line === 'M30' || line === 'M02') { inHeader = false; return; }
+      if (/^(METRIC|INCH)/.test(line)) {
+        metric = line.indexOf('METRIC') === 0;
+        if (!/FILE_FORMAT/.test(text)) dec = metric ? 3 : 4;
+        var fm = line.match(/(\d+)\s*:\s*(\d+)/);
+        if (fm) { intDigits = +fm[1]; dec = +fm[2]; }
+        return;
+      }
+      if ((m = line.match(/^T(\d+)C([\d.]+)/))) {
+        var dia = parseFloat(m[2]);
+        tools[+m[1]] = metric ? dia : dia * 25.4; // guarda em mm
+        if (!inHeader) curTool = +m[1];
+        return;
+      }
+      if ((m = line.match(/^T(\d+)$/))) { curTool = +m[1]; inHeader = false; return; }
+      if (/^G(90|91|05|93)/.test(line)) return;
+      var slot = line.match(/G85X([+-]?[\d.]+)Y([+-]?[\d.]+)/);
+      var xy = line.match(/X([+-]?[\d.]+)(?:Y([+-]?[\d.]+))?/);
+      var yOnly = !xy && line.match(/^Y([+-]?[\d.]+)/);
+      if (xy || yOnly) {
+        var nx = xy ? coord(xy[1]) : cur.x;
+        var ny = xy && xy[2] !== undefined ? coord(xy[2])
+          : yOnly ? coord(yOnly[1]) : cur.y;
+        hole(nx, ny);
+        if (slot) hole(coord(slot[1]), coord(slot[2]));
+        cur = { x: nx, y: ny };
+      }
+    });
+    if (board.nails.length) {
+      var xs = board.nails.map(function (q) { return q.x; });
+      var ys = board.nails.map(function (q) { return q.y; });
+      var mg = 2000;
+      board.outline = [
+        { x: Math.min.apply(null, xs) - mg, y: Math.min.apply(null, ys) - mg },
+        { x: Math.max.apply(null, xs) + mg, y: Math.min.apply(null, ys) - mg },
+        { x: Math.max.apply(null, xs) + mg, y: Math.max.apply(null, ys) + mg },
+        { x: Math.min.apply(null, xs) - mg, y: Math.max.apply(null, ys) + mg }];
+    }
+    return board;
+  }
+  function looksLikeExcellon(text, ext) {
+    if (ext === 'drl' || ext === 'xln' || ext === 'exc')
+      return /M48|METRIC|INCH|T\d+C/.test(text);
+    return /^M48/m.test(text) && /^(METRIC|INCH)/m.test(text) && /T\d+C[\d.]+/.test(text);
+  }
+
   /* ---------------- CST binário ---------------- */
   function parseCST(bytes) {
     var board = emptyBoard('CST');
@@ -1518,7 +1701,9 @@
     if ((text.indexOf('(kicad_pcb') !== -1 || /<eagle[\s>]/.test(text) || ext === 'pos' || ext === 'csv') && u8) // UTF-8 (rede com acento)
       text = new TextDecoder('utf-8').decode(u8);
     var board = null;
-    if (looksLikeIPC356(text, ext)) board = parseIPC356(text);
+    if (looksLikeExcellon(text, ext)) board = parseExcellon(text);
+    else if (looksLikeGerber(text, ext)) board = parseGerber(text, fileName);
+    else if (looksLikeIPC356(text, ext)) board = parseIPC356(text);
     else if (looksLikePickPlace(text, ext)) board = parsePickPlace(text);
     else if (/<eagle[\s>]/.test(text)) board = parseEagle(text);
     else if (text.indexOf('(kicad_pcb') !== -1) board = parseKiCad(text);
@@ -1541,7 +1726,7 @@
     if (!board) throw new Error('Formato não reconhecido. Suportados: BRD/BRD2 (.brd), ' +
       'BVR1/BVR3 (.bvr), BDV/ASC (.bv) e ASC solto (format.asc+pins.asc juntos), ' +
       'GenCAD e CAD (.cad), AD Protel/Altium ASCII (.pcb), ' +
-      'CST (.cst), KiCad (.kicad_pcb), EAGLE XML (.brd), IPC-D-356 (.ipc/.d356), Pick & Place/centroid (.pos/.csv) e FZ/CAE (.fz/.cae, criptografado exige a chave nas configurações).');
+      'CST (.cst), KiCad (.kicad_pcb), EAGLE XML (.brd), IPC-D-356 (.ipc/.d356), Pick & Place/centroid (.pos/.csv), Gerber RS-274X (.gbr/.gtl/.gbl), furação Excellon (.drl) e FZ/CAE (.fz/.cae, criptografado exige a chave nas configurações).');
     return finish(board);
   }
 
@@ -1567,7 +1752,7 @@
   }
 
   function finish(board) {
-    if (!board.parts.length && !board.pins.length)
+    if (!board.parts.length && !board.pins.length && !board.nails.length)
       throw new Error('Arquivo reconhecido como ' + board.format + ', mas sem componentes/pinos legíveis.');
     // caixas dos componentes a partir dos pinos quando o formato não traz p1/p2
     board.parts.forEach(function (p, i) {
@@ -1588,6 +1773,7 @@
               parseASCSet: parseASCSet,
               parseBRD: parseBRD, decodeBRD: decodeBRD, parseCAD: parseCAD,
               parseGenCAD: parseGenCAD, parseAD: parseAD, parseCST: parseCST, parseKiCad: parseKiCad, parseEagle: parseEagle, parseIPC356: parseIPC356, parsePickPlace: parsePickPlace,
+              parseGerber: parseGerber, parseExcellon: parseExcellon,
               parseFZ: parseFZ, parseFZAsync: parseFZAsync, parseFZText: parseFZText,
               parseFZKey: parseFZKey, checkFZKey: checkFZKey,
               fzRc6Crypt: fzRc6Crypt };
