@@ -1,59 +1,93 @@
 #!/usr/bin/env python3
-"""Gera build/icon.png (512x512) a partir da logo oficial
-(../assets/logo.webp — "Bv" com trilhas de circuito). Se a logo não
-existir, desenha o ícone fallback estilo BoardViewer clássico."""
+"""Gera ícones de alta qualidade a partir da logo oficial
+(../assets/logo.webp, 1600x1600 — verde com chip no meio e setinhas):
+
+- build/icon.png  1024x1024 (Linux/AppImage, macOS e janela/taskbar)
+- build/icon.ico  multi-tamanho 16,24,32,48,64,128,256 (Windows)
+
+O .ico multi-tamanho evita o Windows escalar um PNG único e deixar a
+logo pixelada na área de trabalho / Explorador / barra de tarefas.
+Se a logo não existir, desenha o ícone fallback estilo BoardViewer
+clássico nos mesmos formatos.
+"""
 import os
-from PIL import Image
+from PIL import Image, ImageDraw
 
-_logo = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "logo.webp")
-if os.path.exists(_logo):
-    _img = Image.open(_logo).convert("RGBA")
-    # recorta o maior quadrado central e redimensiona p/ 512x512
-    _w, _h = _img.size
-    _m = min(_w, _h)
-    _img = _img.crop(((_w - _m) // 2, (_h - _m) // 2, (_w + _m) // 2, (_h + _m) // 2))
-    _img = _img.resize((512, 512), Image.LANCZOS)
-    os.makedirs("build", exist_ok=True)
-    _img.save("build/icon.png")
-    print("build/icon.png gerado da logo (512x512)")
-    raise SystemExit
+ICO_SIZES = [(16, 16), (24, 24), (32, 32), (48, 48),
+             (64, 64), (128, 128), (256, 256)]
+HERE = os.path.dirname(os.path.abspath(__file__))
+BUILD = os.path.join(HERE, "build")
 
-S = 512
-img = Image.new("RGBA", (S, S), (0, 0, 0, 255))
-d = ImageDraw.Draw(img)
 
-# Placa: fundo preto com borda cinza fina e cantos arredondados
-d.rounded_rectangle([16, 16, S - 16, S - 16], radius=48, fill=(5, 5, 5, 255),
-                    outline=(120, 120, 120, 255), width=6)
+def save_icons(img):
+    """img: PIL Image quadrada grande. Salva PNG 1024 + ICO multi."""
+    os.makedirs(BUILD, exist_ok=True)
+    png = img.resize((1024, 1024), Image.LANCZOS)
+    png.save(os.path.join(BUILD, "icon.png"))
+    # O Pillow gera cada tamanho do .ico a partir da imagem maior
+    # (256x256), reamostrando com Lanczos: nítido em todos os tamanhos.
+    ico_base = img.resize((256, 256), Image.LANCZOS)
+    ico_base.save(os.path.join(BUILD, "icon.ico"),
+                  format="ICO", sizes=ICO_SIZES)
+    print("build/icon.png (1024x1024) e build/icon.ico "
+          f"({', '.join(str(s[0]) for s in ICO_SIZES)}) gerados")
 
-# Corpo do componente: contorno vermelho fino
-box = [110, 110, S - 110, S - 110]
-d.rectangle(box, outline=(230, 30, 30, 255), width=8)
 
-# Nome do componente em cinza, bem grande (fonte padrão ampliada via bitmap)
-# Desenha "U1" com traços simples para não depender de fonte externa.
-gray = (170, 170, 170, 255)
-# U
-d.line([(190, 200), (190, 300)], fill=gray, width=26)
-d.line([(190, 300), (260, 300)], fill=gray, width=26)
-d.line([(260, 300), (260, 200)], fill=gray, width=26)
-# 1
-d.line([(320, 200), (320, 300)], fill=gray, width=26)
-d.line([(292, 228), (320, 200)], fill=gray, width=22)
+def from_logo():
+    logo = os.path.join(HERE, "..", "assets", "logo.webp")
+    if not os.path.exists(logo):
+        return False
+    img = Image.open(logo).convert("RGBA")
+    # recorta o maior quadrado central (logo já é 1600x1600)
+    w, h = img.size
+    m = min(w, h)
+    img = img.crop(((w - m) // 2, (h - m) // 2, (w + m) // 2, (h + m) // 2))
+    save_icons(img)
+    print("ícones gerados da logo oficial")
+    return True
 
-# Pinos: círculos vazados ao redor do corpo, um deles vermelho cheio
-def pin(cx, cy, r=26, filled=False):
-    if filled:
-        d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(230, 30, 30, 255))
-    else:
-        d.ellipse([cx - r, cy - r, cx + r, cy + r], outline=(200, 200, 200, 255), width=6)
 
-for i, x in enumerate([150, 256, 362]):
-    pin(x, 70, filled=(i == 0))       # topo (pino 1 vermelho)
-    pin(x, S - 70)                    # base
-for y in [180, 256, 332]:
-    pin(70, y)                        # esquerda
-    pin(S - 70, y)                    # direita
+def fallback():
+    S = 1024
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 255))
+    d = ImageDraw.Draw(img)
+    k = S / 512  # escala do desenho original 512
 
-img.save("build/icon.png")
-print("build/icon.png gerado (512x512)")
+    def P(v):
+        return v * k
+
+    d.rounded_rectangle([P(16), P(16), S - P(16), S - P(16)],
+                        radius=P(48), fill=(5, 5, 5, 255),
+                        outline=(120, 120, 120, 255), width=int(P(6)))
+    d.rectangle([P(110), P(110), S - P(110), S - P(110)],
+                outline=(230, 30, 30, 255), width=int(P(8)))
+    gray = (170, 170, 170, 255)
+    d.line([(P(190), P(200)), (P(190), P(300))], fill=gray, width=int(P(26)))
+    d.line([(P(190), P(300)), (P(260), P(300))], fill=gray, width=int(P(26)))
+    d.line([(P(260), P(300)), (P(260), P(200))], fill=gray, width=int(P(26)))
+    d.line([(P(320), P(200)), (P(320), P(300))], fill=gray, width=int(P(26)))
+    d.line([(P(292), P(228)), (P(320), P(200))], fill=gray, width=int(P(22)))
+
+    def pin(cx, cy, r=26, filled=False):
+        cx, cy, r = P(cx), P(cy), P(r)
+        if filled:
+            d.ellipse([cx - r, cy - r, cx + r, cy + r],
+                      fill=(230, 30, 30, 255))
+        else:
+            d.ellipse([cx - r, cy - r, cx + r, cy + r],
+                      outline=(200, 200, 200, 255), width=int(P(6)))
+
+    for i, x in enumerate([150, 256, 362]):
+        pin(x, 70, filled=(i == 0))
+        pin(x, 512 - 70)
+    for y in [180, 256, 332]:
+        pin(70, y)
+        pin(512 - 70, y)
+
+    save_icons(img)
+    print("ícones fallback gerados")
+
+
+if __name__ == "__main__":
+    if not from_logo():
+        fallback()
