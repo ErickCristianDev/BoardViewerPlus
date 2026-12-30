@@ -18,7 +18,8 @@
  *   - EAGLE XML 6+ (<eagle><drawing><board>, mm)       — .brd
  *   - IPC-D-356/356A (317 through / 327 SMD, netlist
  *     de teste elétrico, métrico ou imperial)         — .ipc/.d356
- *   - Gerber RS-274X (pads D03 + contorno G36)        — .gbr/.gtl/.gbl…
+ *   - Gerber RS-274X/X2 (pads D03 + contorno G36;
+ *     X2 com .N/.C/.P = rede/componente no pad)       — .gbr/.gtl/.gbl…
  *   - Excellon (furação, furos como test points)      — .drl/.xln
  *   - Pick & Place / centroid (KiCad .pos, Altium/JLCPCB
  *     CSV: referência, valor, pacote, X/Y, rotação, lado) — .pos/.csv
@@ -1273,6 +1274,23 @@
         cur = { x: nx, y: ny };
       } else if (sel && +sel[1] >= 10) {
         curAp = +sel[1];
+      }
+    });
+    if (sawX2) board.format = 'Gerber X2';
+    if (fileSide) { // camada inteira de um lado só (FileFunction manda)
+      board.pins.forEach(function (p) { p.side = fileSide; });
+      board.parts.forEach(function (p) { p.side = fileSide; });
+    }
+    // caixa de cada componente X2 a partir dos pads
+    board.parts.forEach(function (part, i) {
+      var xs = [], ys = [];
+      board.pins.forEach(function (pin) {
+        if (pin.part === i) { xs.push(pin.x); ys.push(pin.y); }
+      });
+      if (xs.length) {
+        var mg2 = 300;
+        part.p1 = { x: Math.min.apply(null, xs) - mg2, y: Math.min.apply(null, ys) - mg2 };
+        part.p2 = { x: Math.max.apply(null, xs) + mg2, y: Math.max.apply(null, ys) + mg2 };
       }
     });
     if (contours.length) {

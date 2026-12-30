@@ -152,7 +152,7 @@ body.classic .stage{background:#000}
 .drop-icon{color:var(--accent)}
 .drop-icon .ico{width:40px;height:40px}
 body.dragover .drop-card{border-color:var(--accent);background:rgba(9,71,113,.35)}
-.hud{position:absolute;left:10px;bottom:10px;background:rgba(37,37,38,.92);border:1px solid var(--border-soft);
+.hud{position:absolute;left:10px;bottom:54px;background:rgba(37,37,38,.92);border:1px solid var(--border-soft);
   border-radius:var(--radius);padding:3px 8px;font-size:11.5px;color:var(--muted);pointer-events:none;
   font-variant-numeric:tabular-nums}
 .hud:empty{display:none}
@@ -504,3 +504,24 @@ body.density-comfortable input[type=search]{padding:8px 10px}
 .item-list li.cmp-onlyB{border-left-color:#35c26a}
 .item-list li.cmp-changed{border-left-color:#ffb300}
 .cmp-badge{font-size:10px;font-weight:700;border:1px solid var(--border-soft);border-radius:2px;padding:0 5px;white-space:nowrap}
+/* auditoria do boardview (v24) */
+.item-list li.aud-erro{border-left-color:#f87171}
+.item-list li.aud-aviso{border-left-color:#ffb300}
+.item-list li.aud-info{border-left-color:#5b8def}
+
+/* rotação livre 0–360° + atalhos BoardViewer (v25) */
+.rotctl{position:absolute;left:50%;transform:translateX(-50%);bottom:10px;display:flex;
+  align-items:center;gap:5px;background:rgba(37,37,38,.94);border:1px solid var(--border-soft);
+  border-radius:var(--radius);padding:4px 8px;color:var(--muted);font-size:11.5px;
+  font-variant-numeric:tabular-nums;user-select:none;max-width:calc(100% - 130px)}
+.rotctl-label{color:var(--accent);font-size:14px;line-height:1}
+.rotctl input[type=range]{width:130px;accent-color:var(--sel-border);margin:0}
+.rotctl-num{display:inline-flex;align-items:center;gap:1px;color:var(--text-strong)}
+.rotctl-num input{width:44px;background:var(--input-bg);color:var(--text-strong);
+  border:1px solid var(--border);border-radius:2px;padding:2px 3px;font-size:11.5px;text-align:right}
+.rotctl button{background:var(--panel3);border:1px solid var(--border);border-radius:2px;
+  color:var(--text);padding:2px 7px;cursor:pointer;font-size:11.5px}
+.rotctl button:hover{color:#fff;border-color:var(--sel-border)}
+.rotctl button.active{background:var(--sel);border-color:var(--sel-border);color:#fff}
+body[data-ui-theme="light"] .rotctl{background:rgba(255,255,255,.94)}
+@media (max-width:760px){ .rotctl input[type=range]{width:70px} .rotctl button[data-rot]{display:none} }

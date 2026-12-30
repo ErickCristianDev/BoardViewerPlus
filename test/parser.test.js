@@ -575,6 +575,39 @@ console.log('Pick&Place ok: .pos KiCad, CSV centroid, unidades e rotação');
   assert.strictEqual(gin.pins[0].x, 25400); assert.strictEqual(gin.pins[0].y, 50800);
   console.log('Gerber RS-274X ok');
 
+  // v24: Gerber X2 — atributos .N/.C/.P dão rede/componente ao pad,
+  // FileFunction define o lado, %TD% apaga atributo
+  const gx2 = [
+    '%TF.FileFunction,Copper,L2,Bot*%',
+    '%FSLAX46Y46*%', '%MOMM*%', '%ADD10C,0.800*%',
+    'D10*',
+    '%TO.N,GND*%', '%TO.C,C1*%', '%TO.P,C1,1*%',
+    'X10000000Y10000000D03*',
+    '%TO.N,+3V3*%', '%TO.P,C1,2*%',
+    'X14000000Y10000000D03*',
+    '%TD*%',
+    'X30000000Y20000000D03*', // sem atributo: pad solto
+    '%TO.N,VIN\\u005F19V*%', '%TO.C,J1*%',
+    'X40000000Y20000000D03*', // .C sem .P: pino numerado na ordem
+    'M02*'
+  ].join('\n');
+  const x2 = P.parseBoard(gx2, 'camada.gbr'); // nome não diz o lado
+  assert.strictEqual(x2.format, 'Gerber X2');
+  assert.strictEqual(x2.parts.length, 2);
+  assert.strictEqual(x2.pins.length, 4);
+  assert.strictEqual(x2.pins[0].net, 'GND');
+  assert.strictEqual(x2.pins[0].name, '1');
+  assert.strictEqual(x2.parts[x2.pins[0].part].name, 'C1');
+  assert.strictEqual(x2.pins[1].net, '+3V3');
+  assert.strictEqual(x2.pins[1].name, '2');
+  assert.strictEqual(x2.pins[2].net, '', 'TD apagou os atributos');
+  assert.strictEqual(x2.pins[2].part, -1);
+  assert.strictEqual(x2.pins[3].net, 'VIN_19V', 'escape \\uXXXX decodificado');
+  assert.strictEqual(x2.pins[3].name, '1');
+  assert.ok(x2.pins.every(p => p.side === 'bottom'), 'FileFunction Bot manda no lado');
+  assert.ok(x2.parts[0].p1 && x2.parts[0].p2, 'caixa do componente a partir dos pads');
+  console.log('Gerber X2 ok');
+
   const drl = ['M48', ';FILE_FORMAT=3:3', 'METRIC,TZ', 'T1C0.800', 'T2C3.200',
     '%', 'G90', 'G05', 'T1', 'X10.0Y10.0', 'X20000Y10000', 'T2', 'X2.5Y2.5', 'M30'].join('\n');
   const d = P.parseBoard(drl, 'placa.drl');

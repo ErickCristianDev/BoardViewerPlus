@@ -1,0 +1,65 @@
+/* Testes da geometria da vista (v25): rotação livre, flip, espelho. */
+'use strict';
+const assert = require('assert');
+const V = require('../js/view.js');
+
+const B = { minX: 0, maxX: 10000, minY: 0, maxY: 8000 };
+const near = (a, b, eps) => Math.abs(a - b) < (eps || 1e-6);
+
+// normalização 0–360
+assert.strictEqual(V.normalizeAngle(0), 0);
+assert.strictEqual(V.normalizeAngle(360), 0);
+assert.strictEqual(V.normalizeAngle(450), 90);
+assert.strictEqual(V.normalizeAngle(-90), 270);
+assert.strictEqual(V.normalizeAngle(37.26), 37.3);
+assert.strictEqual(V.normalizeAngle('abc'), 0);
+
+// ângulos retos = transformação antiga (sem regressão)
+let o = V.orient({ x: 10000, y: 4000 }, B, 'top', 90, false);
+assert.ok(near(o.x, 5000) && near(o.y, 9000), '90°: ' + JSON.stringify(o));
+o = V.orient({ x: 0, y: 0 }, B, 'bottom', 0, false);
+assert.ok(near(o.x, 10000) && near(o.y, 0), 'flip baixo espelha x');
+o = V.orient({ x: 0, y: 4000 }, B, 'top', 0, true);
+assert.ok(near(o.x, 10000), 'espelho manual');
+
+// ida e volta exata em ângulo livre, com flip e espelho combinados
+[0, 37, 90, 123.4, 180, 270, 359.9].forEach(function (ang) {
+  ['top', 'bottom'].forEach(function (side) {
+    [false, true].forEach(function (mirror) {
+      const p = { x: 1234, y: 6789 };
+      const back = V.unorient(V.orient(p, B, side, ang, mirror), B, side, ang, mirror);
+      assert.ok(near(back.x, p.x, 1e-6) && near(back.y, p.y, 1e-6),
+        ang + '° ' + side + ' mirror=' + mirror + ' -> ' + JSON.stringify(back));
+    });
+  });
+});
+
+// rotação preserva distância ao centro (medição não muda com o ângulo)
+const c = { x: 5000, y: 4000 }, p1 = { x: 1000, y: 1000 }, p2 = { x: 9000, y: 7000 };
+const d0 = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+[37, 200].forEach(function (ang) {
+  const a = V.orient(p1, B, 'bottom', ang, true), b = V.orient(p2, B, 'bottom', ang, true);
+  assert.ok(near(Math.hypot(b.x - a.x, b.y - a.y), d0, 1e-6), 'distância em ' + ang + '°');
+  assert.ok(near(Math.hypot(a.x - c.x, a.y - c.y), Math.hypot(p1.x - c.x, p1.y - c.y), 1e-6));
+});
+
+// caixa do componente + clique em qualquer ângulo
+const part = { p1: { x: 2000, y: 3000 }, p2: { x: 1000, y: 2000 } };
+const box = V.partBox(part);
+assert.deepStrictEqual(box, { x1: 1000, x2: 2000, y1: 2000, y2: 3000 });
+assert.strictEqual(V.boxCorners(box).length, 4);
+assert.ok(V.pointInBox({ x: 1500, y: 2500 }, box, 0));
+assert.ok(!V.pointInBox({ x: 2500, y: 2500 }, box, 0));
+assert.ok(V.pointInBox({ x: 2050, y: 2500 }, box, 100));
+assert.strictEqual(V.partBox({}), null);
+assert.deepStrictEqual(V.partBox({ _bbox: { x1: 1, x2: 2, y1: 3, y2: 4 } }),
+  { x1: 1, x2: 2, y1: 3, y2: 4 });
+
+// arrastar p/ girar: mover o mouse no sentido horário da tela gira a
+// placa no sentido horário (delta negativo no mundo y-p/-cima)
+assert.ok(near(V.dragAngleDelta(0, 0, 10, 0, 0, 10), -90));
+assert.ok(near(V.dragAngleDelta(0, 0, 0, 10, 10, 0), 90));
+assert.ok(near(V.dragAngleDelta(0, 0, 10, 0, -10, 0), 180) ||
+          near(V.dragAngleDelta(0, 0, 10, 0, -10, 0), -180));
+
+console.log('view.test.js: OK');

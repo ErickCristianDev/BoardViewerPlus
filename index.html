@@ -29,6 +29,9 @@
         <button class="menu-item" type="button" data-export="csvNets" role="menuitem">Exportar redes (CSV)</button>
         <button class="menu-item" type="button" data-export="csvPins" role="menuitem">Exportar pinos (CSV)</button>
         <button class="menu-item" type="button" data-export="csvBom" role="menuitem">Exportar BOM agrupada (CSV)</button>
+        <button class="menu-item" type="button" data-export="brd2" role="menuitem">Converter p/ boardview BRD2 (.brd)</button>
+        <button class="menu-item" type="button" data-export="bvr3" role="menuitem">Converter p/ boardview BVR3 (.bvr)</button>
+        <button class="menu-item" type="button" data-export="netlist" role="menuitem">Exportar netlist (rede → pinos, .net)</button>
         <button class="menu-item" type="button" data-note-action="export" role="menuitem">Exportar notas de reparo (.txt)</button>
         <div class="menu-sep"></div>
         <button class="menu-item" type="button" data-action="settingsBtn" role="menuitem">Chave FZ / CAE…</button>
@@ -50,9 +53,14 @@
         <button class="menu-item check-item" type="button" data-panel="left" role="menuitemcheckbox"><span class="tick"></span>Painel esquerdo</button>
         <button class="menu-item check-item" type="button" data-panel="right" role="menuitemcheckbox"><span class="tick"></span>Painel direito</button>
         <div class="menu-sep"></div>
-        <button class="menu-item" type="button" data-action="fitBtn" role="menuitem">Enquadrar placa<span class="menu-key">X</span></button>
-        <button class="menu-item" type="button" data-action="flipBtn" role="menuitem">Virar lado<span class="menu-key">Espaço</span></button>
+        <button class="menu-item" type="button" data-action="fitBtn" role="menuitem">Enquadrar placa<span class="menu-key">X / Home / 0</span></button>
+        <button class="menu-item" type="button" data-action="flipBtn" role="menuitem">Virar lado (topo/baixo)<span class="menu-key">Espaço / F</span></button>
         <button class="menu-item" type="button" data-action="rotateBtn" role="menuitem">Rotacionar 90°<span class="menu-key">R</span></button>
+        <button class="menu-item" type="button" data-rot="0" role="menuitem">Ângulo 0°</button>
+        <button class="menu-item" type="button" data-rot="90" role="menuitem">Ângulo 90°</button>
+        <button class="menu-item" type="button" data-rot="180" role="menuitem">Ângulo 180°</button>
+        <button class="menu-item" type="button" data-rot="270" role="menuitem">Ângulo 270°</button>
+        <button class="menu-item" type="button" data-action="rotReset" role="menuitem">Resetar rotação<span class="menu-key">[ ] gira ±15°</span></button>
       </div>
     </div>
     <div class="menu">
@@ -63,10 +71,11 @@
         <button class="menu-item" type="button" data-power-view="tree" role="menuitem">Árvore de alimentações (quem gera cada tensão)<span class="menu-key">T</span></button>
         <button class="menu-item" type="button" data-power-view="check" role="menuitem">Checklist de medição das tensões<span class="menu-key">K</span></button>
         <button class="menu-item" type="button" data-power-view="diag" role="menuitem">Diagnóstico: LED de carga / sem vídeo<span class="menu-key">G</span></button>
-        <button class="menu-item" type="button" data-focus-search role="menuitem">Buscar componente ou rede<span class="menu-key">/</span></button>
+        <button class="menu-item" type="button" data-focus-search role="menuitem">Buscar componente ou rede<span class="menu-key">Ctrl+F</span></button>
         <button class="menu-item" type="button" data-file-search role="menuitem">Procurar boardview…<span class="menu-key">Ctrl+K</span></button>
         <button class="menu-item" type="button" data-bench role="menuitem">Bancada: caça-curto e medições<span class="menu-key">B</span></button>
         <button class="menu-item" type="button" data-compare role="menuitem">Comparar com outra placa (doadora/revisão)…<span class="menu-key">V</span></button>
+        <button class="menu-item" type="button" data-audit role="menuitem">Auditoria do boardview (consistência do arquivo)<span class="menu-key">U</span></button>
         <button class="menu-item" type="button" data-note-action="edit" role="menuitem">Anotar seleção (nota de reparo)<span class="menu-key">N</span></button>
         <button class="menu-item" type="button" data-note-action="list" role="menuitem">Ver notas desta placa</button>
         <div class="menu-sep"></div>
@@ -78,7 +87,7 @@
     <div class="menu">
       <button class="menu-btn" type="button" data-menu="menuHelp" aria-haspopup="true" aria-expanded="false">Ajuda</button>
       <div class="menu-drop" id="menuHelp" role="menu" hidden>
-        <button class="menu-item" type="button" data-help role="menuitem">Atalhos e legenda</button>
+        <button class="menu-item" type="button" data-help role="menuitem">Atalhos e legenda<span class="menu-key">?</span></button>
         <button class="menu-item" type="button" data-about role="menuitem">Sobre o BoardViewer Plus</button>
       </div>
     </div>
@@ -91,9 +100,9 @@
   <button class="tool tool-tiny-hide" id="fileSearchBtn" type="button" data-file-search title="Procurar arquivo boardview pelo modelo da placa (Ctrl+K)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><span class="tool-label">Procurar</span></button>
   <button class="tool tool-secondary" id="demoBtn" type="button" title="Placa de demonstração"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 4 20 12 6 20" fill="currentColor" stroke="none"/></svg><span class="tool-label">Demo</span></button>
   <span class="sep"></span>
-  <button class="tool wide" id="flipBtn" type="button" title="Virar a placa (Espaço)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v13M7 4L4 7M7 4l3 3M17 20V7M17 20l3-3M17 20l-3-3"/></svg><span id="sideLabel">Topo</span></button>
-  <button class="tool tool-narrow-hide" id="rotateBtn" type="button" title="Rotacionar 90° (R)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6"/></svg><span class="tool-label">Girar</span></button>
-  <button class="tool tool-narrow-hide" id="fitBtn" type="button" title="Enquadrar placa (X)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span class="tool-label">Enquadrar</span></button>
+  <button class="tool wide" id="flipBtn" type="button" title="Virar a placa topo/baixo (Espaço ou F)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v13M7 4L4 7M7 4l3 3M17 20V7M17 20l3-3M17 20l-3-3"/></svg><span id="sideLabel">Topo</span></button>
+  <button class="tool tool-narrow-hide" id="rotateBtn" type="button" title="Rotacionar 90° (R; Shift+R volta; Alt+arrastar gira livre)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6"/></svg><span class="tool-label">Girar</span></button>
+  <button class="tool tool-narrow-hide" id="fitBtn" type="button" title="Enquadrar placa (X, Home ou 0)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span class="tool-label">Enquadrar</span></button>
   <button class="tool tool-tiny-hide" id="measureBtn" type="button" title="Medir distância entre 2 pinos (M)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17 17 3l4 4L7 21zM8 16l1.5 1.5M11 13l1.5 1.5M14 10l1.5 1.5"/></svg><span class="tool-label">Medir</span></button>
   <button class="tool" id="powerBtn" type="button" title="Alimentações principais: ver todos os rails coloridos (P)"><svg class="ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5z"/></svg><span class="tool-label">Aliment.</span></button>
   <span class="sep"></span>
@@ -102,7 +111,7 @@
   <button id="csvNetsBtn" type="button" hidden></button>
   <span class="sep"></span>
   <button class="tool tool-secondary" id="settingsBtn" type="button" title="Chave FZ/CAE para arquivos criptografados"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12 20 3M16 7l3 3M13.5 9.5l2 2"/></svg><span class="tool-label">Chave FZ</span></button>
-  <button class="tool" id="searchFocusBtn" type="button" data-focus-search title="Buscar componente ou rede (/)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m20 20-4.8-4.8M10 7v6M7 10h6"/></svg><span class="tool-label">Buscar</span></button>
+  <button class="tool" id="searchFocusBtn" type="button" data-focus-search title="Buscar componente ou rede (Ctrl+F ou /)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m20 20-4.8-4.8M10 7v6M7 10h6"/></svg><span class="tool-label">Buscar</span></button>
   <button class="tool" id="prefsBtn" type="button" title="Configurações da interface (Ctrl+,)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.51 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.24.6.86 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/></svg><span class="tool-label">Config.</span></button>
   <input type="checkbox" id="showPinNumbers" checked hidden>
   <input type="checkbox" id="showSilk" checked hidden>
@@ -142,7 +151,7 @@
       <button class="panel-collapse" id="collapseLeft" type="button" title="Recolher painel esquerdo">‹</button>
     </div>
     <div class="searchbox">
-      <input type="search" id="search" placeholder="Buscar componente ou rede… ( / )" autocomplete="off">
+      <input type="search" id="search" placeholder="Buscar componente ou rede… (Ctrl+F)" autocomplete="off">
       <div id="searchResults" class="search-results" hidden></div>
     </div>
     <div class="tabs" role="tablist">
@@ -152,6 +161,7 @@
       <button class="tab" id="tabBench" type="button" title="Bancada: caça-curto, medições e caminho entre redes (B)">🔧 Bancada <span id="benchCount"></span></button>
       <button class="tab" id="tabNotes" type="button" title="Anotações de reparo desta placa (N anota a seleção)">◆ Notas <span id="noteCount"></span></button>
       <button class="tab" id="tabCompare" type="button" title="Comparar com outra placa: doadora ou outra revisão (V)">⇄ Comparar <span id="compareCount"></span></button>
+      <button class="tab" id="tabAudit" type="button" title="Auditoria: consistência do arquivo boardview (U)">✓ Auditoria <span id="auditCount"></span></button>
     </div>
     <div id="listPane">
       <input type="search" id="listFilter" class="list-filter" placeholder="Filtrar lista…">
@@ -166,11 +176,21 @@
       <div class="drop-card">
         <div class="drop-icon"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M10 7V3M14 7V3M10 21v-4M14 21v-4M7 10H3M7 14H3M21 10h-4M21 14h-4"/></svg></div>
         <h2>Arraste um arquivo boardview aqui</h2>
-        <p>Formatos: <strong>.brd</strong> (BRD/BRD2/EAGLE XML), <strong>.bvr</strong> (BVR1/BVR3), <strong>.bv</strong> (BDV/ASC), <strong>.asc</strong> solto (selecione <strong>format.asc + pins.asc + nails.asc</strong> juntos), <strong>.cad</strong> (GenCAD/CAD), <strong>.pcb</strong> (AD ASCII), <strong>.cst</strong>, <strong>.kicad_pcb</strong> (KiCad), <strong>.ipc/.d356</strong> (IPC-D-356), <strong>.pos/.csv</strong> (Pick &amp; Place/centroid), <strong>.gbr/.gtl/.gbl</strong> (Gerber), <strong>.drl</strong> (furação Excellon) e <strong>.fz/.cae</strong> (criptografado pede a chave em Ferramentas → Chave FZ)</p>
+        <p>Formatos: <strong>.brd</strong> (BRD/BRD2/EAGLE XML), <strong>.bvr</strong> (BVR1/BVR3), <strong>.bv</strong> (BDV/ASC), <strong>.asc</strong> solto (selecione <strong>format.asc + pins.asc + nails.asc</strong> juntos), <strong>.cad</strong> (GenCAD/CAD), <strong>.pcb</strong> (AD ASCII), <strong>.cst</strong>, <strong>.kicad_pcb</strong> (KiCad), <strong>.ipc/.d356</strong> (IPC-D-356), <strong>.pos/.csv</strong> (Pick &amp; Place/centroid), <strong>.gbr/.gtl/.gbl</strong> (Gerber; X2 traz rede/componente nos pads), <strong>.drl</strong> (furação Excellon) e <strong>.fz/.cae</strong> (criptografado pede a chave em Ferramentas → Chave FZ)</p>
         <p>ou use <strong>Arquivo → Placa de demonstração</strong> para testar sem arquivo.</p>
       </div>
     </div>
     <div class="hud" id="hud"></div>
+    <div class="rotctl" title="Rotação livre da placa (0–360°). Alt+arrastar ou botão do meio também gira; Shift encaixa de 15 em 15°.">
+      <span class="rotctl-label">⟳</span>
+      <input type="range" id="rotSlider" min="0" max="359.9" step="0.1" value="0" aria-label="Ângulo de rotação da placa">
+      <span class="rotctl-num"><input type="number" id="rotNum" min="0" max="359.9" step="1" value="0" aria-label="Ângulo em graus">°</span>
+      <button type="button" data-rot="0">0°</button>
+      <button type="button" data-rot="90">90°</button>
+      <button type="button" data-rot="180">180°</button>
+      <button type="button" data-rot="270">270°</button>
+      <button type="button" id="rotReset" title="Resetar rotação e espelho (0°)">Resetar</button>
+    </div>
     <div class="zoomctl">
       <button id="zoomIn" type="button" title="Aproximar (+)">+</button>
       <button id="zoomOut" type="button" title="Afastar (−)">−</button>
@@ -204,21 +224,19 @@
       <details class="panel-section">
         <summary>Atalhos</summary>
         <ul class="keys">
-          <li><kbd>Espaço</kbd> virar lado</li>
-          <li><kbd>R</kbd> rotacionar · <kbd>X</kbd> enquadrar</li>
-          <li><kbd>/</kbd> buscar · <kbd>Esc</kbd> limpar seleção</li>
-          <li><kbd>W A S D</kbd> / setas mover · roda do mouse zoom</li>
+          <li><kbd>Ctrl+F</kbd> ou <kbd>/</kbd> buscar componente/rede · <kbd>Ctrl+O</kbd> abrir · <kbd>Ctrl+K</kbd> procurar boardview · <kbd>Ctrl+E</kbd> exportar</li>
+          <li><kbd>Espaço</kbd> ou <kbd>F</kbd> virar lado (topo/baixo) · <kbd>Shift+M</kbd> espelhar vista</li>
+          <li><kbd>R</kbd> girar 90° · <kbd>Shift+R</kbd> voltar 90° · <kbd>[</kbd> <kbd>]</kbd> girar ±15° · <kbd>Shift+[</kbd> <kbd>Shift+]</kbd> ±1°</li>
+          <li>Rotação livre 0–360°: controle ⟳ sobre a placa, <strong>Alt+arrastar</strong> ou botão do meio (Shift encaixa de 15 em 15°)</li>
+          <li><kbd>X</kbd>, <kbd>Home</kbd> ou <kbd>0</kbd> enquadrar · <kbd>Esc</kbd> limpar seleção/fechar</li>
+          <li><kbd>W A S D</kbd> / setas mover (Shift = mais rápido) · roda do mouse, <kbd>+</kbd>/<kbd>−</kbd> ou <kbd>Ctrl++</kbd>/<kbd>Ctrl+−</kbd> zoom</li>
           <li><kbd>M</kbd> medir distância entre 2 pinos</li>
-          <li><kbd>P</kbd> alimentações principais (todos os rails coloridos)</li>
-      <li><kbd>T</kbd> árvore de alimentações · <kbd>K</kbd> checklist de medição · <kbd>G</kbd> diagnóstico (LED de carga/sem vídeo) · <kbd>F</kbd> alternar filtro Todas/Entrada/Primárias/Secundárias/GND</li>
-          <li><kbd>T</kbd> árvore de alimentações · <kbd>K</kbd> checklist de medição · <kbd>G</kbd> diagnóstico (LED/sem vídeo) · <kbd>F</kbd> filtrar primárias/secundárias</li>
-      <li><kbd>C</kbd> mira em cruz do cursor (liga/desliga)</li>
-          <li><kbd>N</kbd> anotar seleção (nota de reparo salva por placa)</li>
-          <li><kbd>B</kbd> bancada: caça-curto p/ GND, registro de medições e caminho entre redes</li>
-          <li><kbd>V</kbd> comparar com outra placa (doadora/revisão): o que muda em componentes, redes e pinos</li>
-          <li><kbd>Ctrl+,</kbd> configurações da interface</li>
-          <li>Pinos com contorno esverdeado discreto = GND · avermelhado = alimentação; cor forte só na seleção/rede/rail ativo</li>
-          <li>Arrastar move a placa · clique seleciona</li>
+          <li><kbd>P</kbd> alimentações principais · <kbd>Shift+P</kbd> mostrar/ocultar pinos · <kbd>Shift+F</kbd> filtro primárias/secundárias</li>
+          <li><kbd>T</kbd> árvore de alimentações · <kbd>K</kbd> checklist de medição · <kbd>G</kbd> diagnóstico (LED de carga/sem vídeo)</li>
+          <li><kbd>B</kbd> bancada · <kbd>V</kbd> comparar · <kbd>U</kbd> auditoria · <kbd>N</kbd> anotar seleção</li>
+          <li><kbd>L</kbd> lista de redes · <kbd>Shift+K</kbd> componentes · <kbd>1</kbd>–<kbd>7</kbd> abas · <kbd>I</kbd> painel Inspetor</li>
+          <li><kbd>C</kbd> mira em cruz do cursor · <kbd>Ctrl+,</kbd> configurações · <kbd>?</kbd> esta ajuda</li>
+          <li>Arrastar move a placa · clique seleciona componente/pino</li>
         </ul>
       </details>
       <p class="credit">Inspirado no <a href="https://github.com/OpenBoardView/OpenBoardView" target="_blank" rel="noopener">OpenBoardView</a> (MIT). Código web original.</p>
@@ -230,6 +248,7 @@
   <span id="sbCoords">X — · Y —</span>
   <span id="sbZoom">Zoom —</span>
   <span id="sbSide">Lado superior</span>
+  <span id="sbRot">⟳ 0°</span>
   <span id="sbSel"></span>
 </footer>
 
@@ -442,6 +461,9 @@
       <button type="button" class="export-card" data-export="csvNets"><strong>Redes (CSV)</strong><span>Cada rede com tipo, contagem de pinos e onde ela passa.</span></button>
       <button type="button" class="export-card" data-export="csvPins"><strong>Pinos (CSV)</strong><span>Todos os pinos: componente, número, rede, lado e posição.</span></button>
       <button type="button" class="export-card" data-export="csvBom"><strong>BOM agrupada (CSV)</strong><span>Peças agrupadas por valor, com quantidade e referências.</span></button>
+      <button type="button" class="export-card" data-export="brd2"><strong>Converter p/ BRD2 (.brd)</strong><span>Boardview clássico p/ abrir no BoardViewer/OpenBoardView, com test points.</span></button>
+      <button type="button" class="export-card" data-export="bvr3"><strong>Converter p/ BVR3 (.bvr)</strong><span>Boardview com nome de pino preservado (A1, B2…).</span></button>
+      <button type="button" class="export-card" data-export="netlist"><strong>Netlist (.net)</strong><span>Cada rede com seus pinos, p/ conferir no esquemático.</span></button>
     </div>
     <div class="modal-actions prefs-actions">
       <span class="spacer"></span>
@@ -458,6 +480,9 @@
 <script src="js/export.js"></script>
 <script src="js/bench.js"></script>
 <script src="js/compare.js"></script>
+<script src="js/audit.js"></script>
+<script src="js/convert.js"></script>
+<script src="js/view.js"></script>
 <script src="js/app.js"></script>
 <script src="js/file-search.js"></script>
 </body>

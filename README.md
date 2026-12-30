@@ -15,6 +15,47 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
 
 ## ✨ Recursos
 
+- **⌨️ Atalhos do BoardViewer + rotação livre (v25)**: teclado no
+  padrão BoardViewer/OpenBoardView — **`Ctrl+F`** (ou `/`) buscar
+  componente/rede, `Ctrl+O` abrir, `Espaço`/`F` virar lado,
+  `R`/`Shift+R` girar ±90°, `[`/`]` girar ±15° (`Shift` = ±1°),
+  `X`/`Home`/`0` enquadrar, `WASD`/setas mover, `+`/`−` zoom,
+  `Esc` limpar, `L` redes, `I` Inspetor, `1`–`7` abas, `?` ajuda
+  com a lista completa. E a placa agora **gira para qualquer
+  ângulo (0–360°)**: controle ⟳ sobre a placa (slider + campo em
+  graus + botões 0/90/180/270 + **Resetar**), **Alt+arrastar** ou
+  botão do meio do mouse (Shift encaixa de 15 em 15°), combinado
+  com flip topo/baixo e espelho (`Shift+M`) — seleção, mira,
+  medição, clique em pino/componente e coordenadas da barra de
+  status (que mostra o ângulo) continuam exatos em qualquer
+  posição. Conflitos com atalhos antigos resolvidos sem quebrar:
+  filtro de alimentações foi p/ `Shift+F`, pinos p/ `Shift+P`,
+  componentes p/ `Shift+K` (`M` medir, `P` alimentações e `K`
+  checklist continuam onde estavam)
+
+- **✓ Auditoria do boardview (v24)**: aba **Auditoria** (tecla `U` ou
+  Ferramentas → Auditoria) confere a consistência do arquivo antes de
+  você confiar nele: **rede com 1 pino só**, componente **duplicado** ou
+  sem pinos, **pino fora do contorno**, **rail sem test point** p/
+  medir, GND ausente, contorno incompatível — com nota de consistência
+  (0–100), filtros Erros/Avisos/Info, clique p/ localizar na placa e
+  exportação **TXT**. Junto: **busca por valor** (digite `10uF` e ache
+  os capacitores) e **chips de categoria** na aba Componentes
+  (capacitores, resistores, diodos, MOSFETs, CIs, conectores…)
+- **⇄ Conversor de boardview (v24)**: no **Exportar** (`Ctrl+E`) ou em
+  Arquivo → Converter: qualquer placa aberta vira **BRD2 (.brd)** p/
+  BoardViewer/OpenBoardView (com test points), **BVR3 (.bvr)** com nome
+  de pino preservado, ou **netlist (.net)** rede → pinos p/ conferir no
+  esquemático. Ex.: abriu um KiCad/EAGLE/Gerber X2 e quer mandar o
+  boardview p/ outro técnico — converte e envia. Limite honesto:
+  BRD2/BVR3 não guardam valor do componente
+- **Gerber X2 com rede e componente (v24)**: camada Gerber moderna
+  (KiCad/Altium) traz atributos `%TO.N/.C/.P%` — agora o pad abre com
+  **rede, referência e número do pino**, o componente é montado a
+  partir dos pads e o lado vem do `%TF.FileFunction%`. A camada de
+  cobre vira boardview pesquisável (buscar `GND`, clicar no C1…).
+  Gerber clássico continua honesto: sem atributo, sem rede inventada
+
 - **⇄ Comparar duas placas (v23)**: aba **Comparar** (tecla `V` ou
   Ferramentas → Comparar…) abre uma **segunda placa** — doadora, outra
   revisão ou variante — e lista tudo que muda em relação à aberta:
@@ -85,9 +126,9 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
 - Desenho em **canvas**: contorno da placa, componentes com rótulo, pinos e test points (nails)
 - **Zoom** com a roda do mouse (centrado no cursor), botões +/− e teclas
 - **Pan** arrastando, ou com `W A S D` / setas
-- **Virar a placa** (topo ⇄ baixo) com espelhamento correto, tecla `Espaço`
-- **Rotacionar** 90° (`R`) e **enquadrar** (`X`)
-- **Busca** (`/`) de componente **e** de rede, com sugestões enquanto digita
+- **Virar a placa** (topo ⇄ baixo) com espelhamento correto, `Espaço` ou `F`
+- **Rotacionar livre 0–360°** (`R`, `[`/`]`, slider ⟳, Alt+arrastar) e **enquadrar** (`X`/`Home`/`0`)
+- **Busca** (`Ctrl+F` ou `/`) de componente **e** de rede, com sugestões enquanto digita
 - **Destaque de rede**: ao selecionar uma rede ou um pino, todos os pinos da
   mesma rede acendem com halo e rótulo `Componente.pino`
 - **Lista clicável** de componentes e de redes, com filtro
@@ -229,7 +270,7 @@ e implementamos no navegador todos os viáveis sem chave:
 | KiCad | `.kicad_pcb` | S-expression `(kicad_pcb …)` em mm: `footprint`/`module`, `pad`, `via`, contorno `Edge.Cuts` (além dos formatos do OpenBoardView) | ✅ testado |
 | IPC-D-356 / 356A | `.ipc`, `.d356` | registros `317`/`327` de largura fixa + `P UNITS CUST` (1 = métrico 0,001 mm, 0 = imperial 0,0001"), acesso `A00/A01/A02+`, via como test point, `367` (fixação) ignorado | ✅ testado |
 | Pick & Place / centroid | `.pos`, `.csv` | cabeçalho `Ref/Designator` + `PosX/Mid X` + `PosY/Mid Y` (KiCad `.pos`, Altium/JLCPCB CSV), unidades mm/mil/polegada, rotação e lado; sem pinos/redes no formato | ✅ testado |
-| Gerber RS-274X | `.gbr`, `.gtl`, `.gbl`, `.gts`, `.gbs`, `.gto`, `.gbo`, `.gtp`, `.gbp`, `.gm1` | `%FSLAX..Y..%`/`%MOMM|MOIN%`, aberturas `%AD`, flash `D03` = pad, região `G36/G37` = contorno; lado pelo nome (`.gbl`… = baixo); sem rede/componente no formato | ✅ testado |
+| Gerber RS-274X / X2 | `.gbr`, `.gtl`, `.gbl`, `.gts`, `.gbs`, `.gto`, `.gbo`, `.gtp`, `.gbp`, `.gm1` | `%FSLAX..Y..%`/`%MOMM|MOIN%`, aberturas `%AD`, flash `D03` = pad, região `G36/G37` = contorno; **X2**: `%TO.N/.C/.P%` = rede/referência/pino no pad, `%TF.FileFunction%` = lado, `%TD%` apaga atributo; clássico sem rede/componente (nada inventado) | ✅ testado |
 | Excellon (furação) | `.drl`, `.xln`, `.exc` | `M48` + `METRIC/INCH` + brocas `TnC<Ø>`, furos como test points com a broca no rótulo, `;FILE_FORMAT` respeitado | ✅ testado |
 | ASC solto | `.asc` | conjunto de arquivos (`format.asc`+`pins.asc`, `nails.asc` opcional) selecionados/arrastados juntos; aceita a variante codificada igual à do BDV | ✅ testado |
 
@@ -260,7 +301,7 @@ Exemplos para testar estão na pasta [`examples/`](examples/):
 `exemplo.brd` (BRD2), `exemplo.bvr` (BVR3), `exemplo.cad` (GenCAD) e
 `exemplo.kicad_pcb` (KiCad), `exemplo-eagle.brd` (EAGLE XML),
 `exemplo.ipc` (IPC-D-356A métrico), `exemplo.pos` (Pick & Place KiCad),
-`exemplo.gtl` (Gerber) e `exemplo.drl` (Excellon).
+`exemplo.gtl` (Gerber), `exemplo-x2.gtl` (Gerber X2 com rede/componente) e `exemplo.drl` (Excellon).
 
 ## ▶️ Como usar
 
@@ -325,6 +366,8 @@ node test/power.test.js
 node test/export.test.js
 node test/bench.test.js
 node test/compare.test.js
+node test/audit.test.js
+node test/convert.test.js
 ```
 
 Eles cobrem BRD2, BVR1, BVR3, BDV/ASC (texto e codificado), BRD clássico
@@ -359,6 +402,9 @@ BoardViewerPlus/
 ├── js/power.js         # árvore/filtros/checklist/diagnóstico de alimentações
 ├── js/export.js        # exportação: CSVs, relatório TXT/HTML e PDF (também roda no Node)
 ├── js/compare.js       # comparação de duas placas: componentes/redes/pinos (também roda no Node)
+├── js/audit.js         # auditoria do boardview + categorias/busca por valor (também roda no Node)
+├── js/convert.js       # conversor p/ BRD2/BVR3/netlist (também roda no Node)
+├── js/view.js          # geometria da vista: rotação livre/flip/espelho (também roda no Node)
 ├── examples/           # exemplos .brd, .bvr, .cad, .kicad_pcb, EAGLE, .ipc e .pos
 ├── desktop/            # executável desktop (Electron + electron-builder)
 │   ├── main.js         #   janela nativa que abre o index.html
@@ -369,10 +415,58 @@ BoardViewerPlus/
 ├── test/notes.test.js  # testes das anotações
 ├── test/file-search.test.js # testes da busca de arquivos
 ├── test/power.test.js  # testes das alimentações/diagnóstico
-└── test/export.test.js # testes da exportação (CSV/relatório/PDF)
+├── test/export.test.js # testes da exportação (CSV/relatório/PDF)
+└── test/view.test.js   # testes da rotação livre/flip/espelho
 ```
 
 ## 📝 Changelog
+
+### v25 (atalhos do BoardViewer + rotação livre 0–360°)
+- **Atalhos estilo BoardViewer/OpenBoardView**: `Ctrl+F` buscar
+  (foco + selecionar texto), `Ctrl+O` abrir, `Ctrl+E` exportar,
+  `Ctrl+K` procurar boardview, `Espaço`/`F` virar lado, `R`/`Shift+R`
+  ±90°, `.` +90°, `[`/`]` ±15° (`Shift` ±1°), `X`/`Home`/`0`
+  enquadrar, `WASD`/setas mover (`Shift` rápido), `+`/`−`/`PgUp`/
+  `PgDn`/`Ctrl++`/`Ctrl+−` zoom, `Esc` limpar/fechar, `L` redes,
+  `Shift+K` componentes, `1`–`7` abas, `I` Inspetor, `?`/`F1`
+  ajuda com todos os atalhos, `Ctrl+Q` fechar (desktop). Atalhos
+  existentes mantidos; conflitos: `F` (filtro de alimentações)
+  virou flip e o filtro foi p/ `Shift+F`; espelho do OpenBoardView
+  (`M`) ficou no `Shift+M` porque `M` já era medir; pinos (`P` no
+  OpenBoardView) no `Shift+P` porque `P` já era alimentações;
+  `,` continua configurações (girar fino ficou em `[`/`]`)
+- **Rotação livre 0–360°**: controle ⟳ sobre a placa (slider, campo
+  em graus, botões 0/90/180/270, **Resetar**), menu Exibir com os
+  ângulos, **Alt+arrastar**/botão do meio gira com o mouse (Shift
+  encaixa de 15 em 15°), centro da placa fica parado ao girar,
+  barra de status mostra o ângulo. Combinada com flip topo/baixo e
+  espelho; retângulo do componente desenhado girado (clássico e
+  temas PCB), clique em pino/componente, mira, medição e
+  coordenadas exatos em qualquer ângulo — geometria pura em
+  `js/view.js` + `test/view.test.js` (ida/volta em 37° etc.)
+- Versão desktop 25.0.0
+
+### v24 (auditoria + conversor + Gerber X2)
+- **Aba ✓ Auditoria** (tecla `U`, Ferramentas → Auditoria): nota de
+  consistência 0–100 do arquivo e lista clicável de problemas —
+  componente duplicado/sem pinos, rede com 1 pino, pino sem rede/órfão/
+  fora do contorno, GND ausente, contorno incompatível, rail sem test
+  point — com filtros Erros/Avisos/Info e exportação TXT. Lógica pura
+  em `js/audit.js` + `test/audit.test.js`
+- **Busca por valor** (`10uF`, `10k`…) na busca global e no filtro da
+  lista, e **chips de categoria** na aba Componentes (capacitores,
+  resistores, diodos, MOSFETs, CIs, indutores, conectores, fusíveis,
+  cristais, chaves, test points) com contagem
+- **Conversor** no Exportar/Arquivo: placa aberta → **BRD2 (.brd)**
+  (com nails; Y do lado de baixo espelhado como o formato pede),
+  **BVR3 (.bvr)** (nome de pino preservado) e **netlist (.net)**.
+  Ida e volta testada relendo o gerado com o parser (`js/convert.js` +
+  `test/convert.test.js`)
+- **Gerber X2**: atributos de objeto `%TO.N/.C/.P%` dão rede,
+  referência e pino ao pad (componente montado dos pads), lado pelo
+  `%TF.FileFunction%`, `%TD%` respeitado, escape `\uXXXX` decodificado;
+  exemplo `examples/exemplo-x2.gtl` + testes no `parser.test.js`
+- Versão desktop 24.0.0
 
 ### v24 (download do AcervoFS + busca só de boardview)
 - **Corrigido o 403 ao baixar do AcervoFS**: o endpoint

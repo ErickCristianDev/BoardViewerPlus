@@ -8,7 +8,8 @@
   var state = {
     board: null, fileName: '',
     side: 'top',            // lado visível: 'top' | 'bottom'
-    rotation: 0,            // 0, 90, 180, 270
+    rotation: 0,            // rotação livre 0–360° (v25)
+    mirror: false,          // espelho manual da vista (Shift+M, v25)
     scale: 1, ox: 0, oy: 0, // transformação mundo->tela
     bounds: null,
     selPart: -1, selPin: -1, selNet: '',
@@ -23,7 +24,8 @@
     selKind: '',            // o que foi selecionado por último: part|pin|net (v12)
     notes: {}, notesKey: '', pinByLabel: {}, // anotações de reparo (v12)
     measurements: {}, measKey: '', benchNet: '', benchFrom: '', // bancada (v22)
-    compareBoard: null, compareName: '', compareDiff: null, compareFilter: 'all' // comparação (v23)
+    compareBoard: null, compareName: '', compareDiff: null, compareFilter: 'all', // comparação (v23)
+    auditFilter: 'all', auditCache: null, partCategory: 'all' // auditoria + categorias (v24)
   };
 
 
@@ -346,17 +348,8 @@
   /* ---------- transformação de coordenadas ---------- */
   // mundo (x direita, y cima) -> placa orientada (flip/rotação) -> tela
   function orient(p) {
-    var b = state.bounds, x = p.x, y = p.y;
-    if (state.side === 'bottom') x = b.minX + b.maxX - x; // espelho ao virar
-    var cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
-    var dx = x - cx, dy = y - cy, rx, ry;
-    switch (state.rotation) {
-      case 90:  rx = -dy; ry = dx; break;
-      case 180: rx = -dx; ry = -dy; break;
-      case 270: rx = dy;  ry = -dx; break;
-      default:  rx = dx;  ry = dy;
-    }
-    return { x: cx + rx, y: cy + ry };
+    return window.BoardViewMath.orient(p, state.bounds, state.side,
+      state.rotation, state.mirror);
   }
   function toScreen(p) {
     var o = orient(p);
@@ -741,17 +734,29 @@
   }
 
   /* ---------- estilo BoardViewer clássico (v5) ---------- */
+  /* Retângulo do componente já girado (v25): polígono de 4 cantos na
+   * tela + caixa envolvente p/ LOD/corte. Em 0/90/180/270 coincide
+   * com o retângulo alinhado de antes. */
   function partRect(part) {
-    var x1, y1, x2, y2;
-    if (part.p1 && part.p2) {
-      x1 = Math.min(part.p1.x, part.p2.x); x2 = Math.max(part.p1.x, part.p2.x);
-      y1 = Math.min(part.p1.y, part.p2.y); y2 = Math.max(part.p1.y, part.p2.y);
-    } else if (part._bbox) {
-      x1 = part._bbox.x1; x2 = part._bbox.x2; y1 = part._bbox.y1; y2 = part._bbox.y2;
-    } else return null;
-    var a = toScreen({ x: x1, y: y1 }), c = toScreen({ x: x2, y: y2 });
-    return { x: Math.min(a.x, c.x), y: Math.min(a.y, c.y),
-             w: Math.abs(c.x - a.x), h: Math.abs(c.y - a.y) };
+    var box = window.BoardViewMath.partBox(part);
+    if (!box) return null;
+    var padW = Math.max(1, Math.min(6, state.scale * 55)) / state.scale;
+    var pts = window.BoardViewMath.boxCorners(box, padW).map(toScreen);
+    var xs = pts.map(function (q) { return q.x; });
+    var ys = pts.map(function (q) { return q.y; });
+    var x = Math.min.apply(null, xs), y = Math.min.apply(null, ys);
+    return { x: x, y: y, w: Math.max.apply(null, xs) - x,
+             h: Math.max.apply(null, ys) - y, pts: pts,
+             cx: (pts[0].x + pts[2].x) / 2, cy: (pts[0].y + pts[2].y) / 2,
+             bw: (box.x2 - box.x1 + padW * 2) * state.scale,
+             bh: (box.y2 - box.y1 + padW * 2) * state.scale };
+  }
+  function polyPath(pts) {
+    ctx.beginPath();
+    pts.forEach(function (q, i) {
+      if (i === 0) ctx.moveTo(q.x, q.y); else ctx.lineTo(q.x, q.y);
+    });
+    ctx.closePath();
   }
   function drawClassic(r, b, netPins, netList, zoomPct) {
     ctx.fillStyle = '#000'; ctx.fillRect(0, 0, r.width, r.height);
@@ -785,16 +790,16 @@
     b.parts.forEach(function (part, i) {
       if (!visibleSide(part.side)) return;
       var rc = partRect(part); if (!rc) return;
-      var pad = Math.max(1, Math.min(6, state.scale * 55));
-      var x = rc.x - pad, y = rc.y - pad, w = rc.w + pad * 2, h = rc.h + pad * 2;
-      if (x + w < -40 || y + h < -40 || x > r.width + 40 || y > r.height + 40) return;
+      var x = rc.x, y = rc.y, w = rc.bw, h = rc.bh;
+      if (rc.x + rc.w < -40 || rc.y + rc.h < -40 || rc.x > r.width + 40 || rc.y > r.height + 40) return;
       var other = part.side !== 'both' && part.side !== state.side;
       var sel = i === state.selPart;
-      ctx.fillStyle = '#000'; ctx.fillRect(x, y, w, h);
+      polyPath(rc.pts);
+      ctx.fillStyle = '#000'; ctx.fill();
       ctx.strokeStyle = sel ? prefs.selColor : other ? '#333' : '#6f6f6f';
       ctx.lineWidth = (sel ? 1.4 : 1) * prefs.outlineWidth;
       if (other && !sel) ctx.setLineDash([4, 4]);
-      ctx.strokeRect(x, y, w, h);
+      ctx.stroke();
       ctx.setLineDash([]);
       // LOD igual ao BoardViewer: nome só com zoom/corpo suficientes;
       // afastado, o nome some em vez de virar borrão grande na tela.
@@ -806,11 +811,11 @@
           ctx.fillStyle = sel ? '#a8a8a8' : other ? '#4a4a4a' : '#7d7d7d';
           ctx.font = '600 ' + fs + 'px Arial, system-ui, sans-serif';
           ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-          ctx.fillText(name, x + w / 2, y + h / 2);
+          ctx.fillText(name, rc.cx, rc.cy);
         }
       }
       if (sel) { // cruz de mira no centro
-        var cx = x + w / 2, cy = y + h / 2, arm = Math.max(5, Math.min(14, Math.min(w, h) * 0.09));
+        var cx = rc.cx, cy = rc.cy, arm = Math.max(5, Math.min(14, Math.min(w, h) * 0.09));
         ctx.strokeStyle = '#c9a0a0'; ctx.lineWidth = 1.2;
         ctx.beginPath();
         ctx.moveTo(cx - arm, cy); ctx.lineTo(cx + arm, cy);
@@ -1077,45 +1082,43 @@
     // componentes: corpo escuro + serigrafia + pino 1
     var showLabels = $('showLabels').checked;
     b.parts.forEach(function (part, i) {
-      if (!part.p1 || !part.p2 || !visibleSide(part.side)) return;
-      var a = toScreen(part.p1), c = toScreen(part.p2);
-      var x = Math.min(a.x, c.x), y = Math.min(a.y, c.y);
-      var w = Math.abs(c.x - a.x), h = Math.abs(c.y - a.y);
-      if (x + w < -40 || y + h < -40 || x > r.width + 40 || y > r.height + 40) return;
-      var pad = Math.max(1, Math.min(8, state.scale * 45));
-      x -= pad; y -= pad; w += pad * 2; h += pad * 2;
+      if (!visibleSide(part.side)) return;
+      var rc = partRect(part); if (!rc) return;
+      if (rc.x + rc.w < -40 || rc.y + rc.h < -40 || rc.x > r.width + 40 || rc.y > r.height + 40) return;
       var other = part.side !== 'both' && part.side !== state.side;
       var sel = i === state.selPart;
-      // serigrafia (silkscreen) um pouco maior que o corpo
+      // serigrafia (silkscreen) um pouco maior que o corpo, girada junto
+      var silkPts = rc.pts.map(function (q) {
+        var dx = q.x - rc.cx, dy = q.y - rc.cy, d = Math.hypot(dx, dy) || 1;
+        return { x: q.x + dx / d * 3, y: q.y + dy / d * 3 };
+      });
       ctx.strokeStyle = sel ? prefs.selColor : other ? th.other : th.silk;
       ctx.lineWidth = (sel ? 2 : 1.2) * prefs.outlineWidth;
       if (!prefs.showSilk && !sel) ctx.globalAlpha = 0;
-      ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(x - 3, y - 3, w + 6, h + 6, 6); else ctx.rect(x - 3, y - 3, w + 6, h + 6);
-      ctx.stroke(); ctx.globalAlpha = 1;
+      polyPath(silkPts); ctx.stroke(); ctx.globalAlpha = 1;
       // corpo do componente
-      var bg = ctx.createLinearGradient(x, y, x, y + h);
+      var bg = ctx.createLinearGradient(rc.x, rc.y, rc.x, rc.y + rc.h);
       if (sel) { bg.addColorStop(0, 'rgba(120,84,20,.92)'); bg.addColorStop(1, 'rgba(74,50,10,.92)'); }
       else if (other) { bg.addColorStop(0, 'rgba(70,80,95,.35)'); bg.addColorStop(1, 'rgba(45,52,64,.35)'); }
       else { bg.addColorStop(0, 'rgba(38,44,54,.94)'); bg.addColorStop(1, 'rgba(16,20,27,.94)'); }
       ctx.fillStyle = bg;
-      ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(x, y, w, h, 4); else ctx.rect(x, y, w, h);
-      ctx.fill();
+      polyPath(rc.pts); ctx.fill();
       ctx.strokeStyle = sel ? prefs.selColor : 'rgba(255,255,255,.22)';
       ctx.lineWidth = (sel ? 2 : 1) * prefs.outlineWidth; ctx.stroke();
-      // marca do pino 1 (canto superior esquerdo do corpo)
-      if (prefs.showSilk && w > 16 && h > 16 && !other) {
-        ctx.beginPath(); ctx.arc(x + 7, y + 7, 3, 0, 7);
+      // marca do pino 1 (canto do corpo, girando junto com a placa)
+      if (prefs.showSilk && rc.bw > 16 && rc.bh > 16 && !other) {
+        var c0 = rc.pts[0];
+        ctx.beginPath();
+        ctx.arc(c0.x + (rc.cx - c0.x) * 0.18, c0.y + (rc.cy - c0.y) * 0.18, 3, 0, 7);
         ctx.fillStyle = sel ? prefs.selColor : th.silk; ctx.fill();
       }
-      // LOD: rótulo só quando cabe e o zoom ajuda
-      if (showLabels && w > 42 && h > 20 && zoomPct > 0.95) {
+      // LOD: rótulo só quando cabe e o zoom ajuda (texto sempre legível)
+      if (showLabels && rc.bw > 42 && rc.bh > 20 && zoomPct > 0.95) {
         ctx.fillStyle = sel ? prefs.selColor : '#eef4fb';
-        ctx.font = '700 ' + Math.max(10, Math.min(15, w / 4)) + 'px system-ui';
+        ctx.font = '700 ' + Math.max(10, Math.min(15, rc.bw / 4)) + 'px system-ui';
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.shadowColor = 'rgba(0,0,0,.7)'; ctx.shadowBlur = 3;
-        ctx.fillText(part.name, x + w / 2, y + h / 2);
+        ctx.fillText(part.name, rc.cx, rc.cy);
         ctx.shadowBlur = 0;
       }
     });
@@ -1230,6 +1233,9 @@
     var zoomEl = $('sbZoom'); if (!zoomEl) return;
     zoomEl.textContent = 'Zoom ' + (state.fitScale ? Math.round(state.scale / state.fitScale * 100) : 100) + '%';
     $('sbSide').textContent = state.side === 'top' ? 'Lado superior (top)' : 'Lado inferior (bottom)';
+    var sbRot = $('sbRot');
+    if (sbRot) sbRot.textContent = '⟳ ' + fmtAngle(state.rotation) +
+      (state.mirror ? ' · espelhado' : '');
     $('sbSel').textContent = state.allPower ? '⚡ Alimentações (' + filteredRails().length + ' de ' + state.rails.length + ' rails)'
       : state.selRail ? '⚡ Alimentação: ' + state.selRail
       : state.selNet ? 'Rede: ' + state.selNet
@@ -1241,17 +1247,8 @@
   }
   function screenToWorld(mx, my) {
     var ox = (mx - state.ox) / state.scale, oy = (state.oy - my) / state.scale;
-    var b = state.bounds, cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
-    var dx = ox - cx, dy = oy - cy, rx, ry;
-    switch (state.rotation) {
-      case 90:  rx = dy;  ry = -dx; break;
-      case 180: rx = -dx; ry = -dy; break;
-      case 270: rx = -dy; ry = dx;  break;
-      default:  rx = dx;  ry = dy;
-    }
-    var x = cx + rx, y = cy + ry;
-    if (state.side === 'bottom') x = b.minX + b.maxX - x;
-    return { x: x, y: y };
+    return window.BoardViewMath.unorient({ x: ox, y: oy }, state.bounds,
+      state.side, state.rotation, state.mirror);
   }
 
   /* ---------- seleção e detalhes ---------- */
@@ -2145,6 +2142,75 @@
     });
   }
 
+  /* ---------- auditoria do boardview (v24) ---------- */
+  function auditOf() {
+    if (!state.board || !window.BoardAudit) return null;
+    if (!state.auditCache || state.auditCache.board !== state.board)
+      state.auditCache = { board: state.board,
+        result: window.BoardAudit.auditBoard(state.board) };
+    return state.auditCache.result;
+  }
+  function renderAuditList(ul, q) {
+    ul.innerHTML = '';
+    var head = document.createElement('li');
+    head.className = 'cmp-head';
+    var a = auditOf();
+    if (!a) { head.textContent = 'Módulo de auditoria não carregou.'; ul.appendChild(head); return; }
+    var sm = a.summary;
+    var verdict = sm.errors ? '⚠️ arquivo com problema sério — confira antes de confiar'
+      : sm.warnings ? 'arquivo utilizável, com ressalvas abaixo'
+      : '✔ arquivo consistente';
+    head.innerHTML = '<strong>Auditoria do boardview</strong>' +
+      '<div class="cmp-summary">Consistência do arquivo: <b>' + sm.score +
+      '/100</b> — ' + verdict + '.<br>' + sm.parts + ' componentes (' +
+      sm.topParts + ' topo · ' + sm.bottomParts + ' baixo) · ' + sm.pins +
+      ' pinos · ' + sm.nets + ' redes · ' + sm.nails + ' test points<br>' +
+      'Erros: <b>' + sm.errors + '</b> · Avisos: <b>' + sm.warnings +
+      '</b> · Info: ' + sm.infos + '</div>' +
+      '<div class="cmp-actions"><button type="button" class="btn" id="audTxt">⬇ TXT</button></div>' +
+      '<div class="bench-chips" style="margin-top:6px">' +
+      [['all', 'Tudo'], ['erro', 'Erros'], ['aviso', 'Avisos'], ['info', 'Info']]
+        .map(function (f) {
+          return '<button type="button" class="bench-chip' +
+            (state.auditFilter === f[0] ? ' active' : '') +
+            '" data-aud-filter="' + f[0] + '">' + f[1] + '</button>';
+        }).join('') + '</div>';
+    ul.appendChild(head);
+    head.querySelectorAll('[data-aud-filter]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        state.auditFilter = btn.getAttribute('data-aud-filter'); renderList();
+      });
+    });
+    head.querySelector('#audTxt').addEventListener('click', function () {
+      downloadText('auditoria.txt',
+        window.BoardAudit.toText(state.board, state.fileName));
+    });
+    var rows = a.issues.filter(function (i) {
+      return (state.auditFilter === 'all' || i.severity === state.auditFilter) &&
+        (!q || (i.label + ' ' + i.detail).toLowerCase().indexOf(q) !== -1);
+    });
+    if (!rows.length) {
+      var li = document.createElement('li');
+      li.className = 'cmp-head';
+      li.textContent = '✔ Nada neste filtro.';
+      ul.appendChild(li); return;
+    }
+    rows.slice(0, 800).forEach(function (i) {
+      var li = document.createElement('li');
+      li.className = 'cmp-row aud-' + i.severity;
+      li.innerHTML = '<span class="bench-main"><strong>' + esc(i.label) +
+        '</strong><br><span class="meta">' + esc(i.detail) + '</span></span>' +
+        '<span class="cmp-badge">' + i.severity + '</span>';
+      li.addEventListener('click', function () {
+        if (i.pin != null && state.board.pins[i.pin]) selectPin(i.pin, true);
+        else if (i.part != null && state.board.parts[i.part]) selectPart(i.part, true);
+        else if (i.net) selectNet(i.net, true);
+        setTab('audit');
+      });
+      ul.appendChild(li);
+    });
+  }
+
   function renderList() {
     var ul = $('itemList'), b = state.board;
     $('partCount').textContent = b ? '(' + b.parts.length + ')' : '';
@@ -2157,15 +2223,22 @@
       ? '(' + state.compareDiff.summary.totalDiffs + ')' : '';
     var bc = $('benchCount');
     if (bc) bc.textContent = b && window.BoardBench ? '(' + window.BoardBench.listMeasurements(state.measurements).length + ')' : '';
+    var ac = $('auditCount');
+    if (ac) {
+      var au = b ? auditOf() : null;
+      ac.textContent = au ? '(' + (au.summary.errors + au.summary.warnings) + ')' : '';
+    }
     if (!b) { ul.innerHTML = ''; return; }
     var q = $('listFilter').value.trim().toLowerCase();
     if (state.tab === 'power') { renderPowerList(ul, q); return; }
     if (state.tab === 'notes') { renderNotesList(ul, q); return; }
     if (state.tab === 'bench') { renderBenchList(ul, q); return; }
     if (state.tab === 'compare') { renderCompareList(ul, q); return; }
+    if (state.tab === 'audit') { renderAuditList(ul, q); return; }
     var items = state.tab !== 'nets'
       ? b.parts.map(function (p, i) {
-          return { label: p.name, meta: (window.BoardNotes.get(state.notes, 'part', p.name) ? '◆ nota · ' : '') + (p.value ? p.value + ' · ' : '') + p.side + ' · ' + partPins(i).length + ' pinos',
+          return { label: p.name, cat: window.BoardAudit ? window.BoardAudit.classifyPart(p.name) : 'other',
+                   meta: (window.BoardNotes.get(state.notes, 'part', p.name) ? '◆ nota · ' : '') + (p.value ? p.value + ' · ' : '') + p.side + ' · ' + partPins(i).length + ' pinos',
                    sel: i === state.selPart, act: function () { selectPart(i, true); } };
         })
       : state.nets.map(function (n) {
@@ -2173,7 +2246,29 @@
                    sel: n.name === state.selNet, act: function () { selectNet(n.name, true); } };
         });
     ul.innerHTML = '';
-    items.filter(function (it) { return !q || it.label.toLowerCase().indexOf(q) !== -1; })
+    if (state.tab !== 'nets' && window.BoardAudit) {
+      var chips = document.createElement('li');
+      chips.className = 'cmp-head';
+      var cats = [{ id: 'all', label: 'Tudo', count: b.parts.length }]
+        .concat(window.BoardAudit.categoryCounts(b));
+      chips.innerHTML = '<div class="bench-chips">' + cats.map(function (c) {
+        return '<button type="button" class="bench-chip' +
+          (state.partCategory === c.id ? ' active' : '') +
+          '" data-part-cat="' + c.id + '">' + esc(c.label) + ' (' + c.count + ')</button>';
+      }).join('') + '</div>';
+      chips.querySelectorAll('[data-part-cat]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          state.partCategory = btn.getAttribute('data-part-cat'); renderList();
+        });
+      });
+      ul.appendChild(chips);
+    }
+    items.filter(function (it) {
+        if (state.tab !== 'nets' && state.partCategory !== 'all' &&
+            it.cat !== state.partCategory) return false;
+        return !q || it.label.toLowerCase().indexOf(q) !== -1 ||
+          it.meta.toLowerCase().indexOf(q) !== -1;
+      })
       .slice(0, 800)
       .forEach(function (it) {
         var li = document.createElement('li');
@@ -2190,8 +2285,15 @@
     if (!state.board || q.length < 1) { box.hidden = true; return; }
     var out = [];
     state.board.parts.forEach(function (p, i) {
-      if (p.name.toLowerCase().indexOf(q) !== -1)
-        out.push({ label: p.name, tag: 'componente', cls: '', act: function () { selectPart(i, true); } });
+      var byName = p.name.toLowerCase().indexOf(q) !== -1;
+      var byValue = window.BoardAudit && p.value &&
+        window.BoardAudit.partMatchesValue(p, q);
+      if (byName || byValue)
+        out.push({ label: p.name,
+          tag: 'componente' + (p.value ? ' · ' + p.value : '') +
+            (window.BoardAudit ? ' · ' + window.BoardAudit.categoryLabel(
+              window.BoardAudit.classifyPart(p.name)) : ''),
+          cls: '', act: function () { selectPart(i, true); } });
     });
     state.nets.forEach(function (n) {
       if (n.name.toLowerCase().indexOf(q) !== -1)
@@ -2228,7 +2330,7 @@
   function loadBoard(board, name) {
     state.board = board; state.fileName = name;
     state.bounds = computeBounds(board);
-    state.side = 'top'; state.rotation = 0;
+    state.side = 'top'; state.rotation = 0; state.mirror = false; syncRotationUI();
     state.selPart = -1; state.selPin = -1; state.selNet = ''; state.selKind = '';
     state.selRail = ''; state.allPower = false;
     var pb0 = $('powerBtn'); if (pb0) pb0.classList.remove('active');
@@ -2263,6 +2365,7 @@
     try { state.measurements = window.BoardBench ? window.BoardBench.parseMeasurements(localStorage.getItem(state.measKey)) : {}; }
     catch (e) { state.measurements = {}; }
     state.benchNet = ''; state.benchFrom = '';
+    state.partCategory = 'all'; state.auditCache = null;
     state.compareDiff = state.compareBoard && window.BoardCompare
       ? window.BoardCompare.compareBoards(board, state.compareBoard, name, state.compareName)
       : null;
@@ -2412,11 +2515,55 @@
     loadBoard(demoBoard(), 'placa-demo (embutida)');
     toast('Placa de demonstração carregada. Busque por U1 ou GND!', true);
   });
-  $('flipBtn').addEventListener('click', function () {
+  function fmtAngle(deg) {
+    var a = window.BoardViewMath.normalizeAngle(deg);
+    return (a % 1 ? a.toFixed(1).replace('.', ',') : String(a)) + '°';
+  }
+  function syncRotationUI() {
+    var slider = $('rotSlider'), num = $('rotNum');
+    if (slider) slider.value = state.rotation;
+    if (num && document.activeElement !== num) num.value = Math.round(state.rotation * 10) / 10;
+    document.querySelectorAll('[data-rot]').forEach(function (btn) {
+      btn.classList.toggle('active',
+        Math.abs(parseFloat(btn.getAttribute('data-rot')) - state.rotation) < 0.05);
+    });
+  }
+  /* Gira p/ qualquer ângulo mantendo o centro da placa no mesmo ponto
+   * da tela (seleção/mira/medição acompanham: tudo passa por orient()). */
+  function setRotation(deg, refit) {
+    var next = window.BoardViewMath.normalizeAngle(deg);
+    if (state.board && state.bounds && !refit) {
+      var c = { x: (state.bounds.minX + state.bounds.maxX) / 2,
+                y: (state.bounds.minY + state.bounds.maxY) / 2 };
+      var before = toScreen(c);
+      state.rotation = next;
+      var after = toScreen(c);
+      state.ox += before.x - after.x; state.oy += before.y - after.y;
+    } else state.rotation = next;
+    syncRotationUI();
+    if (refit) fit(); else draw();
+    updateStatus();
+  }
+  function flipSide() {
     setSide(state.side === 'top' ? 'bottom' : 'top'); draw();
-  });
+  }
+  $('flipBtn').addEventListener('click', flipSide);
   $('rotateBtn').addEventListener('click', function () {
-    state.rotation = (state.rotation + 90) % 360; fit();
+    setRotation(state.rotation + 90, true);
+  });
+  if ($('rotSlider')) $('rotSlider').addEventListener('input', function () {
+    setRotation(parseFloat(this.value), false);
+  });
+  if ($('rotNum')) $('rotNum').addEventListener('change', function () {
+    setRotation(parseFloat(String(this.value).replace(',', '.')), false);
+  });
+  document.querySelectorAll('[data-rot]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      setRotation(parseFloat(btn.getAttribute('data-rot')), false);
+    });
+  });
+  if ($('rotReset')) $('rotReset').addEventListener('click', function () {
+    state.mirror = false; setRotation(0, true);
   });
   $('fitBtn').addEventListener('click', fit);
   function setMeasure(on) {
@@ -2593,7 +2740,22 @@
         window.BoardExport.bomCsv(state.board), 'text/csv');
       toast('BOM agrupada por valor exportada (CSV).', true);
     },
-    notes: exportNotes
+    notes: exportNotes,
+    brd2: function () {
+      downloadText(exportBase() + '-convertido.brd',
+        window.BoardConvert.toBRD2(state.board, state.fileName));
+      toast('Convertido p/ BRD2 (.brd): abre no BoardViewer/OpenBoardView, com test points.', true);
+    },
+    bvr3: function () {
+      downloadText(exportBase() + '-convertido.bvr',
+        window.BoardConvert.toBVR3(state.board));
+      toast('Convertido p/ BVR3 (.bvr), com nome de pino preservado.', true);
+    },
+    netlist: function () {
+      downloadText(exportBase() + '.net',
+        window.BoardConvert.toNetlist(state.board, state.fileName));
+      toast('Netlist exportada: cada rede com seus pinos.', true);
+    }
   };
   function runExport(kind) {
     if (!state.board) { toast('Abra uma placa primeiro.'); return; }
@@ -2642,6 +2804,7 @@
   $('tabNotes').addEventListener('click', function () { setTab('notes'); });
   $('tabBench').addEventListener('click', function () { setTab('bench'); });
   $('tabCompare').addEventListener('click', function () { setTab('compare'); });
+  $('tabAudit').addEventListener('click', function () { setTab('audit'); });
   $('compareInput').addEventListener('change', function (e) {
     openCompareFile(e.target.files[0]); e.target.value = '';
   });
@@ -2654,6 +2817,7 @@
     $('tabNotes').classList.toggle('active', tab === 'notes');
     $('tabBench').classList.toggle('active', tab === 'bench');
     $('tabCompare').classList.toggle('active', tab === 'compare');
+    $('tabAudit').classList.toggle('active', tab === 'audit');
     renderList();
   }
   $('listFilter').addEventListener('input', renderList);
@@ -2685,7 +2849,12 @@
   // pan / zoom / clique
   var drag = null;
   canvas.addEventListener('pointerdown', function (e) {
-    drag = { x: e.clientX, y: e.clientY, ox: state.ox, oy: state.oy, moved: false };
+    var r0 = canvas.getBoundingClientRect();
+    var rotating = e.altKey || e.button === 1; // Alt+arrastar / botão do meio gira (v25)
+    if (e.button === 1) e.preventDefault(); // sem autoscroll do navegador
+    drag = { x: e.clientX, y: e.clientY, ox: state.ox, oy: state.oy, moved: false,
+             rotating: rotating, rot0: state.rotation,
+             cx: r0.left + r0.width / 2, cy: r0.top + r0.height / 2 };
     canvas.setPointerCapture(e.pointerId);
     canvas.classList.add('dragging');
   });
@@ -2700,6 +2869,15 @@
     if (!drag) return;
     var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
+    if (drag.rotating) {
+      var delta = window.BoardViewMath.dragAngleDelta(
+        drag.cx, drag.cy, drag.x, drag.y, e.clientX, e.clientY);
+      // Shift encaixa de 15 em 15°
+      var target = drag.rot0 + delta;
+      if (e.shiftKey) target = Math.round(target / 15) * 15;
+      setRotation(target, false);
+      return;
+    }
     state.ox = drag.ox + dx; state.oy = drag.oy + dy;
     draw();
   });
@@ -2711,7 +2889,7 @@
   });
   canvas.addEventListener('pointerup', function (e) {
     canvas.classList.remove('dragging');
-    if (drag && !drag.moved && state.board) pick(e);
+    if (drag && !drag.moved && !drag.rotating && state.board) pick(e);
     drag = null;
     if (e.pointerType === 'touch') { state.mouseScreen = null; scheduleCrosshair(); }
   });
@@ -2745,17 +2923,17 @@
       }
       selectPin(best, false); return;
     }
-    // componente sob o cursor (menor caixa que contém o ponto)
+    // componente sob o cursor: converte o clique p/ o mundo e testa a
+    // caixa da peça — exato em qualquer ângulo/flip/espelho (v25)
+    var world = screenToWorld(mx, my);
+    var padW = 6 / state.scale;
     var bestPart = -1, bestArea = Infinity;
     state.board.parts.forEach(function (part, i) {
       if (!visibleSide(part.side)) return;
-      var rc = partRect(part); if (!rc) return;
-      var x1 = rc.x - 6, x2 = rc.x + rc.w + 6;
-      var y1 = rc.y - 6, y2 = rc.y + rc.h + 6;
-      if (mx >= x1 && mx <= x2 && my >= y1 && my <= y2) {
-        var area = (x2 - x1) * (y2 - y1);
-        if (area < bestArea) { bestArea = area; bestPart = i; }
-      }
+      var box = window.BoardViewMath.partBox(part); if (!box) return;
+      if (!window.BoardViewMath.pointInBox(world, box, padW)) return;
+      var area = (box.x2 - box.x1 + padW * 2) * (box.y2 - box.y1 + padW * 2);
+      if (area < bestArea) { bestArea = area; bestPart = i; }
     });
     if (bestPart >= 0) selectPart(bestPart, false);
     else clearSelection();
@@ -2790,38 +2968,116 @@
     var r = canvas.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 1 / 1.3);
   });
 
+  /* ---------- atalhos estilo BoardViewer/OpenBoardView (v25) ----------
+   * Padrão do OpenBoardView (KeyBindings.cpp): Ctrl+O abrir, Ctrl+F ou
+   * / buscar, Espaço virar, R/. girar, WASD mover, X centrar, +/− zoom,
+   * Esc limpar, I painel de info, L lista de redes, P pinos, M espelho.
+   * Conflitos com atalhos que já existiam aqui, resolvidos sem quebrar:
+   *  F era filtro de alimentações -> F vira o lado (BoardViewer) e
+   *    Shift+F alterna o filtro primárias/secundárias;
+   *  M era medir -> continua medir; espelho ficou no Shift+M;
+   *  P era alimentações -> continua; pinos liga/desliga no Shift+P;
+   *  K era checklist -> continua; lista de componentes no Shift+K
+   *    (e L abre redes, 1–7 trocam de aba);
+   *  , era configurações -> continua (Ctrl+, também); girar fino em
+   *    [ ] (±15°) e Shift+[ ] (±1°), Shift+R gira −90°. */
+  function focusSearch() {
+    closeMenus();
+    if (document.body.classList.contains('hide-left')) togglePanel('left');
+    else if (window.innerWidth <= 980 &&
+             !document.body.classList.contains('show-left-mobile')) togglePanel('left');
+    var input = $('search');
+    input.focus(); input.select();
+    if (input.value) renderSearch();
+  }
   document.addEventListener('keydown', function (e) {
-    var tag = (e.target.tagName || '').toLowerCase();
-    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    var step = 60;
-    switch (e.key.toLowerCase()) {
-      case ' ': e.preventDefault(); $('flipBtn').click(); break;
-      case 'r': $('rotateBtn').click(); break;
-      case 'm': setMeasure(!state.measure); break;
-      case 'p': setAllPower(!state.allPower); break;
-      case 't': setPowerView('tree'); break;
-      case 'k': setPowerView('check'); break;
-      case 'g': setPowerView('diag'); break;
-      case 'f': {
-        var cats = window.BoardPower.CATEGORIES.map(function (c) { return c.id; });
-        setPowerFilter(cats[(cats.indexOf(state.powerFilter) + 1) % cats.length]);
-        break;
+    var key = e.key.toLowerCase();
+    if (e.ctrlKey || e.metaKey) {
+      switch (key) {
+        case 'f': e.preventDefault(); focusSearch(); break;   // BoardViewer: buscar
+        case 'o': e.preventDefault(); $('fileInput').click(); break;
+        case 'e': e.preventDefault(); openExport(); break;
+        case ',': e.preventDefault(); if (window.__openPrefs) window.__openPrefs(); break;
+        case 'q': e.preventDefault(); window.close(); break;  // desktop: fechar
+        case '+': case '=': e.preventDefault(); $('zoomIn').click(); break;
+        case '-': e.preventDefault(); $('zoomOut').click(); break;
+        case '0': e.preventDefault(); fit(); break;
       }
+      return; // Ctrl+K (procurar boardview) fica no file-search.js
+    }
+    if (e.altKey) return;
+    var tag = (e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select' ||
+        e.target.isContentEditable) {
+      if (key === 'escape') e.target.blur();
+      return;
+    }
+    var step = e.shiftKey ? 180 : 60;
+    switch (key) {
+      case ' ': e.preventDefault(); flipSide(); break;
+      case 'f':
+        if (e.shiftKey) {
+          var cats = window.BoardPower.CATEGORIES.map(function (c) { return c.id; });
+          setPowerFilter(cats[(cats.indexOf(state.powerFilter) + 1) % cats.length]);
+        } else flipSide();
+        break;
+      case 'r': setRotation(state.rotation + (e.shiftKey ? -90 : 90), true); break;
+      case '.': setRotation(state.rotation + 90, true); break;
+      case '[': setRotation(state.rotation - (e.shiftKey ? 1 : 15), false); break;
+      case ']': setRotation(state.rotation + (e.shiftKey ? 1 : 15), false); break;
+      case '{': setRotation(state.rotation - 1, false); break;
+      case '}': setRotation(state.rotation + 1, false); break;
+      case 'm':
+        if (e.shiftKey) { state.mirror = !state.mirror; draw(); updateStatus();
+          toast(state.mirror ? 'Vista espelhada (Shift+M desfaz).' : 'Espelho desligado.', true); }
+        else setMeasure(!state.measure);
+        break;
+      case 'p':
+        if (e.shiftKey) {
+          var pinsBox = $('showPins');
+          pinsBox.checked = !pinsBox.checked;
+          pinsBox.dispatchEvent(new Event('change'));
+        } else setAllPower(!state.allPower);
+        break;
+      case 't': setPowerView('tree'); break;
+      case 'k':
+        if (e.shiftKey) setTab('parts'); else setPowerView('check');
+        break;
+      case 'g': setPowerView('diag'); break;
+      case 'l': setTab('nets'); break;
+      case 'i': togglePanel('right'); break;
       case 'c': setCrosshair(!state.crosshair); break;
       case 'n': focusNoteEditor(); break;
       case 'b': setTab('bench'); break;
       case 'v': setTab('compare'); break;
+      case 'u': setTab('audit'); break;
       case ',': if (window.__openPrefs) window.__openPrefs(); break;
-      case 'x': fit(); break;
-      case '/': e.preventDefault(); $('search').focus(); break;
-      case 'escape': state.measurePins = []; clearSelection(); break;
-      case 'w': case 'arrowup': state.oy += step; draw(); break;
-      case 's': case 'arrowdown': state.oy -= step; draw(); break;
-      case 'a': case 'arrowleft': state.ox += step; draw(); break;
-      case 'd': case 'arrowright': state.ox -= step; draw(); break;
+      case 'x': case 'home': case '0': fit(); break;
+      case '/': e.preventDefault(); focusSearch(); break;
+      case '?': openHelp(); break;
+      case 'f1': e.preventDefault(); openHelp(); break;
+      case 'escape':
+        closeMenus();
+        $('helpModal').hidden = true;
+        $('prefsModal').hidden = true;
+        $('exportModal').hidden = true;
+        state.measurePins = []; clearSelection();
+        break;
+      case 'w': case 'arrowup': e.preventDefault(); state.oy += step; draw(); break;
+      case 's': case 'arrowdown': e.preventDefault(); state.oy -= step; draw(); break;
+      case 'a': case 'arrowleft': e.preventDefault(); state.ox += step; draw(); break;
+      case 'd': case 'arrowright': e.preventDefault(); state.ox -= step; draw(); break;
+      case 'pageup': $('zoomIn').click(); break;
+      case 'pagedown': $('zoomOut').click(); break;
       case '+': case '=': $('zoomIn').click(); break;
-      case '-': $('zoomOut').click(); break;
+      case '-': case '_': $('zoomOut').click(); break;
+      case '1': setTab('parts'); break;
+      case '2': setTab('nets'); break;
+      case '3': setTab('power'); break;
+      case '4': setTab('bench'); break;
+      case '5': setTab('notes'); break;
+      case '6': setTab('compare'); break;
+      case '7': setTab('audit'); break;
     }
   });
 
@@ -2929,6 +3185,13 @@
       setTab('compare');
     });
   });
+  document.querySelectorAll('[data-audit]').forEach(function (item) {
+    item.addEventListener('click', function () {
+      closeMenus();
+      if (document.body.classList.contains('hide-left')) togglePanel('left');
+      setTab('audit');
+    });
+  });
   document.querySelectorAll('[data-bench]').forEach(function (item) {
     item.addEventListener('click', function () {
       closeMenus();
@@ -2937,13 +3200,7 @@
     });
   });
   document.querySelectorAll('[data-focus-search]').forEach(function (item) {
-    item.addEventListener('click', function () {
-      closeMenus();
-      if (document.body.classList.contains('hide-left')) togglePanel('left');
-      else if (window.innerWidth <= 980 &&
-               !document.body.classList.contains('show-left-mobile')) togglePanel('left');
-      $('search').focus();
-    });
+    item.addEventListener('click', focusSearch);
   });
   function openHelp() { closeMenus(); $('helpModal').hidden = false; }
   document.querySelectorAll('[data-help],[data-about]').forEach(function (item) {
@@ -2955,26 +3212,6 @@
   });
   $('collapseLeft').addEventListener('click', function () { togglePanel('left'); });
   $('collapseRight').addEventListener('click', function () { togglePanel('right'); });
-  document.addEventListener('keydown', function (e) {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') {
-      e.preventDefault();
-      $('fileInput').click();
-    }
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'e') {
-      e.preventDefault();
-      openExport();
-    }
-    if ((e.ctrlKey || e.metaKey) && e.key === ',') {
-      e.preventDefault();
-      if (window.__openPrefs) window.__openPrefs();
-    }
-    if (e.key === 'Escape') {
-      closeMenus();
-      $('helpModal').hidden = true;
-      $('prefsModal').hidden = true;
-      $('exportModal').hidden = true;
-    }
-  });
   syncMenuChecks();
 
   window.addEventListener('resize', resize);
