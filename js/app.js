@@ -11,6 +11,7 @@
     scale: 1, ox: 0, oy: 0, // transformação mundo->tela
     bounds: null,
     selPart: -1, selPin: -1, selNet: '',
+    measure: false, measurePins: [],
     tab: 'parts',
     nets: []                // [{name, pins:[idx]}]
   };
@@ -25,13 +26,13 @@
       for (var r = 0; r < rows; r++) for (var c = 0; c < cols; c++) {
         var px = cols === 1 ? x + w / 2 : x + 250 + (w - 500) * c / (cols - 1);
         var py = rows === 1 ? y + h / 2 : y + 250 + (h - 500) * r / (rows - 1);
-        pins.push({ x: px, y: py, net: netFn(n), side: side, name: String(n), part: idx });
+        pins.push({ x: px, y: py, net: netFn(n), side: side, name: String(n), part: idx, radius: 90 });
         n++;
       }
     }
-    function twoPin(name, x, y, side, netA, netB) {
+    function twoPin(name, x, y, side, netA, netB, value) {
       var idx = parts.length;
-      parts.push({ name: name, side: side, type: 'SMD', p1: { x: x, y: y }, p2: { x: x + 700, y: y + 400 } });
+      parts.push({ name: name, side: side, type: 'SMD', value: value || '', p1: { x: x, y: y }, p2: { x: x + 700, y: y + 400 } });
       pins.push({ x: x + 130, y: y + 200, net: netA, side: side, name: '1', part: idx });
       pins.push({ x: x + 570, y: y + 200, net: netB, side: side, name: '2', part: idx });
     }
@@ -40,11 +41,11 @@
     chip('U2', 5600, 1200, 2200, 1600, 'top', 4, 5, function (n) { return nets[(n + 3) % nets.length]; });
     chip('J1', 900, 5600, 3000, 900, 'top', 1, 8, function (n) { return ['GND', 'USB_DP', 'USB_DM', 'VCC5V', 'GND', 'SDA', 'SCL', 'GND'][n - 1]; });
     chip('U3', 6200, 4200, 1800, 1800, 'bottom', 4, 4, function (n) { return nets[(n + 6) % nets.length]; });
-    twoPin('R1', 4800, 3400, 'top', 'VCC3V3', 'SDA');
-    twoPin('R2', 4800, 4000, 'top', 'VCC3V3', 'SCL');
-    twoPin('C1', 8600, 1400, 'top', 'VCC5V', 'GND');
-    twoPin('C2', 8600, 2100, 'top', 'PPBUS_G3H', 'GND');
-    twoPin('L1', 8400, 3400, 'top', 'PPBUS_G3H', 'VCC5V');
+    twoPin('R1', 4800, 3400, 'top', 'VCC3V3', 'SDA', '4.7k');
+    twoPin('R2', 4800, 4000, 'top', 'VCC3V3', 'SCL', '4.7k');
+    twoPin('C1', 8600, 1400, 'top', 'VCC5V', 'GND', '10uF');
+    twoPin('C2', 8600, 2100, 'top', 'PPBUS_G3H', 'GND', '22uF');
+    twoPin('L1', 8400, 3400, 'top', 'PPBUS_G3H', 'VCC5V', '2.2uH');
     twoPin('D1', 4600, 5600, 'bottom', 'GND', 'RESET#');
     twoPin('Q1', 5800, 6400, 'bottom', 'GND', 'CLK_25M');
     twoPin('R10', 1200, 4200, 'bottom', 'TX', 'RX');
@@ -137,6 +138,24 @@
     state.oy = r.height / 2 + o.y * state.scale;
   }
 
+  function isGroundNet(net) {
+    return /^(GND|AGND|DGND|PGND|VSS|GROUND|EARTH|CHASSIS)/i.test(net || '');
+  }
+  function isPowerNet(net) {
+    return /^(VCC|VDD|VBAT|VIN|VOUT|PP[A-Z0-9_]*|\+?\d+V\d*|PWR|POWER|AVDD|DVDD)/i.test(net || '');
+  }
+  function pinLabel(i) {
+    var pin = state.board.pins[i];
+    var pn = pin.part >= 0 && state.board.parts[pin.part] ? state.board.parts[pin.part].name : '?';
+    return pn + '.' + (pin.name || '');
+  }
+  function fmtDist(a, b) {
+    var d = Math.hypot(a.x - b.x, a.y - b.y);
+    var scaled = /BVR|BDV|CAD|GenCAD/.test(state.board.format); // unidades ~µm
+    return scaled ? (d / 1000).toFixed(2) + ' mm (' + Math.round(d) + ' un.)'
+                  : Math.round(d) + ' un. do arquivo';
+  }
+
   /* ---------- desenho ---------- */
   function resize() {
     var r = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
@@ -203,7 +222,8 @@
         var s = toScreen(pin);
         if (s.x < -30 || s.y < -30 || s.x > r.width + 30 || s.y > r.height + 30) return;
         var inNet = !!netPins[i], sel = i === state.selPin;
-        var rad = Math.max(2.2, Math.min(7, state.scale * 90));
+        var rad = pin.radius ? Math.max(2.2, Math.min(16, pin.radius * state.scale))
+                             : Math.max(2.2, Math.min(7, state.scale * 90));
         if (inNet || sel) { // halo da rede/seleção
           ctx.beginPath(); ctx.arc(s.x, s.y, rad * 2.6, 0, 7);
           ctx.fillStyle = sel ? 'rgba(239,71,111,.35)' : 'rgba(255,209,102,.30)';
@@ -211,6 +231,8 @@
         }
         ctx.beginPath(); ctx.arc(s.x, s.y, sel ? rad * 1.35 : rad, 0, 7);
         ctx.fillStyle = sel ? '#ef476f' : inNet ? '#ffd166'
+          : isGroundNet(pin.net) ? '#4ade80'
+          : isPowerNet(pin.net) ? '#f87171'
           : pin.side === 'bottom' ? '#7dd3fc' : '#e8eef4';
         ctx.fill();
         ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = 1; ctx.stroke();
@@ -233,10 +255,29 @@
       ctx.beginPath(); ctx.arc(s.x, s.y, 1.8, 0, 7); ctx.fillStyle = '#2ee6a8'; ctx.fill();
     });
 
+    if (state.measurePins.length) {
+      var mp = state.measurePins.map(function (i) { return toScreen(b.pins[i]); });
+      ctx.strokeStyle = '#f472b6'; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+      ctx.beginPath(); ctx.moveTo(mp[0].x, mp[0].y);
+      if (mp[1]) ctx.lineTo(mp[1].x, mp[1].y);
+      ctx.stroke(); ctx.setLineDash([]);
+      mp.forEach(function (pt) {
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, 9, 0, 7);
+        ctx.strokeStyle = '#f472b6'; ctx.stroke();
+      });
+      if (mp[1]) {
+        ctx.fillStyle = '#f472b6'; ctx.font = 'bold 13px system-ui';
+        ctx.textAlign = 'center';
+        ctx.fillText(fmtDist(b.pins[state.measurePins[0]], b.pins[state.measurePins[1]]),
+          (mp[0].x + mp[1].x) / 2, (mp[0].y + mp[1].y) / 2 - 10);
+      }
+    }
+
     $('hud').textContent = state.fileName + ' · ' + b.format + ' · lado ' +
       (state.side === 'top' ? 'superior (top)' : 'inferior (bottom)') +
       ' · ' + b.parts.length + ' componentes · ' + b.pins.length + ' pinos · ' +
-      state.nets.length + ' redes' + (state.selNet ? ' · rede: ' + state.selNet : '');
+      state.nets.length + ' redes' + (state.selNet ? ' · rede: ' + state.selNet : '') +
+      (state.measure ? ' · MODO MEDIR: clique em 2 pinos' : '');
   }
 
   /* ---------- seleção e detalhes ---------- */
@@ -287,13 +328,16 @@
       html += '<h3>' + esc(pn) + ' · pino ' + esc(pin.name || '?') + '</h3><table>' +
         '<tr><td>Rede (net)</td><td><strong>' + esc(pin.net || '—') + '</strong></td></tr>' +
         '<tr><td>Lado</td><td>' + esc(pin.side) + '</td></tr>' +
-        '<tr><td>Posição</td><td>' + Math.round(pin.x) + ', ' + Math.round(pin.y) + '</td></tr></table>';
+        '<tr><td>Posição</td><td>' + Math.round(pin.x) + ', ' + Math.round(pin.y) + '</td></tr>' +
+        (pin.radius ? '<tr><td>Diâmetro do pad</td><td>' + Math.round(pin.radius * 2) + ' un.</td></tr>' : '') +
+        '</table>';
     }
     if (state.selPart >= 0 && b.parts[state.selPart]) {
       var part = b.parts[state.selPart], idxs = partPins(state.selPart);
       html += '<h3>' + esc(part.name) + '</h3><table>' +
         '<tr><td>Lado</td><td>' + esc(part.side) + '</td></tr>' +
         '<tr><td>Tipo</td><td>' + esc(part.type || 'SMD') + '</td></tr>' +
+        (part.value ? '<tr><td>Valor</td><td><strong>' + esc(part.value) + '</strong></td></tr>' : '') +
         '<tr><td>Pinos</td><td>' + idxs.length + '</td></tr></table>' +
         '<table class="pin-table"><tr><td><strong>Pino</strong></td><td><strong>Rede</strong></td></tr>' +
         idxs.map(function (i) {
@@ -330,11 +374,11 @@
     var q = $('listFilter').value.trim().toLowerCase();
     var items = state.tab === 'parts'
       ? b.parts.map(function (p, i) {
-          return { label: p.name, meta: p.side + ' · ' + partPins(i).length + ' pinos',
+          return { label: p.name, meta: (p.value ? p.value + ' · ' : '') + p.side + ' · ' + partPins(i).length + ' pinos',
                    sel: i === state.selPart, act: function () { selectPart(i, true); } };
         })
       : state.nets.map(function (n) {
-          return { label: n.name, meta: n.pins.length + ' pinos',
+          return { label: n.name, meta: (isGroundNet(n.name) ? '⏚ GND · ' : isPowerNet(n.name) ? '⚡ alimentação · ' : '') + n.pins.length + ' pinos',
                    sel: n.name === state.selNet, act: function () { selectNet(n.name, true); } };
         });
     ul.innerHTML = '';
@@ -386,6 +430,8 @@
     state.bounds = computeBounds(board);
     state.side = 'top'; state.rotation = 0;
     state.selPart = -1; state.selPin = -1; state.selNet = '';
+    state.measure = false; state.measurePins = [];
+    var mb = $('measureBtn'); if (mb) mb.classList.remove('active');
     indexNets();
     $('sideLabel').textContent = 'Topo';
     $('dropHint').style.display = 'none';
@@ -396,7 +442,7 @@
   function openFile(file) {
     file.arrayBuffer().then(function (buf) {
       try {
-        var board = window.BoardParser.parseBoard(new Uint8Array(buf));
+        var board = window.BoardParser.parseBoard(new Uint8Array(buf), file.name);
         loadBoard(board, file.name);
         toast('Arquivo aberto: ' + file.name + ' (' + board.format + ')', true);
       } catch (e) {
@@ -426,6 +472,54 @@
     state.rotation = (state.rotation + 90) % 360; fit();
   });
   $('fitBtn').addEventListener('click', fit);
+  function setMeasure(on) {
+    state.measure = on; state.measurePins = [];
+    $('measureBtn').classList.toggle('active', on);
+    toast(on ? 'Modo medir ligado: clique em dois pinos.' : 'Modo medir desligado.', true);
+    draw();
+  }
+  $('measureBtn').addEventListener('click', function () { setMeasure(!state.measure); });
+  function downloadCSV(name, rows) {
+    var csv = rows.map(function (r) {
+      return r.map(function (c) {
+        c = String(c == null ? '' : c);
+        return /[",;\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c;
+      }).join(';');
+    }).join('\r\n');
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = name; a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+  }
+  $('csvPartsBtn').addEventListener('click', function () {
+    if (!state.board) return;
+    var rows = [['componente', 'valor', 'lado', 'tipo', 'pinos', 'redes']];
+    state.board.parts.forEach(function (part, i) {
+      var idxs = partPins(i);
+      var nets = {};
+      idxs.forEach(function (j) { if (state.board.pins[j].net) nets[state.board.pins[j].net] = 1; });
+      rows.push([part.name, part.value || '', part.side, part.type || 'SMD',
+                 idxs.length, Object.keys(nets).sort().join(', ')]);
+    });
+    downloadCSV('componentes.csv', rows);
+    toast('Lista de componentes exportada (componentes.csv).', true);
+  });
+  $('csvNetsBtn').addEventListener('click', function () {
+    if (!state.board) return;
+    var rows = [['rede', 'tipo', 'pinos', 'componentes']];
+    state.nets.forEach(function (n) {
+      var comps = {};
+      n.pins.forEach(function (j) {
+        var pin = state.board.pins[j];
+        if (pin.part >= 0 && state.board.parts[pin.part])
+          comps[state.board.parts[pin.part].name + '.' + (pin.name || '')] = 1;
+      });
+      rows.push([n.name, isGroundNet(n.name) ? 'GND' : isPowerNet(n.name) ? 'alimentação' : '',
+                 n.pins.length, Object.keys(comps).sort().join(', ')]);
+    });
+    downloadCSV('redes.csv', rows);
+    toast('Lista de redes exportada (redes.csv).', true);
+  });
   ['showLabels', 'showPins', 'showOther'].forEach(function (id) {
     $(id).addEventListener('change', draw);
   });
@@ -491,7 +585,20 @@
       var s = toScreen(pin), d = Math.hypot(s.x - mx, s.y - my);
       if (d < bestD) { bestD = d; best = i; }
     });
-    if (best >= 0) { selectPin(best, false); return; }
+    if (best >= 0) {
+      if (state.measure) {
+        if (state.measurePins.length >= 2) state.measurePins = [];
+        state.measurePins.push(best);
+        selectPin(best, false);
+        if (state.measurePins.length === 2)
+          toast('Distância ' + pinLabel(state.measurePins[0]) + ' ↔ ' +
+            pinLabel(state.measurePins[1]) + ': ' +
+            fmtDist(state.board.pins[state.measurePins[0]], state.board.pins[state.measurePins[1]]), true);
+        draw();
+        return;
+      }
+      selectPin(best, false); return;
+    }
     // componente sob o cursor (menor caixa que contém o ponto)
     var bestPart = -1, bestArea = Infinity;
     state.board.parts.forEach(function (part, i) {
@@ -534,9 +641,10 @@
     switch (e.key.toLowerCase()) {
       case ' ': e.preventDefault(); $('flipBtn').click(); break;
       case 'r': $('rotateBtn').click(); break;
+      case 'm': setMeasure(!state.measure); break;
       case 'x': fit(); break;
       case '/': e.preventDefault(); $('search').focus(); break;
-      case 'escape': clearSelection(); break;
+      case 'escape': state.measurePins = []; clearSelection(); break;
       case 'w': case 'arrowup': state.oy += step; draw(); break;
       case 's': case 'arrowdown': state.oy -= step; draw(); break;
       case 'a': case 'arrowleft': state.ox += step; draw(); break;

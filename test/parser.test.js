@@ -90,3 +90,169 @@ console.log('BDV codificado ok');
 // formato desconhecido deve falhar com mensagem clara
 assert.throws(() => P.parseBoard('hello world'), /não reconhecido/);
 console.log('Todos os testes do parser passaram ✔');
+
+// ---------- v2: BRD clássico ----------
+const brd = [
+  'str_length:', '5', 'var_data:', '4 2 4 1',
+  'Format:', '0 0', '10000 0', '10000 6000', '0 6000',
+  'Parts:', 'U1 5 2', 'R1 9 4',
+  'Pins:', '1200 1200 1 1 GND', '2800 2800 2 1 VCC3V3',
+  '4100 1700 3 2 VCC3V3', '4700 1700 4 2',
+  'Nails:', '4 4700 1700 2 SDA'
+].join('\n');
+b = P.parseBoard(brd);
+assert.strictEqual(b.format, 'BRD');
+assert.strictEqual(b.parts.length, 2);
+assert.strictEqual(b.pins.length, 4);
+assert.strictEqual(b.parts[0].side, 'top');    // código 5
+assert.strictEqual(b.parts[1].side, 'bottom'); // código 9
+assert.strictEqual(b.pins[3].net, 'SDA');      // Lenovo: rede herdada do nail
+assert.strictEqual(b.pins[1].name, '2');
+console.log('BRD clássico ok');
+
+// BRD codificado (mesma transformação do formato)
+function encodeBRD(text) {
+  const bytes = Buffer.from(text, 'latin1');
+  const out = Buffer.alloc(bytes.length + 4);
+  out.set([0x23, 0xe2, 0x63, 0x28], 0);
+  // o 1º byte decodificado precisa ser o cabeçalho; codificamos o texto todo
+  // e o parser detecta pelo cabeçalho codificado, então geramos assim:
+  const enc = Buffer.alloc(bytes.length);
+  for (let i = 0; i < bytes.length; i++) {
+    let c = bytes[i];
+    if (c !== 13 && c !== 10 && c !== 0) {
+      // inversa de ~(((c>>6)&3)|(c<<2)): rotaciona de volta
+      const d = (~c) & 0xff;
+      c = (((d & 3) << 6) | (d >> 2)) & 0xff;
+    }
+    enc[i] = c;
+  }
+  return enc;
+}
+// arquivo codificado real começa com 23 e2 63 28 = "str_" codificado
+const encBrd = encodeBRD(brd);
+assert.deepStrictEqual([...encBrd.subarray(0, 4)], [0x23, 0xe2, 0x63, 0x28]);
+b = P.parseBoard(new Uint8Array(encBrd));
+assert.strictEqual(b.format, 'BRD');
+assert.strictEqual(b.pins.length, 4);
+console.log('BRD codificado ok');
+
+// ---------- v2: CAD ----------
+const cad = [
+  '###Panel Added',
+  'COMP U1 1 0 0 2 2 1 0',
+  'COMP R1 2 0 0 4.4 1.7 2 0',
+  'C_PIN U1-1 1.2 1.2 0 0 0 0 /GND',
+  'C_PIN U1-2 2.8 2.8 0 0 0 0 /VCC3V3',
+  'C_PIN R1-1 4.1 1.7 0 0 0 0 /VCC3V3',
+  'NET /GND',
+  'N_VIA 0.5 0.5 0 1 0'
+].join('\n');
+b = P.parseBoard(cad);
+assert.strictEqual(b.format, 'CAD');
+assert.strictEqual(b.parts.length, 2);
+assert.strictEqual(b.pins.length, 3);
+assert.strictEqual(b.pins[0].net, 'GND');
+assert.strictEqual(b.pins[0].x, 1200);
+assert.strictEqual(b.parts[1].side, 'bottom');
+assert.strictEqual(b.nails.length, 1);
+assert.ok(b.outline.length >= 4);
+console.log('CAD ok');
+
+// ---------- v2: GenCAD ----------
+const gencad = [
+  '$HEADER', 'GENCAD 1.4', 'UNITS MM', '$ENDHEADER',
+  '$BOARD', 'LINE 0 0 10 0', 'LINE 10 0 10 6', 'LINE 10 6 0 6', 'LINE 0 6 0 0', '$ENDBOARD',
+  '$PADS', 'PAD PAD1 ROUND 0.6', '$ENDPADS',
+  '$SHAPES', 'SHAPE CHIP', 'PIN 1 PAD1 -0.8 -0.8 TOP 0 0', 'PIN 2 PAD1 0.8 0.8 TOP 0 0', '$ENDSHAPES',
+  '$COMPONENTS',
+  'COMPONENT U1', 'PLACE 2 2', 'LAYER TOP', 'ROTATION 0', 'SHAPE CHIP 0 0', 'VALUE "STM32"',
+  'COMPONENT R1', 'PLACE 5 2', 'LAYER BOTTOM', 'ROTATION 90', 'SHAPE CHIP 0 FLIP', 'VALUE "10k"',
+  '$ENDCOMPONENTS',
+  '$SIGNALS',
+  'SIGNAL GND', 'NODE U1 1',
+  'SIGNAL VCC3V3', 'NODE U1 2', 'NODE R1 1',
+  '$ENDSIGNALS'
+].join('\n');
+b = P.parseBoard(gencad);
+assert.strictEqual(b.format, 'GenCAD');
+assert.strictEqual(b.parts.length, 2);
+assert.strictEqual(b.pins.length, 4);
+assert.strictEqual(b.pins[0].x, 1200); // (2-0.8)mm em µm
+assert.strictEqual(b.pins[0].net, 'GND');
+assert.strictEqual(b.pins[0].radius, 300); // drill 0.6mm / 2
+assert.strictEqual(b.parts[0].value, 'STM32');
+assert.strictEqual(b.parts[1].side, 'bottom');
+assert.strictEqual(b.parts[1].value, '10k');
+assert.strictEqual(b.pins[2].net, 'VCC3V3');
+console.log('GenCAD ok');
+
+// ---------- v2: AD Protel/Altium ASCII ----------
+const ad = [
+  '|KIND=Protel_Advanced_PCB|VERSION=5.00',
+  '|RECORD=Net|ID=0|NAME=GND',
+  '|RECORD=Net|ID=1|NAME=VCC3V3',
+  '|RECORD=Component|ID=0|LAYER=TOP|X=2000|Y=2000|ROTATION=0|SOURCEDESIGNATOR=U1|COMMENT=STM32',
+  '|RECORD=Component|ID=1|LAYER=BOTTOM|X=4400|Y=1700|ROTATION=0|SOURCEDESIGNATOR=R1|COMMENT=10k',
+  '|RECORD=Pad|NET=0|NAME=1|COMPONENT=0|X=1200|Y=1200|XSIZE=600|YSIZE=600|LAYER=TOP',
+  '|RECORD=Pad|NET=1|NAME=2|COMPONENT=0|X=2800|Y=2800|XSIZE=600|YSIZE=400|LAYER=TOP',
+  '|RECORD=Pad|NET=1|NAME=1|COMPONENT=1|X=4100|Y=1700|XSIZE=500|YSIZE=500|LAYER=BOTTOM',
+  '|RECORD=Track|LAYER=KEEPOUT|X1=0|Y1=0|X2=10000|Y2=0',
+  '|RECORD=Track|LAYER=KEEPOUT|X1=10000|Y1=0|X2=10000|Y2=6000'
+].join('\n');
+b = P.parseBoard(ad);
+assert.strictEqual(b.format, 'AD');
+assert.strictEqual(b.parts.length, 2);
+assert.strictEqual(b.pins.length, 3);
+assert.strictEqual(b.pins[0].net, 'GND');
+assert.strictEqual(b.pins[1].radius, 200);
+assert.strictEqual(b.parts[1].side, 'bottom');
+assert.strictEqual(b.parts[0].value, 'STM32');
+assert.ok(b.outline.length >= 4);
+console.log('AD ok');
+
+// ---------- v2: CST binário ----------
+function buildCST() {
+  const chunks = [];
+  const i16 = v => { const buf = Buffer.alloc(2); buf.writeInt16LE(v); return buf; };
+  const parts = [['U1', 0x0c], ['R1', 0x01]];
+  const nets = ['GND', 'VCC3V3'];
+  chunks.push(i16(parts.length), Buffer.alloc(4));
+  const sec = Buffer.from('Parts', 'latin1');
+  chunks.push(i16(sec.length), sec);
+  for (const [name, layer] of parts) {
+    chunks.push(Buffer.from([name.length]), Buffer.from(name, 'latin1'),
+      Buffer.alloc(4), Buffer.from([layer]), Buffer.alloc(6));
+  }
+  // volta 2 bytes: os 2 últimos do registro anterior são o início da
+  // contagem de redes — no arquivo real eles se sobrepõem; aqui ajustamos
+  // removendo 2 bytes de zeros e escrevendo a contagem
+  let body = Buffer.concat(chunks);
+  body = body.subarray(0, body.length - 2);
+  const rest = [i16(nets.length)];
+  for (const n of nets) rest.push(Buffer.from([n.length]), Buffer.from(n, 'latin1'));
+  // cabeçalho da seção CPad: contagem de pinos fica 8 bytes antes de "CPad"
+  const pins = [[0, 1, 0, 1200, 1200], [0, 2, 1, 2800, 2800], [1, 3, 1, 4100, 1700]];
+  rest.push(i16(pins.length), Buffer.alloc(6), Buffer.from('CPad', 'latin1'));
+  for (const [pid, probe, net, x, y] of pins) {
+    rest.push(i16(pid), i16(probe), i16(net), i16(x), i16(y), i16(0), Buffer.alloc(4));
+  }
+  return Buffer.concat([body, ...rest]);
+}
+b = P.parseBoard(new Uint8Array(buildCST()), 'placa.cst');
+assert.strictEqual(b.format, 'CST');
+assert.strictEqual(b.parts.length, 3); // U1, R1 + dummy "..."
+assert.strictEqual(b.pins.length, 3);
+assert.strictEqual(b.pins[0].net, 'GND');
+assert.strictEqual(b.pins[2].part, 1);
+assert.strictEqual(b.parts[1].side, 'bottom');
+console.log('CST ok');
+
+// ---------- v2: criptografados / não suportados: erro honesto ----------
+assert.throws(() => P.parseBoard(new Uint8Array([1, 2, 3]), 'placa.fz'), /criptografado.*chave/);
+assert.throws(() => P.parseBoard(new Uint8Array([1, 2, 3]), 'placa.cae'), /criptografado.*chave/);
+assert.throws(() => P.parseBoard(new Uint8Array(Buffer.from('XZZPCB....'))), /XZZPCB.*chave/);
+const allegro = Buffer.alloc(0x100); allegro.write('all', 0xf8, 'latin1');
+assert.throws(() => P.parseBoard(new Uint8Array(allegro)), /Allegro/);
+console.log('Erros honestos (FZ/CAE/XZZ/Allegro) ok');
+console.log('Todos os testes v2 passaram ✔');

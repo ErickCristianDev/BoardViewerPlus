@@ -84,3 +84,4 @@ kbd{background:var(--panel2);border:1px solid var(--border);border-bottom-width:
   body{overflow:auto}
   .stage{min-height:62vh}
 }
+.btn.active{color:#fff;border-color:#f472b6;background:#4a1430}
