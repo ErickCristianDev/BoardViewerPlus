@@ -84,4 +84,41 @@ assert.ok(lay && lay.fontSize >= 13, 'selecionado sempre: ' + JSON.stringify(lay
 assert.strictEqual(V.labelLayout('CONN123456', 34, 30, false), null);
 assert.strictEqual(V.labelLayout('', 80, 80, false), null);
 
+// desenho realista (v25.04): estilo pelo prefixo + nº de pinos
+assert.strictEqual(V.componentKind({ name: 'R8625' }, 2), 'resistor');
+assert.strictEqual(V.componentKind({ name: 'C8740' }, 2), 'capacitor');
+assert.strictEqual(V.componentKind({ name: 'PC12' }, 2), 'capacitor');
+assert.strictEqual(V.componentKind({ name: 'D7' }, 2), 'diode');
+assert.strictEqual(V.componentKind({ name: 'LED1' }, 2), 'led');
+assert.strictEqual(V.componentKind({ name: 'PL3' }, 2), 'inductor');
+assert.strictEqual(V.componentKind({ name: 'PU4' }, 8), 'ic');
+assert.strictEqual(V.componentKind({ name: 'U1' }, 36), 'ic');
+assert.strictEqual(V.componentKind({ name: 'PQ9' }, 3), 'transistor');
+assert.strictEqual(V.componentKind({ name: 'CN2' }, 12), 'connector');
+assert.strictEqual(V.componentKind({ name: 'JDC1' }, 3), 'connector');
+assert.strictEqual(V.componentKind({ name: 'Y1' }, 2), 'crystal');
+assert.strictEqual(V.componentKind({ name: 'X1' }, 4), 'crystal');
+assert.strictEqual(V.componentKind({ name: 'PF1' }, 2), 'fuse');
+assert.strictEqual(V.componentKind({ name: 'ZZ9' }, 2), 'generic2');
+assert.strictEqual(V.componentKind({ name: 'ZZ9' }, 8), 'ic');
+// polaridade só com pista no arquivo, nunca inventada p/ cerâmico comum
+assert.ok(V.isPolarizedCap({ name: 'EC4' }));
+assert.ok(V.isPolarizedCap({ name: 'PC12' }));
+assert.ok(V.isPolarizedCap({ name: 'C9', value: '10uF tantalum' }));
+assert.ok(!V.isPolarizedCap({ name: 'C8740', value: '10uF' }));
+assert.ok(!V.isPolarizedCap({ name: 'R1', value: 'tantalum' }));
+// LOD: longe simplifica, perto detalha; placa gigante segura o detalhe
+assert.strictEqual(V.componentDetail(12, 6, 100), 0);
+assert.strictEqual(V.componentDetail(24, 12, 100), 1);
+assert.strictEqual(V.componentDetail(190, 75, 100), 2);
+assert.strictEqual(V.componentDetail(44, 20, 12000), 1);
+assert.strictEqual(V.componentDetail(80, 36, 12000), 2);
+// nome confinado ao centro livre entre os terminais (foto do Erick:
+// caixa ~190×75, centro livre ~88px) — não nasce atrás dos pinos
+lay = V.labelLayout('R8625', 190, 75, true, 88);
+assert.ok(lay && !lay.beside && lay.fontSize <= 28 && lay.fontSize >= 20,
+  'selecionado confinado: ' + JSON.stringify(lay));
+lay = V.labelLayout('C8740', 190, 75, false, 88);
+assert.ok(lay && !lay.beside && lay.fontSize <= 17, 'capacitor: ' + JSON.stringify(lay));
+
 console.log('view.test.js: OK');

@@ -92,35 +92,93 @@
     return d;
   }
 
+  /* ---------- desenho realista do componente (v25.04) ----------
+   * O boardview não traz o encapsulamento de verdade, então o estilo
+   * do corpo é inferido só pelo prefixo da referência + nº de pinos
+   * (R/C/D/L/U/PU/Q/PQ/J/CN/Y/X…), sem inventar dado elétrico:
+   * serve p/ reconhecer a peça na bancada (resistor com terminais nas
+   * pontas, CI com pino 1, conector com contatos…), não p/ afirmar
+   * polaridade ou função de pino que o arquivo não diz. */
+  function componentKind(part, pinCount) {
+    var name = String(part && part.name || '').trim().toUpperCase();
+    var n = pinCount == null ? -1 : pinCount;
+    if (/^(LED|D|PD|ZD|TVS)\d/.test(name)) return /^LED/.test(name) ? 'led' : 'diode';
+    if (/^(EC|TC|PC|C)\d/.test(name)) return 'capacitor';
+    if (/^(PR|RN|RP|R)\d/.test(name)) return n > 2 ? 'ic' : 'resistor';
+    if (/^(PL|FB|FL|L)\d/.test(name)) return 'inductor';
+    if (/^(PU|UE|UB|IC|U)\d/.test(name)) return 'ic';
+    if (/^(PQ|Q|TR|T)\d/.test(name)) return 'transistor';
+    if (/^(J[A-Z]*|PJ|CN|CON|USB|DC|BAT)\d/.test(name) || /^(CN|CON|USB)/.test(name))
+      return 'connector';
+    if (/^(XTAL|OSC|Y|X)\d/.test(name)) return n > 4 ? 'connector' : 'crystal';
+    if (/^(PF|F|PTC|NTC|MOV)\d/.test(name)) return 'fuse';
+    if (/^(SW|BTN|K|S)\d/.test(name)) return 'switch';
+    if (/^(TP|TST|MH|H)\d/.test(name)) return 'testpoint';
+    if (n === 2) return 'generic2';
+    if (n >= 3) return 'ic';
+    return 'generic';
+  }
+
+  /* Polaridade só quando há pista no próprio arquivo: prefixo de
+   * capacitor polarizado (EC/TC/PC) ou valor/tipo dizendo
+   * eletrolítico/tântalo/polarizado. Capacitor cerâmico comum (C)
+   * não ganha marca inventada. */
+  function isPolarizedCap(part) {
+    if (!part || componentKind(part, 2) !== 'capacitor') return false;
+    var name = String(part.name || '').trim().toUpperCase();
+    if (/^(EC|TC|PC)\d/.test(name)) return true;
+    var hint = [part.value, part.type, part.package, part.desc, part.description]
+      .join(' ').toUpperCase();
+    return /(ELETROL|ELECTROL|TANTAL|TÂNTAL|POLARIZ|POLARIZED|ALUMIN)/.test(hint);
+  }
+
+  /* Nível de detalhe do corpo pelo tamanho na tela (LOD): longe,
+   * só contorno/preenchimento simples (placa grande continua leve);
+   * perto, terminais/pads e marcas do encapsulamento. */
+  function componentDetail(bw, bh, totalPins) {
+    var long = Math.max(bw || 0, bh || 0), short = Math.min(bw || 0, bh || 0);
+    if (!(long >= 15) || !(short >= 4.5)) return 0;
+    if (long < 34 || short < 9) return 1;
+    if (totalPins > 9000 && long < 52) return 1;
+    return 2;
+  }
+
   /* Nome do componente (v26): decide pelo EIXO COMPRIDO da caixa na
    * tela, não exigindo largura E altura grandes ao mesmo tempo — era
    * isso que apagava o nome de resistor/capacitor estreito e comprido
    * (ex.: 16×80px) no clássico. O texto gira junto do eixo comprido;
    * se o eixo curto é fino demais p/ fonte legível dentro, o nome vai
    * ao lado do corpo. Longe demais (eixo comprido curto na tela) some
-   * p/ não poluir; o selecionado sempre aparece. bw/bh em px de tela. */
-  function labelLayout(name, bw, bh, selected) {
+   * p/ não poluir; o selecionado sempre aparece. bw/bh em px de tela.
+   * availableLong (v25.04): comprimento livre no centro do corpo,
+   * já descontados os terminais/pads das pontas — o nome fica
+   * confinado ali e não nasce atrás dos pinos. */
+  function labelLayout(name, bw, bh, selected, availableLong) {
     name = String(name == null ? '' : name);
     if (!name || !(bw > 0) || !(bh > 0)) return null;
     var vertical = bh > bw;
     var long = Math.max(bw, bh), short = Math.min(bw, bh);
-    var fit = long / Math.max(1, name.length * 0.60); // fonte p/ caber no eixo comprido
+    var usable = availableLong > 0 ? Math.min(long, availableLong) : long;
+    var fit = usable / Math.max(1, name.length * 0.64); // fonte p/ caber no centro livre
     if (selected) {
-      var sfs = Math.min(64, Math.max(13, Math.min(short * 0.62, fit)));
-      return { vertical: vertical, fontSize: sfs, beside: sfs > short * 0.92, offset: short / 2 + sfs * 0.72 };
+      var sfs = Math.min(34, Math.max(13, Math.min(short * 0.62, fit)));
+      return { vertical: vertical, fontSize: sfs, beside: fit < 13 || sfs > short * 0.92, offset: short / 2 + sfs * 0.72 };
     }
     if (long < 30) return null; // afastado: nome viraria borrão/poluição
     var inside = Math.min(17, short * 0.62, fit);
     if (inside >= 9) return { vertical: vertical, fontSize: inside, beside: false, offset: 0 };
     // corpo fino demais p/ 9px dentro: nome ao lado, fonte mínima legível,
     // só quando o eixo comprido comporta o texto nesse tamanho
-    if (fit >= 9.5) return { vertical: vertical, fontSize: 10, beside: true, offset: short / 2 + 7.5 };
+    if (long / Math.max(1, name.length * 0.64) >= 9.5)
+      return { vertical: vertical, fontSize: 10, beside: true, offset: short / 2 + 7.5 };
     return null;
   }
 
   return {
     normalizeAngle: normalizeAngle, orient: orient, unorient: unorient,
     partBox: partBox, boxCorners: boxCorners, pointInBox: pointInBox,
-    dragAngleDelta: dragAngleDelta, labelLayout: labelLayout
+    dragAngleDelta: dragAngleDelta, labelLayout: labelLayout,
+    componentKind: componentKind, isPolarizedCap: isPolarizedCap,
+    componentDetail: componentDetail
   };
 });

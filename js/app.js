@@ -789,8 +789,8 @@
    * dele (vertical quando o corpo é vertical), como no BoardViewer;
    * corpo fino demais recebe o nome ao lado. Quem decide tamanho/posição
    * é BoardViewMath.labelLayout (testado); aqui só desenha. */
-  function drawPartName(part, rc, sel, color) {
-    var lay = window.BoardViewMath.labelLayout(part.name, rc.bw, rc.bh, sel);
+  function drawPartName(part, rc, sel, color, availableLong, labelShift) {
+    var lay = window.BoardViewMath.labelLayout(part.name, rc.bw, rc.bh, sel, availableLong);
     if (!lay) return;
     var a = rc.pts[0];
     var c = lay.vertical ? rc.pts[3] : rc.pts[1];
@@ -799,7 +799,7 @@
     var ang = Math.atan2(vy, vx);
     if (ang > Math.PI / 2) ang -= Math.PI;       // nunca de cabeça p/ baixo
     if (ang < -Math.PI / 2) ang += Math.PI;
-    var px = rc.cx, py = rc.cy;
+    var px = rc.cx + vx * (labelShift || 0), py = rc.cy + vy * (labelShift || 0);
     if (lay.beside) { // desloca p/ cima do corpo na tela
       var nx = -vy, ny = vx;
       if (ny > 0) { nx = -nx; ny = -ny; }
@@ -812,6 +812,257 @@
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(part.name, 0, 0);
     ctx.restore();
+  }
+  /* ---------- corpo realista do componente (v25.04) ----------
+   * Pedido do Erick vendo R/C como "quadrado longo" vazio: resistor e
+   * capacitor SMD ganham corpo proporcional no centro com terminais/
+   * pads metálicos nas pontas (nos pinos de verdade), diodo com faixa,
+   * capacitor polarizado com marca quando o arquivo dá a pista, CI
+   * com corpo, leads e pino 1, conector com carcaça e contatos,
+   * cristal como lata metálica, transistor com leads. O estilo vem
+   * do prefixo + nº de pinos (BoardViewMath.componentKind), sem
+   * inventar dado elétrico. LOD por tamanho na tela: longe, só o
+   * contorno simples de antes (placa grande continua leve).
+   * Retorna { labelLong, labelColor } p/ o nome caber no centro
+   * livre do corpo, sem nascer atrás dos pinos/terminais. */
+  function partPinIdxs(part, i) {
+    if (part._pins) return part._pins;
+    var out = [];
+    state.board.pins.forEach(function (p, idx) { if (p.part === i) out.push(idx); });
+    return out;
+  }
+  function rrPath(x, y, w, h, rad) {
+    rad = Math.max(0, Math.min(rad || 0, w / 2, h / 2));
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rad);
+    ctx.arcTo(x + w, y + h, x, y + h, rad);
+    ctx.arcTo(x, y + h, x, y, rad);
+    ctx.arcTo(x, y, x + w, y, rad);
+    ctx.closePath();
+  }
+  function drawComponentBody(part, partIdx, rc, opt) {
+    var V = window.BoardViewMath;
+    var idxs = partPinIdxs(part, partIdx);
+    var kind = part._kind || (part._kind = V.componentKind(part, idxs.length));
+    var detail = V.componentDetail(rc.bw, rc.bh, state.board.pins.length);
+    var L = Math.max(rc.bw, rc.bh), W = Math.min(rc.bw, rc.bh);
+    var classic = opt.classic, other = opt.other, sel = opt.sel;
+    var out = { labelLong: L * 0.86, labelColor: classic ? '#9a9a9a' : '#eef4fb',
+                detail: detail, labelShift: 0 };
+    if (!detail) return out; // longe: quem chama desenha o simples
+    // eixo comprido do corpo na tela (gira/flipa junto da placa)
+    var a0 = rc.pts[0], a1 = rc.bw >= rc.bh ? rc.pts[1] : rc.pts[3];
+    var ux = a1.x - a0.x, uy = a1.y - a0.y, ul = Math.hypot(ux, uy) || 1;
+    ux /= ul; uy /= ul;
+    var vx = -uy, vy = ux;
+    var pins = idxs.map(function (i) {
+      var pin = state.board.pins[i], s = toScreen(pin);
+      return { pin: pin, x: (s.x - rc.cx) * ux + (s.y - rc.cy) * uy,
+               y: (s.x - rc.cx) * vx + (s.y - rc.cy) * vy };
+    });
+    // paleta contida: no clássico quase monocromática, nos temas um
+    // pouco mais viva; outro lado sempre apagado
+    var metal = other ? '#5c6167' : '#c9ced6', metalEdge = other ? '#3c4046' : '#767d88';
+    var bodyCols = {
+      resistor: ['#2b2119', '#3d2f24'], capacitor: ['#8a653c', '#a67c4a'],
+      diode: ['#17191d', '#262a31'], led: ['#8a5a1d', '#b07a2a'],
+      inductor: ['#33302c', '#45403a'], ic: ['#1d2129', '#2b303c'],
+      transistor: ['#1d2129', '#2b303c'], connector: ['#262b33', '#343b46'],
+      crystal: ['#aab1ba', '#c6ccd4'], fuse: ['#c9b489', '#ddc9a0'],
+      switch: ['#262b33', '#343b46'], testpoint: ['#262b33', '#343b46'],
+      generic2: ['#23272f', '#31363f'], generic: ['#23272f', '#31363f']
+    }[kind] || ['#23272f', '#31363f'];
+    if (kind === 'capacitor' && V.isPolarizedCap(part))
+      bodyCols = ['#9a5208', '#bc6a14']; // tântalo/eletrolítico SMD
+    if (other) bodyCols = ['#2a2d31', '#35393f'];
+    var lightBody = !other && (kind === 'capacitor' || kind === 'crystal' ||
+      kind === 'fuse' || kind === 'led');
+    out.labelColor = lightBody ? '#241708' : classic ? '#c8c8c8' : '#eef4fb';
+    if (sel && !lightBody) out.labelColor = '#ffffff';
+
+    ctx.save();
+    if (other) ctx.globalAlpha = 0.55;
+    ctx.translate(rc.cx, rc.cy);
+    ctx.rotate(Math.atan2(uy, ux));
+    function rect(cx, cy, w, h, rad, fill, stroke, lw) {
+      rrPath(cx - w / 2, cy - h / 2, w, h, rad);
+      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+      if (stroke) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = (lw || 1) * prefs.outlineWidth; ctx.stroke();
+      }
+    }
+    function pad(cx, cy, w, h) {
+      rect(cx, cy, w, h, Math.min(2.5, h * 0.12), metal, metalEdge, 0.9);
+      if (detail > 1 && h > 10) // brilho do terminal, sem gradiente caro
+        rect(cx, cy - h * 0.28, Math.max(1.5, w * 0.82), Math.max(1, h * 0.13), 1,
+          other ? 'rgba(255,255,255,.10)' : 'rgba(255,255,255,.42)', null);
+    }
+    function body(cx, cy, w, h, rad) {
+      rect(cx, cy, w, h, rad, bodyCols[0],
+        sel ? prefs.selColor : classic ? '#7a7a7a' : 'rgba(255,255,255,.28)',
+        sel ? 1.5 : 1);
+      if (detail > 1 && h > 12) // face superior levemente mais clara
+        rect(cx, cy - h * 0.24, w * 0.94, h * 0.4, rad * 0.8, bodyCols[1], null);
+    }
+    var twoPin = pins.length === 2 &&
+      ['resistor', 'capacitor', 'diode', 'led', 'inductor', 'fuse', 'generic2']
+        .indexOf(kind) >= 0;
+    if (twoPin) {
+      var pA = pins[0], pB = pins[1];
+      if (pA.x > pB.x) { var tmp = pA; pA = pB; pB = tmp; }
+      var sep = pB.x - pA.x;
+      if (sep > L * 0.3 && Math.abs(pB.y - pA.y) < W * 0.85) {
+        var tLen = Math.max(5, Math.min(44, L * 0.22));
+        var tWid = Math.max(4, W * 0.92);
+        pad(pA.x, pA.y, tLen, tWid);
+        pad(pB.x, pB.y, tLen, tWid);
+        var bx1 = pA.x + tLen * 0.16, bx2 = pB.x - tLen * 0.16;
+        if (bx2 - bx1 < L * 0.34) { var bc = (pA.x + pB.x) / 2;
+          bx1 = bc - L * 0.21; bx2 = bc + L * 0.21; }
+        var bodyW = W * (kind === 'capacitor' || kind === 'inductor' ? 0.8
+          : kind === 'fuse' ? 0.68 : 0.74);
+        var bcy = (pA.y + pB.y) / 2;
+        body((bx1 + bx2) / 2, bcy, bx2 - bx1, bodyW,
+          Math.min(4, bodyW * 0.16));
+        out.labelLong = Math.max(10, (bx2 - bx1) * 0.92);
+        if (kind === 'diode' || kind === 'led' ||
+            (kind === 'capacitor' && V.isPolarizedCap(part)))
+          out.labelLong *= 0.82; // faixa de cátodo/polaridade ocupa a ponta
+        if (detail > 1) {
+          if (kind === 'diode' || kind === 'led') {
+            // faixa do cátodo junto ao terminal do pino 1/K quando o
+            // arquivo nomeia; sem nome, junto ao primeiro pino
+            var cath = pins.filter(function (q) {
+              return /^(K|C|CATHODE|CATODO|CÁTODO)$/i.test(String(q.pin.name || ''));
+            })[0] || pins.filter(function (q) {
+              return String(q.pin.name) === '1';
+            })[0] || pA;
+            var bandX = cath === pB ? bx2 - Math.max(3, L * 0.045)
+                                    : bx1 + Math.max(3, L * 0.045);
+            out.labelShift = (cath === pB ? -1 : 1) * L * 0.04;
+            rect(bandX, bcy, Math.max(2.5, L * 0.05), bodyW * 0.96, 1,
+              other ? '#8b9096' : '#e5e7eb', null);
+          } else if (kind === 'capacitor' && V.isPolarizedCap(part)) {
+            // faixa de polaridade + "+" no terminal do pino 1/positivo
+            var pos = pins.filter(function (q) {
+              return /^(\+|P|POS|ANODE|ANODO|ÂNODO)$/i.test(String(q.pin.name || ''));
+            })[0] || pins.filter(function (q) {
+              return String(q.pin.name) === '1';
+            })[0] || pA;
+            var stripeX = pos === pB ? bx2 - Math.max(4, L * 0.06)
+                                     : bx1 + Math.max(4, L * 0.06);
+            out.labelShift = (pos === pB ? -1 : 1) * L * 0.045;
+            rect(stripeX, bcy, Math.max(3, L * 0.07), bodyW * 0.96, 1,
+              other ? '#6b6f75' : '#f3e2c7', null);
+            if (bodyW > 22) {
+              ctx.fillStyle = '#241708';
+              ctx.font = '800 ' + Math.min(18, bodyW * 0.42) + 'px Arial, sans-serif';
+              ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+              ctx.fillText('+', stripeX, bcy);
+            }
+          } else if (kind === 'inductor' && bodyW > 16) {
+            // voltas da bobina sobre o corpo de ferrite
+            ctx.strokeStyle = other ? 'rgba(255,255,255,.18)' : 'rgba(230,200,160,.55)';
+            ctx.lineWidth = Math.max(1, W * 0.045);
+            for (var k = -1; k <= 1; k++) {
+              ctx.beginPath();
+              ctx.moveTo((bx1 + bx2) / 2 + k * (bx2 - bx1) * 0.22, bcy - bodyW * 0.34);
+              ctx.lineTo((bx1 + bx2) / 2 + k * (bx2 - bx1) * 0.22, bcy + bodyW * 0.34);
+              ctx.stroke();
+            }
+          } else if (kind === 'fuse' && bodyW > 14) {
+            rect((bx1 + bx2) / 2, bcy, (bx2 - bx1) * 0.5, bodyW * 0.34, 2,
+              other ? 'rgba(255,255,255,.12)' : 'rgba(90,64,24,.55)', null);
+          }
+        }
+        ctx.restore();
+        return out;
+      }
+    }
+    if (kind === 'crystal') {
+      pins.forEach(function (q) { pad(q.x, q.y, Math.max(5, L * 0.2), Math.max(4, W * 0.8)); });
+      body(0, 0, L * 0.82, W * 0.78, Math.min(W * 0.36, 14));
+      if (detail > 1 && W > 18) { // costura da lata metálica
+        ctx.strokeStyle = other ? 'rgba(0,0,0,.25)' : 'rgba(70,78,88,.65)';
+        ctx.lineWidth = 1.2;
+        rrPath(-L * 0.36, -W * 0.3, L * 0.72, W * 0.6, Math.min(W * 0.28, 10));
+        ctx.stroke();
+      }
+      out.labelLong = L * 0.68;
+      ctx.restore();
+      return out;
+    }
+    if (kind === 'connector') {
+      body(0, 0, L * 0.97, W * 0.92, Math.min(5, W * 0.12));
+      rect(0, 0, L * 0.87, W * 0.62, Math.min(4, W * 0.1),
+        other ? '#1d2024' : '#101318', classic ? '#555' : 'rgba(255,255,255,.18)', 1);
+      if (detail > 1 && pins.length <= 160) pins.forEach(function (q) {
+        rect(q.x, q.y, Math.max(2.5, Math.min(9, L * 0.045)),
+          Math.max(2.5, Math.min(9, W * 0.16)), 1, metal, metalEdge, 0.7);
+      });
+      out.labelLong = L * 0.8;
+      ctx.restore();
+      return out;
+    }
+    if (kind === 'switch') {
+      body(0, 0, Math.min(L, W * 1.15) * 0.92, W * 0.88, Math.min(5, W * 0.14));
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(3, Math.min(L, W) * 0.2), 0, 7);
+      ctx.fillStyle = other ? '#454a51' : '#11151b'; ctx.fill();
+      ctx.strokeStyle = metalEdge; ctx.lineWidth = 1.2; ctx.stroke();
+      out.labelLong = L * 0.7;
+      ctx.restore();
+      return out;
+    }
+    if (kind === 'testpoint') {
+      ctx.beginPath(); ctx.arc(0, 0, Math.max(3, Math.min(L, W) * 0.34), 0, 7);
+      ctx.strokeStyle = metal; ctx.lineWidth = Math.max(1.5, W * 0.09); ctx.stroke();
+      ctx.restore();
+      return out;
+    }
+    // CI / transistor / genérico multipino: corpo recuado + leads até
+    // os pinos reais (BGA/pinos internos ficam só com o corpo)
+    var inset = kind === 'transistor' ? 0.8 : 0.84;
+    var bw2 = L * inset, bh2 = W * inset;
+    if (detail > 1 && pins.length && pins.length <= 96) {
+      ctx.strokeStyle = metalEdge;
+      ctx.lineWidth = Math.max(1.2, Math.min(4, W * 0.055));
+      ctx.lineCap = 'round';
+      pins.forEach(function (q) {
+        var ex = Math.max(-bw2 / 2, Math.min(bw2 / 2, q.x));
+        var ey = Math.max(-bh2 / 2, Math.min(bh2 / 2, q.y));
+        if (Math.hypot(q.x - ex, q.y - ey) < 2.5) return; // pino interno
+        ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(q.x, q.y); ctx.stroke();
+        pad(q.x, q.y, Math.max(3, Math.min(11, L * 0.05)),
+          Math.max(3, Math.min(11, W * 0.09)));
+      });
+      ctx.lineCap = 'butt';
+    }
+    body(0, 0, bw2, bh2, Math.min(5, Math.min(bw2, bh2) * 0.1));
+    if (detail > 1 && (kind === 'ic' || kind === 'transistor')) {
+      // marca do pino 1: perto do pino "1"/"A1" do arquivo, se houver
+      var p1 = pins.filter(function (q) {
+        return /^(1|A1)$/i.test(String(q.pin.name || ''));
+      })[0];
+      var dx = p1 ? Math.max(-bw2 / 2 + 7, Math.min(bw2 / 2 - 7, p1.x))
+                  : -bw2 / 2 + 8;
+      var dy = p1 ? Math.max(-bh2 / 2 + 7, Math.min(bh2 / 2 - 7, p1.y))
+                  : -bh2 / 2 + 8;
+      if (Math.min(bw2, bh2) > 24) {
+        ctx.beginPath();
+        ctx.arc(dx, dy, Math.max(2.5, Math.min(5, Math.min(bw2, bh2) * 0.07)), 0, 7);
+        ctx.fillStyle = other ? '#7d838b' : '#e8edf3'; ctx.fill();
+      }
+      if (kind === 'ic' && bh2 > 34) { // chanfro/faixa do topo do encapsulamento
+        rect(0, -bh2 / 2 + Math.max(3, bh2 * 0.07), bw2 * 0.9,
+          Math.max(2, bh2 * 0.05), 1, 'rgba(255,255,255,.14)', null);
+      }
+    }
+    out.labelLong = bw2 * 0.88;
+    ctx.restore();
+    return out;
   }
   function drawClassic(r, b, netPins, netList, zoomPct) {
     ctx.fillStyle = '#000'; ctx.fillRect(0, 0, r.width, r.height);
@@ -840,36 +1091,37 @@
       }
       ctx.stroke(); ctx.restore();
     }
-    // componentes: contorno fino, nome cinza dimensionado ao corpo
+    // componentes: footprint fino + corpo realista (v25.04) com
+    // terminais nas pontas; nome confinado ao centro livre do corpo
     var showLabels = $('showLabels').checked;
     b.parts.forEach(function (part, i) {
       if (!visibleSide(part.side)) return;
       var rc = partRect(part); if (!rc) return;
-      var x = rc.x, y = rc.y, w = rc.bw, h = rc.bh;
+      var w = rc.bw, h = rc.bh;
       if (rc.x + rc.w < -40 || rc.y + rc.h < -40 || rc.x > r.width + 40 || rc.y > r.height + 40) return;
       var other = part.side !== 'both' && part.side !== state.side;
       var sel = i === state.selPart;
       polyPath(rc.pts);
       ctx.fillStyle = '#000'; ctx.fill();
-      ctx.strokeStyle = sel ? prefs.selColor : other ? '#333' : '#6f6f6f';
-      ctx.lineWidth = (sel ? 1.4 : 1) * prefs.outlineWidth;
+      ctx.strokeStyle = sel ? prefs.selColor : other ? '#333' : '#565656';
+      ctx.lineWidth = (sel ? 1.4 : 0.9) * prefs.outlineWidth;
       if (other && !sel) ctx.setLineDash([4, 4]);
       ctx.stroke();
       ctx.setLineDash([]);
-      // Nome pelo eixo comprido do corpo (v26): componente estreito e
-      // comprido mostra o nome girado ao longo dele; afastado demais o
-      // labelLayout esconde p/ não poluir. Sem portão de zoomPct: o
-      // tamanho na tela já diz se cabe legível.
-      if (showLabels) drawPartName(part, rc, sel,
-        sel ? '#b5b5b5' : other ? '#555' : '#8f8f8f');
-      if (sel) { // cruz de mira no centro
-        var cx = rc.cx, cy = rc.cy, arm = Math.max(5, Math.min(14, Math.min(w, h) * 0.09));
-        ctx.strokeStyle = '#c9a0a0'; ctx.lineWidth = 1.2;
+      var drawn = drawComponentBody(part, i, rc,
+        { classic: true, other: other, sel: sel });
+      if (sel) { // cruz de mira discreta, atrás do nome
+        var cx = rc.cx, cy = rc.cy, arm = Math.max(5, Math.min(12, Math.min(w, h) * 0.08));
+        ctx.strokeStyle = 'rgba(201,160,160,.55)'; ctx.lineWidth = 1.1;
         ctx.beginPath();
         ctx.moveTo(cx - arm, cy); ctx.lineTo(cx + arm, cy);
         ctx.moveTo(cx, cy - arm); ctx.lineTo(cx, cy + arm);
         ctx.stroke();
       }
+      // Nome pelo eixo comprido do corpo (v26), confinado ao centro
+      // livre entre os terminais (v25.04): não nasce atrás dos pinos.
+      if (showLabels) drawPartName(part, rc, sel,
+        other ? '#777' : drawn.labelColor, drawn.labelLong, drawn.labelShift);
     });
     // pinos: círculos vazados com número; selecionado vermelho cheio
     if ($('showPins').checked) {
@@ -1127,7 +1379,8 @@
       ctx.stroke(); ctx.restore();
     }
 
-    // componentes: corpo escuro + serigrafia + pino 1
+    // componentes: serigrafia + corpo realista (v25.04) por tipo de
+    // peça (terminais, faixa, pino 1, contatos), nome no centro livre
     var showLabels = $('showLabels').checked;
     b.parts.forEach(function (part, i) {
       if (!visibleSide(part.side)) return;
@@ -1135,7 +1388,7 @@
       if (rc.x + rc.w < -40 || rc.y + rc.h < -40 || rc.x > r.width + 40 || rc.y > r.height + 40) return;
       var other = part.side !== 'both' && part.side !== state.side;
       var sel = i === state.selPart;
-      // serigrafia (silkscreen) um pouco maior que o corpo, girada junto
+      // serigrafia (silkscreen) um pouco maior que o footprint
       var silkPts = rc.pts.map(function (q) {
         var dx = q.x - rc.cx, dy = q.y - rc.cy, d = Math.hypot(dx, dy) || 1;
         return { x: q.x + dx / d * 3, y: q.y + dy / d * 3 };
@@ -1144,27 +1397,22 @@
       ctx.lineWidth = (sel ? 2 : 1.2) * prefs.outlineWidth;
       if (!prefs.showSilk && !sel) ctx.globalAlpha = 0;
       polyPath(silkPts); ctx.stroke(); ctx.globalAlpha = 1;
-      // corpo do componente
-      var bg = ctx.createLinearGradient(rc.x, rc.y, rc.x, rc.y + rc.h);
-      if (sel) { bg.addColorStop(0, 'rgba(120,84,20,.92)'); bg.addColorStop(1, 'rgba(74,50,10,.92)'); }
-      else if (other) { bg.addColorStop(0, 'rgba(70,80,95,.35)'); bg.addColorStop(1, 'rgba(45,52,64,.35)'); }
-      else { bg.addColorStop(0, 'rgba(38,44,54,.94)'); bg.addColorStop(1, 'rgba(16,20,27,.94)'); }
-      ctx.fillStyle = bg;
-      polyPath(rc.pts); ctx.fill();
-      ctx.strokeStyle = sel ? prefs.selColor : 'rgba(255,255,255,.22)';
-      ctx.lineWidth = (sel ? 2 : 1) * prefs.outlineWidth; ctx.stroke();
-      // marca do pino 1 (canto do corpo, girando junto com a placa)
-      if (prefs.showSilk && rc.bw > 16 && rc.bh > 16 && !other) {
-        var c0 = rc.pts[0];
-        ctx.beginPath();
-        ctx.arc(c0.x + (rc.cx - c0.x) * 0.18, c0.y + (rc.cy - c0.y) * 0.18, 3, 0, 7);
-        ctx.fillStyle = sel ? prefs.selColor : th.silk; ctx.fill();
+      var drawn = drawComponentBody(part, i, rc,
+        { classic: false, other: other, sel: sel });
+      if (!drawn.detail) { // longe: corpo simples de antes
+        ctx.fillStyle = sel ? 'rgba(120,84,20,.92)'
+          : other ? 'rgba(70,80,95,.35)' : 'rgba(24,29,38,.94)';
+        polyPath(rc.pts); ctx.fill();
+        ctx.strokeStyle = sel ? prefs.selColor : 'rgba(255,255,255,.22)';
+        ctx.lineWidth = (sel ? 2 : 1) * prefs.outlineWidth; ctx.stroke();
       }
-      // Nome pelo eixo comprido (v26, igual ao clássico): gira junto do
-      // corpo estreito/comprido e some só quando afastado demais.
+      // Nome pelo eixo comprido (v26), confinado ao centro livre
+      // entre os terminais (v25.04), com cor que contrasta o corpo.
       if (showLabels) {
-        ctx.shadowColor = 'rgba(0,0,0,.7)'; ctx.shadowBlur = 3;
-        drawPartName(part, rc, sel, sel ? prefs.selColor : '#eef4fb');
+        ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 2;
+        drawPartName(part, rc, sel,
+          sel && drawn.labelColor === '#eef4fb' ? prefs.selColor : drawn.labelColor,
+          drawn.labelLong, drawn.labelShift);
         ctx.shadowBlur = 0;
       }
     });
@@ -2619,9 +2867,13 @@
     state.measure = false; state.measurePins = [];
     var mb = $('measureBtn'); if (mb) mb.classList.remove('active');
     // caixa de cada componente a partir dos pinos (p/ peças sem p1/p2)
-    board.parts.forEach(function (part) { part._bbox = null; });
-    board.pins.forEach(function (pin) {
+    // + índice de pinos por peça (desenho realista sem varrer a placa)
+    board.parts.forEach(function (part) {
+      part._bbox = null; part._pins = []; part._kind = null;
+    });
+    board.pins.forEach(function (pin, pinIdx) {
       if (pin.part < 0 || !board.parts[pin.part]) return;
+      board.parts[pin.part]._pins.push(pinIdx);
       var bb = board.parts[pin.part]._bbox;
       if (!bb) board.parts[pin.part]._bbox = { x1: pin.x, y1: pin.y, x2: pin.x, y2: pin.y };
       else {

@@ -15,6 +15,21 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
 
 ## ✨ Recursos
 
+- **🧱 Componentes com cara de componente (v25.04)**: resistor e
+  capacitor SMD não são mais um “quadrado longo” vazio — corpo
+  proporcional no centro com **terminais/pads metálicos nas pontas**,
+  nos pinos de verdade; capacitor cerâmico em tom cerâmico e
+  **polarizado (EC/TC/PC ou valor dizendo tântalo/eletrolítico) com
+  faixa e “+”**; **diodo/LED com faixa do cátodo**, indutor com
+  voltas da bobina, **CI com corpo, leads e marca do pino 1**,
+  transistor/MOSFET com leads, **conector com carcaça, cavidade e
+  contatos**, cristal como lata metálica, fusível e chave com
+  atuador. O estilo é inferido pelo prefixo da referência
+  (R/C/D/L/U/PU/Q/PQ/J/CN/Y/X…) + nº de pinos, sem inventar dado
+  elétrico, no estilo clássico e nos temas PCB. O **nome fica
+  confinado ao centro livre do corpo**, entre os terminais — não
+  nasce mais atrás dos pinos — e longe o desenho simplifica (LOD)
+  p/ placa grande continuar leve
 - **🧭 Navegação de bancada (v25.03)**: **voltar/avançar seleção**
   estilo navegador (botões ←/→ no Navegador ou `Alt+←`/`Alt+→`) —
   seguiu uma rede, clicou num componente, voltou p/ onde estava sem
@@ -374,7 +389,12 @@ do GitHub:
 
 - **Windows:** `BoardViewerPlus Setup … .exe` (instalador) ou o
   `BoardViewerPlus … .exe` portátil (não instala, só abrir)
-- **Linux:** `BoardViewerPlus-… .AppImage` (dê permissão de execução e abra)
+- **Linux (todas as distros):**
+  - **Flatpak** (universal): `flatpak install ./BoardViewerPlus-….flatpak`
+  - **AppImage** (universal): `chmod +x BoardViewerPlus-….AppImage && ./BoardViewerPlus-….AppImage`
+  - **Debian/Ubuntu:** `sudo apt install ./boardviewer-plus_…_amd64.deb`
+  - **Fedora/openSUSE:** `sudo dnf install ./boardviewer-plus-….x86_64.rpm`
+  - **tar.gz portátil:** extraia e rode `./BoardViewerPlus`
 - **macOS:** `BoardViewerPlus-… .dmg`
 
 > Os executáveis são gerados automaticamente pelo **GitHub Actions**
@@ -449,7 +469,7 @@ BoardViewerPlus/
 ├── js/compare.js       # comparação de duas placas: componentes/redes/pinos (também roda no Node)
 ├── js/audit.js         # auditoria do boardview + categorias/busca por valor (também roda no Node)
 ├── js/convert.js       # conversor p/ BRD2/BVR3/netlist (também roda no Node)
-├── js/view.js          # geometria da vista: rotação livre/flip/espelho (também roda no Node)
+├── js/view.js          # geometria da vista + estilo do corpo do componente (também roda no Node)
 ├── js/layout.js        # painéis redimensionáveis/gaveta + janela desktop (também roda no Node)
 ├── js/nav.js           # histórico/favoritos/próximos/copiar pinout (também roda no Node)
 ├── examples/           # exemplos .brd, .bvr, .cad, .kicad_pcb, EAGLE, .ipc e .pos
@@ -468,6 +488,37 @@ BoardViewerPlus/
 ```
 
 ## 📝 Changelog
+
+### v25.04 (componentes realistas: corpo + terminais, nome no centro)
+- **Corpo por tipo de peça** (clássico e temas PCB), inferido pelo
+  prefixo + nº de pinos em `BoardViewMath.componentKind`
+  (`js/view.js`): resistor/capacitor/diodo/LED/indutor/fusível de
+  2 pinos com **corpo proporcional no centro e terminais metálicos
+  nas pontas**, centrados nos pinos reais do arquivo; capacitor
+  cerâmico em tom cerâmico, **polarizado só com pista no arquivo**
+  (EC/TC/PC ou valor/tipo tântalo/eletrolítico) com faixa e “+”,
+  **diodo com faixa do cátodo** (pino K/1), indutor com voltas,
+  **CI/transistor com corpo recuado, leads até os pinos e marca do
+  pino 1** (pino “1”/“A1”), **conector com carcaça/cavidade/
+  contatos**, cristal como lata metálica com costura, chave com
+  atuador e test point em anel. Sem inventar polaridade/função que
+  o arquivo não diz
+- **Nome legível sem ficar atrás dos pinos**: `labelLayout` recebe o
+  comprimento livre do centro do corpo (descontados terminais e
+  faixa de cátodo/polaridade, com leve deslocamento p/ longe da
+  faixa) e confina o texto ali — o nome gigante do selecionado que
+  nascia atrás dos círculos dos pinos acabou; cor do nome contrasta
+  com o corpo (escura no cerâmico/cristal, clara no corpo escuro)
+- **Desempenho/LOD**: longe (ou placa com >9 mil pinos em zoom
+  médio) o corpo simplifica p/ contorno/preenchimento de antes;
+  perto usa preenchimentos planos (sem gradiente por peça), índice
+  de pinos por componente cacheado ao abrir a placa
+- Testes de classificação/polaridade/LOD/nome confinado em
+  `test/view.test.js`; smoke no Electron com placa sintética no
+  zoom da foto do Erick (R8625/R8617/C8740 + PC12/D7/PL3/PU4/PQ9/
+  CN2/Y1/EC4) no clássico, girada 90° e no tema verde, sem erro de
+  console
+- Versão desktop 25.4.0 (numeração menor: 25.01, 25.02, 25.03, 25.04…)
 
 ### v25.03 (navegação de bancada: histórico, favoritos, próximos, copiar)
 - **Histórico de seleção estilo navegador**: toda seleção
