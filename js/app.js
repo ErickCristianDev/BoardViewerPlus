@@ -17,7 +17,9 @@
     nets: [],               // [{name, pins:[idx]}]
     rails: [], railByNet: {}, // alimentações detectadas (v8)
     selRail: '', allPower: false,
-    crosshair: true, mouseScreen: null // mira em cruz do cursor (v11)
+    crosshair: true, mouseScreen: null, // mira em cruz do cursor (v11)
+    selKind: '',            // o que foi selecionado por último: part|pin|net (v12)
+    notes: {}, notesKey: '', pinByLabel: {} // anotações de reparo (v12)
   };
 
   /* ---------- placa de demonstração ---------- */
@@ -669,6 +671,96 @@
     }
   }
 
+  /* ---------- anotações de reparo (v12) ---------- */
+  function noteTarget() {
+    var b = state.board; if (!b) return null;
+    if (state.selKind === 'pin' && state.selPin >= 0 && b.pins[state.selPin]) {
+      var pin = b.pins[state.selPin];
+      var pname = pin.part >= 0 && b.parts[pin.part] ? b.parts[pin.part].name : '?';
+      return { kind: 'pin', label: pname + '.' + (pin.name || '?') };
+    }
+    if (state.selKind === 'net' && state.selNet)
+      return { kind: 'net', label: state.selNet };
+    if (state.selPart >= 0 && b.parts[state.selPart])
+      return { kind: 'part', label: b.parts[state.selPart].name };
+    if (state.selNet) return { kind: 'net', label: state.selNet };
+    return null;
+  }
+  function saveNotes() {
+    try { localStorage.setItem(state.notesKey, window.BoardNotes.serialize(state.notes)); }
+    catch (e) { /* sem localStorage: vale só nesta sessão */ }
+  }
+  function notePos(note) {
+    var b = state.board; if (!b) return null;
+    if (note.kind === 'pin') {
+      var i = state.pinByLabel[note.label];
+      return i == null ? null : b.pins[i];
+    }
+    if (note.kind === 'net') {
+      var net = state.nets.filter(function (n) { return n.name === note.label; })[0];
+      return net && net.pins.length ? b.pins[net.pins[0]] : null;
+    }
+    for (var k = 0; k < b.parts.length; k++) {
+      if (b.parts[k].name !== note.label) continue;
+      var part = b.parts[k];
+      if (part.p1 && part.p2)
+        return { x: (part.p1.x + part.p2.x) / 2, y: (part.p1.y + part.p2.y) / 2, side: part.side };
+      if (part._bbox)
+        return { x: (part._bbox.x1 + part._bbox.x2) / 2, y: (part._bbox.y1 + part._bbox.y2) / 2, side: part.side };
+      return null;
+    }
+    return null;
+  }
+  function drawNotes() {
+    if (!state.board || !window.BoardNotes) return;
+    window.BoardNotes.list(state.notes).forEach(function (note) {
+      var pos = notePos(note);
+      if (!pos || !visibleSide(pos.side)) return;
+      var s = toScreen(pos), x = s.x + 9, y = s.y - 9, r = 7;
+      ctx.beginPath();
+      ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y);
+      ctx.closePath();
+      ctx.fillStyle = '#ffb300'; ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = '#1a1200'; ctx.font = '700 9px system-ui';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('!', x, y + 0.5);
+    });
+  }
+  function gotoNote(note) {
+    var b = state.board; if (!b) return;
+    if (note.kind === 'net') { selectNet(note.label, true); return; }
+    if (note.kind === 'pin') {
+      var i = state.pinByLabel[note.label];
+      if (i != null) { selectPin(i, true); return; }
+    }
+    for (var k = 0; k < b.parts.length; k++)
+      if (b.parts[k].name === note.label) { selectPart(k, true); return; }
+    toast('Não achei ' + note.label + ' nesta placa (a nota pode ser de outra revisão).');
+  }
+  function exportNotes() {
+    var items = window.BoardNotes.list(state.notes);
+    if (!items.length) { toast('Nenhuma anotação nesta placa ainda. Selecione um componente/pino/rede e aperte N.'); return; }
+    var when = new Date().toLocaleString('pt-BR');
+    var txt = window.BoardNotes.exportText(state.fileName, state.notes, when);
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([txt], { type: 'text/plain;charset=utf-8' }));
+    a.download = 'notas-' + (state.fileName || 'placa').replace(/[^\w.-]+/g, '_') + '.txt';
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+    toast(items.length + ' anotação(ões) exportada(s).', true);
+  }
+  function focusNoteEditor() {
+    if (!noteTarget()) {
+      toast('Selecione um componente, pino ou rede primeiro, aí aperte N para anotar.');
+      return;
+    }
+    if (document.body.classList.contains('hide-right')) togglePanel('right');
+    renderDetails();
+    var ta = $('noteText');
+    if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+  }
+
   function draw() {
     var r = canvas.getBoundingClientRect();
     ctx.clearRect(0, 0, r.width, r.height);
@@ -682,6 +774,7 @@
         if (cNet) cNet.pins.forEach(function (i) { cNetPins[i] = true; cNetList.push(i); });
       }
       drawClassic(r, b, cNetPins, cNetList, zoomPct);
+      drawNotes();
       $('hud').textContent = state.fileName + ' · ' + b.format + ' · ' +
         b.parts.length + ' componentes · ' + b.pins.length + ' pinos · ' +
         state.nets.length + ' redes' + (state.measure ? ' · MODO MEDIR: clique em 2 pinos' : '');
@@ -856,6 +949,7 @@
     });
 
     drawPowerOverlay(r);
+    drawNotes();
     if (state.measurePins.length) {
       var mp = state.measurePins.map(function (i) { return toScreen(b.pins[i]); });
       ctx.strokeStyle = '#f472b6'; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
@@ -923,7 +1017,7 @@
 
   /* ---------- seleção e detalhes ---------- */
   function selectPart(i, center, keepRail) {
-    state.selPart = i; state.selPin = -1;
+    state.selPart = i; state.selPin = -1; state.selKind = i >= 0 ? 'part' : '';
     if (!keepRail) state.selRail = '';
     if (i >= 0) {
       var part = state.board.parts[i];
@@ -938,7 +1032,7 @@
     renderDetails(); renderList(); draw();
   }
   function selectPin(i, center) {
-    state.selPin = i;
+    state.selPin = i; state.selKind = i >= 0 ? 'pin' : '';
     if (i >= 0) {
       var pin = state.board.pins[i];
       state.selPart = pin.part;
@@ -950,7 +1044,7 @@
     renderDetails(); renderList(); draw();
   }
   function selectNet(name, center) {
-    state.selNet = name; state.selPin = -1;
+    state.selNet = name; state.selPin = -1; state.selKind = name ? 'net' : '';
     state.selRail = state.railByNet[name] ? name : '';
     var net = state.nets.filter(function (n) { return n.name === name; })[0];
     if (net && net.pins.length) {
@@ -977,7 +1071,7 @@
     renderList(); draw();
   }
   function clearSelection() {
-    state.selPart = -1; state.selPin = -1; state.selNet = '';
+    state.selPart = -1; state.selPin = -1; state.selNet = ''; state.selKind = '';
     state.selRail = ''; state.allPower = false;
     var pb = $('powerBtn'); if (pb) pb.classList.remove('active');
     renderDetails(); renderList(); draw();
@@ -1056,6 +1150,23 @@
         '<p class="comp-meta">Rede: ' + netCell(pin.net) + ' · lado ' + esc(pin.side) +
         ' · posição ' + Math.round(pin.x) + ', ' + Math.round(pin.y) + '</p>';
     }
+    var target = noteTarget();
+    if (target && window.BoardNotes) {
+      var existing = window.BoardNotes.get(state.notes, target.kind, target.label);
+      html += '<div class="note-editor">' +
+        '<div class="note-head">✎ Nota de reparo · ' +
+          esc(window.BoardNotes.kindLabel(target.kind)) + ' <strong>' + esc(target.label) + '</strong></div>' +
+        '<div class="note-tags">' +
+          ['curto p/ GND', 'sem tensão', 'tensão ok', 'suspeito', 'trocado', 'testar'].map(function (t) {
+            return '<button type="button" class="note-tag" data-tag="' + esc(t) + '">' + esc(t) + '</button>';
+          }).join('') + '</div>' +
+        '<textarea id="noteText" rows="3" placeholder="Ex.: 0V aqui, conferir PU1… (fica salvo nesta placa, só neste navegador)">' +
+          esc(existing ? existing.text : '') + '</textarea>' +
+        '<div class="note-actions">' +
+          (existing ? '<button type="button" class="btn" id="noteDelete">Apagar nota</button>' : '') +
+          '<span class="spacer"></span>' +
+          '<button type="button" class="btn primary" id="noteSave">Salvar nota</button></div></div>';
+    }
     el.innerHTML = html || '<p class="muted">Clique num componente ou pino da placa, ou busque pelo nome/rede. A tabela de pinos aparece aqui.</p>';
     el.querySelectorAll('[data-part]').forEach(function (chip) {
       chip.addEventListener('click', function () { selectPart(+chip.dataset.part, true, true); });
@@ -1063,6 +1174,28 @@
     el.querySelectorAll('[data-pin]').forEach(function (row) {
       row.addEventListener('click', function () { selectPin(+row.dataset.pin, true); });
     });
+    if (target && window.BoardNotes) {
+      var ta = el.querySelector('#noteText');
+      el.querySelectorAll('[data-tag]').forEach(function (chip) {
+        chip.addEventListener('click', function () {
+          var tag = chip.getAttribute('data-tag');
+          ta.value = ta.value.trim() ? ta.value.replace(/\s+$/, '') + '; ' + tag : tag;
+          ta.focus();
+        });
+      });
+      el.querySelector('#noteSave').addEventListener('click', function () {
+        var saved = window.BoardNotes.upsert(state.notes, target.kind, target.label, ta.value);
+        saveNotes(); renderDetails(); renderList(); draw();
+        toast(saved ? 'Nota salva em ' + target.label + ' (nesta placa, neste navegador).'
+                    : 'Nota apagada (texto vazio).', true);
+      });
+      var del = el.querySelector('#noteDelete');
+      if (del) del.addEventListener('click', function () {
+        window.BoardNotes.remove(state.notes, target.kind, target.label);
+        saveNotes(); renderDetails(); renderList(); draw();
+        toast('Nota de ' + target.label + ' apagada.', true);
+      });
+    }
     var selRow = el.querySelector('tr.sel');
     if (selRow && selRow.scrollIntoView) selRow.scrollIntoView({ block: 'nearest' });
   }
@@ -1127,21 +1260,64 @@
       }
     });
   }
+  function renderNotesList(ul, q) {
+    ul.innerHTML = '';
+    var head = document.createElement('li');
+    head.className = 'power-head';
+    head.innerHTML =
+      '<button type="button" class="btn power-all" id="exportNotesBtn">⬇ Exportar notas (.txt)</button>' +
+      '<p class="power-hint">Notas ficam salvas por placa, só neste navegador. ' +
+      'Selecione um componente, pino ou rede e aperte <strong>N</strong> para anotar; ' +
+      'o marcador ◆ âmbar mostra onde há nota na placa.</p>';
+    ul.appendChild(head);
+    head.querySelector('#exportNotesBtn').addEventListener('click', exportNotes);
+    var items = window.BoardNotes.list(state.notes)
+      .filter(function (n) { return window.BoardNotes.matches(n, q); });
+    if (!items.length) {
+      var none = document.createElement('li');
+      none.innerHTML = '<span class="meta">' +
+        (q ? 'Nenhuma nota bate com o filtro.' : 'Nenhuma nota nesta placa ainda.') + '</span>';
+      ul.appendChild(none);
+      return;
+    }
+    items.forEach(function (note) {
+      var li = document.createElement('li');
+      li.className = 'note-item';
+      var cur = noteTarget();
+      if (cur && cur.kind === note.kind && cur.label === note.label) li.className += ' selected';
+      li.innerHTML = '<span class="note-main"><strong>◆ ' + esc(note.label) + '</strong>' +
+        '<span class="meta"> ' + esc(window.BoardNotes.kindLabel(note.kind)) + '</span><br>' +
+        '<span class="note-snippet">' + esc(note.text) + '</span></span>' +
+        '<button type="button" class="note-del" title="Apagar esta nota" aria-label="Apagar nota de ' +
+        esc(note.label) + '">×</button>';
+      li.addEventListener('click', function () { gotoNote(note); });
+      li.querySelector('.note-del').addEventListener('click', function (e) {
+        e.stopPropagation();
+        window.BoardNotes.remove(state.notes, note.kind, note.label);
+        saveNotes(); renderDetails(); renderList(); draw();
+        toast('Nota de ' + note.label + ' apagada.', true);
+      });
+      ul.appendChild(li);
+    });
+  }
   function renderList() {
     var ul = $('itemList'), b = state.board;
     $('partCount').textContent = b ? '(' + b.parts.length + ')' : '';
     $('netCount').textContent = b ? '(' + state.nets.length + ')' : '';
     $('powerCount').textContent = b ? '(' + state.rails.length + ')' : '';
+    var nc = $('noteCount');
+    if (nc) nc.textContent = b ? '(' + window.BoardNotes.list(state.notes).length + ')' : '';
     if (!b) { ul.innerHTML = ''; return; }
     var q = $('listFilter').value.trim().toLowerCase();
     if (state.tab === 'power') { renderPowerList(ul, q); return; }
+    if (state.tab === 'notes') { renderNotesList(ul, q); return; }
     var items = state.tab !== 'nets'
       ? b.parts.map(function (p, i) {
-          return { label: p.name, meta: (p.value ? p.value + ' · ' : '') + p.side + ' · ' + partPins(i).length + ' pinos',
+          return { label: p.name, meta: (window.BoardNotes.get(state.notes, 'part', p.name) ? '◆ nota · ' : '') + (p.value ? p.value + ' · ' : '') + p.side + ' · ' + partPins(i).length + ' pinos',
                    sel: i === state.selPart, act: function () { selectPart(i, true); } };
         })
       : state.nets.map(function (n) {
-          return { label: n.name, meta: (isGroundNet(n.name) ? '⏚ GND · ' : isPowerNet(n.name) ? '⚡ alimentação · ' : '') + n.pins.length + ' pinos',
+          return { label: n.name, meta: (window.BoardNotes.get(state.notes, 'net', n.name) ? '◆ nota · ' : '') + (isGroundNet(n.name) ? '⏚ GND · ' : isPowerNet(n.name) ? '⚡ alimentação · ' : '') + n.pins.length + ' pinos',
                    sel: n.name === state.selNet, act: function () { selectNet(n.name, true); } };
         });
     ul.innerHTML = '';
@@ -1170,6 +1346,11 @@
         out.push({ label: n.name, tag: 'rede · ' + n.pins.length + ' pinos', cls: ' net',
                    act: function () { selectNet(n.name, true); } });
     });
+    window.BoardNotes.list(state.notes).forEach(function (note) {
+      if (window.BoardNotes.matches(note, q))
+        out.push({ label: note.label, tag: '◆ nota · ' + note.text.slice(0, 28), cls: ' net',
+                   act: function () { gotoNote(note); } });
+    });
     out.sort(function (a, c) {
       return (a.label.toLowerCase() === q ? -1 : 0) - (c.label.toLowerCase() === q ? -1 : 0);
     });
@@ -1196,7 +1377,7 @@
     state.board = board; state.fileName = name;
     state.bounds = computeBounds(board);
     state.side = 'top'; state.rotation = 0;
-    state.selPart = -1; state.selPin = -1; state.selNet = '';
+    state.selPart = -1; state.selPin = -1; state.selNet = ''; state.selKind = '';
     state.selRail = ''; state.allPower = false;
     var pb0 = $('powerBtn'); if (pb0) pb0.classList.remove('active');
     state.measure = false; state.measurePins = [];
@@ -1213,6 +1394,14 @@
       }
     });
     indexNets(); indexRails();
+    state.pinByLabel = {};
+    board.pins.forEach(function (pin, i) {
+      if (pin.part >= 0 && board.parts[pin.part])
+        state.pinByLabel[board.parts[pin.part].name + '.' + (pin.name || '?')] = i;
+    });
+    state.notesKey = window.BoardNotes.boardKey(name, board);
+    try { state.notes = window.BoardNotes.parse(localStorage.getItem(state.notesKey)); }
+    catch (e) { state.notes = {}; }
     $('sideLabel').textContent = 'Topo';
     $('dropHint').style.display = 'none';
     $('fileInfo').textContent = name + ' — ' + board.format + ' · ' +
@@ -1433,12 +1622,14 @@
   $('tabParts').addEventListener('click', function () { setTab('parts'); });
   $('tabNets').addEventListener('click', function () { setTab('nets'); });
   $('tabPower').addEventListener('click', function () { setTab('power'); });
+  $('tabNotes').addEventListener('click', function () { setTab('notes'); });
   $('powerBtn').addEventListener('click', function () { setAllPower(!state.allPower); });
   function setTab(tab) {
     state.tab = tab;
     $('tabParts').classList.toggle('active', tab === 'parts');
     $('tabNets').classList.toggle('active', tab === 'nets');
     $('tabPower').classList.toggle('active', tab === 'power');
+    $('tabNotes').classList.toggle('active', tab === 'notes');
     renderList();
   }
   $('listFilter').addEventListener('input', renderList);
@@ -1582,6 +1773,7 @@
       case 'm': setMeasure(!state.measure); break;
       case 'p': setAllPower(!state.allPower); break;
       case 'c': setCrosshair(!state.crosshair); break;
+      case 'n': focusNoteEditor(); break;
       case 'x': fit(); break;
       case '/': e.preventDefault(); $('search').focus(); break;
       case 'escape': state.measurePins = []; clearSelection(); break;
@@ -1669,6 +1861,16 @@
   document.querySelectorAll('[data-panel]').forEach(function (item) {
     item.addEventListener('click', function () {
       togglePanel(item.getAttribute('data-panel'));
+    });
+  });
+  document.querySelectorAll('[data-note-action]').forEach(function (item) {
+    item.addEventListener('click', function () {
+      closeMenus();
+      if (item.getAttribute('data-note-action') === 'export') exportNotes();
+      else if (item.getAttribute('data-note-action') === 'list') {
+        if (document.body.classList.contains('hide-left')) togglePanel('left');
+        setTab('notes');
+      } else focusNoteEditor();
     });
   });
   document.querySelectorAll('[data-focus-search]').forEach(function (item) {

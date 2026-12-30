@@ -51,6 +51,12 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
 - **Valor do componente** (10k, 10uF…) e **diâmetro do pad** quando o
   formato traz essa informação
 - **Medir distância** entre dois pinos (botão 📏 ou tecla `M`)
+- **◆ Notas de reparo (v12)**: selecione um componente, pino ou rede e
+  aperte `N` para anotar (ex.: "sem tensão", "curto p/ GND", "trocado" —
+  tem etiquetas rápidas). A nota fica **salva por placa, só no seu
+  navegador**, aparece com marcador ◆ âmbar na placa, na aba **◆ Notas**
+  (clicar volta pro ponto), na busca e pode ser **exportada em .txt**
+  para guardar junto do serviço
 - **Exportar CSV** da lista de componentes e da lista de redes
 - **⚙ Chave FZ**: campo para colar a sua chave FZ/CAE e abrir `.fz`
   criptografado (ASUS/ASRock); a chave fica só no seu navegador
@@ -76,7 +82,7 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
   compacta, painéis acopláveis e recolhíveis (Navegador à esquerda,
   Inspetor à direita) e barra de status inferior — tema escuro
   neutro estilo VS Code/Photoshop, sem cara de site
-- Painel esquerdo com abas **Componentes / Redes / Aliment.**, busca
+- Painel esquerdo com abas **Componentes / Redes / Aliment. / ◆ Notas**, busca
   com o trecho encontrado destacado e legenda de cores
 - Desenho otimizado para placa grande (sprites de pad, lote em zoom baixo,
   rótulos só quando cabem) — 10 mil pinos sem travar
@@ -189,6 +195,7 @@ O parser tem testes automatizados (Node, sem dependências):
 
 ```bash
 node test/parser.test.js
+node test/notes.test.js
 ```
 
 Eles cobrem BRD2, BVR1, BVR3, BDV/ASC (texto e codificado), BRD clássico
@@ -198,7 +205,9 @@ FZ-zlib (com/sem seção de descrição), FZ e CAE criptografados com RC6
 (chave de teste gerada no próprio teste, com paridade válida — não é
 chave de fabricante), os erros de chave ausente/inválida e os erros
 honestos de XZZ/Allegro, usando os arquivos de `examples/` e amostras
-sintéticas geradas no próprio teste.
+sintéticas geradas no próprio teste. Os testes de notas cobrem a chave
+por placa, criar/editar/apagar, ordem, busca, leitura tolerante do
+armazenamento e a exportação em texto.
 
 ## 🗂️ Estrutura
 
@@ -207,6 +216,7 @@ BoardViewerPlus/
 ├── index.html          # página principal
 ├── css/style.css       # tema escuro
 ├── js/parser.js        # parser dos formatos (também roda no Node)
+├── js/notes.js         # anotações de reparo por placa (também roda no Node)
 ├── js/app.js           # interface, canvas, busca, demo
 ├── examples/           # arquivos de exemplo .brd, .bvr e .cad
 ├── desktop/            # executável desktop (Electron + electron-builder)
@@ -214,10 +224,28 @@ BoardViewerPlus/
 │   ├── package.json    #   scripts start/dist e config do builder
 │   └── build/icon.png  #   ícone do app (gerado por make-icon.py)
 ├── .github/workflows/release.yml  # builda e publica os executáveis
-└── test/parser.test.js # testes do parser
+├── test/parser.test.js # testes do parser
+└── test/notes.test.js  # testes das anotações
 ```
 
 ## 📝 Changelog
+
+### v12 (notas de reparo por placa)
+- **Anotar o diagnóstico direto na placa**: com um componente, pino ou
+  rede selecionado, tecla `N` (ou Ferramentas → Anotar seleção) abre o
+  editor de nota no Inspetor, com etiquetas rápidas de bancada
+  (*curto p/ GND*, *sem tensão*, *tensão ok*, *suspeito*, *trocado*,
+  *testar*) e texto livre
+- Notas **salvas por placa no navegador** (chave pelo nome do arquivo +
+  impressão digital dos componentes, para placas homônimas não
+  misturarem): reabriu o arquivo, as notas voltam; nada é enviado
+- Marcador **◆ âmbar** desenhado na placa onde há nota, aba **◆ Notas**
+  no Navegador com lista clicável (volta e centraliza no ponto),
+  apagar por item, indicador ◆ nas listas de componentes/redes e
+  notas encontráveis pela busca
+- **Exportar notas (.txt)** pela aba Notas ou Arquivo → Exportar notas,
+  para guardar junto do serviço; lógica em `js/notes.js` com testes
+  próprios (`node test/notes.test.js`) e smoke test na interface
 
 ### v11 (mira em cruz do cursor)
 - **Cursor em cruz fina igual ao BoardViewer**: sobre o canvas da placa

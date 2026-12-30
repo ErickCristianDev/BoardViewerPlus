@@ -23,6 +23,7 @@
         <div class="menu-sep"></div>
         <button class="menu-item" type="button" data-action="csvPartsBtn" role="menuitem">Exportar componentes (CSV)</button>
         <button class="menu-item" type="button" data-action="csvNetsBtn" role="menuitem">Exportar redes (CSV)</button>
+        <button class="menu-item" type="button" data-note-action="export" role="menuitem">Exportar notas de reparo (.txt)</button>
         <div class="menu-sep"></div>
         <button class="menu-item" type="button" data-action="settingsBtn" role="menuitem">Chave FZ / CAE…</button>
       </div>
@@ -51,6 +52,8 @@
         <button class="menu-item" type="button" data-action="measureBtn" role="menuitem">Medir distância entre pinos<span class="menu-key">M</span></button>
         <button class="menu-item" type="button" data-action="powerBtn" role="menuitem">Alimentações principais<span class="menu-key">P</span></button>
         <button class="menu-item" type="button" data-focus-search role="menuitem">Buscar componente ou rede<span class="menu-key">/</span></button>
+        <button class="menu-item" type="button" data-note-action="edit" role="menuitem">Anotar seleção (nota de reparo)<span class="menu-key">N</span></button>
+        <button class="menu-item" type="button" data-note-action="list" role="menuitem">Ver notas desta placa</button>
         <div class="menu-sep"></div>
         <button class="menu-item" type="button" data-action="settingsBtn" role="menuitem">Chave FZ / CAE…</button>
       </div>
@@ -115,6 +118,7 @@
       <button class="tab active" id="tabParts" type="button">Componentes <span id="partCount"></span></button>
       <button class="tab" id="tabNets" type="button">Redes <span id="netCount"></span></button>
       <button class="tab" id="tabPower" type="button" title="Alimentações principais (P)">⚡ Aliment. <span id="powerCount"></span></button>
+      <button class="tab" id="tabNotes" type="button" title="Anotações de reparo desta placa (N anota a seleção)">◆ Notas <span id="noteCount"></span></button>
     </div>
     <div id="listPane">
       <input type="search" id="listFilter" class="list-filter" placeholder="Filtrar lista…">
@@ -161,6 +165,7 @@
           <li><span class="dot selred"></span> Pino/componente selecionado</li>
           <li><span class="dot sel"></span> Rede selecionada + ratsnest</li>
           <li><span class="dot nail"></span> Test point / furo</li>
+          <li><span class="dot note"></span> Nota de reparo (◆ âmbar na placa)</li>
         </ul>
       </details>
       <details class="panel-section">
@@ -173,7 +178,7 @@
           <li><kbd>M</kbd> medir distância entre 2 pinos</li>
           <li><kbd>P</kbd> alimentações principais (todos os rails coloridos)</li>
       <li><kbd>C</kbd> mira em cruz do cursor (liga/desliga)</li>
-          <li><kbd>C</kbd> mira em cruz do cursor (liga/desliga)</li>
+          <li><kbd>N</kbd> anotar seleção (nota de reparo salva por placa)</li>
           <li>Pinos com contorno esverdeado discreto = GND · avermelhado = alimentação; cor forte só na seleção/rede/rail ativo</li>
           <li>Arrastar move a placa · clique seleciona</li>
         </ul>
@@ -229,6 +234,7 @@
       <li><kbd>M</kbd> medir distância entre 2 pinos</li>
       <li><kbd>P</kbd> alimentações principais (todos os rails coloridos)</li>
       <li><kbd>C</kbd> mira em cruz do cursor (liga/desliga)</li>
+      <li><kbd>N</kbd> anotar seleção (nota de reparo) · aba ◆ Notas lista tudo</li>
       <li>Arrastar move a placa · clique seleciona componente/pino</li>
     </ul>
     <ul class="legend">
@@ -251,6 +257,7 @@
 <div id="toast" class="toast" hidden></div>
 
 <script src="js/parser.js"></script>
+<script src="js/notes.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
