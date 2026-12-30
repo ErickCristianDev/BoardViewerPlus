@@ -127,6 +127,10 @@ input[type=search]:focus{border-color:var(--sel-border);background:#3c3c3c}
 body.classic .stage{background:#000}
 #board{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none}
 #board.dragging{cursor:grabbing}
+/* mira em cruz (v11): canvas leve sobre a placa, sem capturar o mouse;
+   com a mira ativa o cursor padrão some e só a cruz aparece */
+#crosshair{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}
+#board.crosshair-on,#board.crosshair-on.dragging{cursor:none}
 .drop-hint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;padding:20px}
 .drop-card{border:1px dashed #4a4a4a;border-radius:var(--radius);padding:26px 34px;text-align:center;
   background:rgba(30,30,30,.88);max-width:520px}

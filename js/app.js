@@ -3,6 +3,7 @@
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
   var canvas = $('board'), ctx = canvas.getContext('2d');
+  var crossCanvas = $('crosshair'), crossCtx = crossCanvas.getContext('2d');
 
   var state = {
     board: null, fileName: '',
@@ -15,7 +16,8 @@
     tab: 'parts', theme: 'classic', fitScale: 1, pulse: 0, mouse: null,
     nets: [],               // [{name, pins:[idx]}]
     rails: [], railByNet: {}, // alimentações detectadas (v8)
-    selRail: '', allPower: false
+    selRail: '', allPower: false,
+    crosshair: true, mouseScreen: null // mira em cruz do cursor (v11)
   };
 
   /* ---------- placa de demonstração ---------- */
@@ -308,7 +310,54 @@
     canvas.width = Math.max(1, r.width * dpr);
     canvas.height = Math.max(1, r.height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    crossCanvas.width = canvas.width;
+    crossCanvas.height = canvas.height;
+    crossCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     draw();
+    drawCrosshair();
+  }
+  /* ---------- mira em cruz do cursor (v11, estilo BoardViewer) ----------
+     Canvas de sobreposição leve: redesenha só as linhas da mira a cada
+     movimento (via requestAnimationFrame), sem redesenhar a placa —
+     acompanha pan/zoom sem travar e não captura clique/seleção/medição. */
+  var crossRaf = 0;
+  function drawCrosshair() {
+    var r = canvas.getBoundingClientRect();
+    crossCtx.clearRect(0, 0, r.width, r.height);
+    var m = state.mouseScreen;
+    if (!state.crosshair || !m) return;
+    // alinhado ao pixel p/ linha de 1px nítida, igual à cruz da referência
+    var x = Math.round(m.x) + 0.5, y = Math.round(m.y) + 0.5;
+    crossCtx.save();
+    // guias finas atravessando a área do canvas (alinhamento)
+    crossCtx.strokeStyle = 'rgba(235,235,235,.38)';
+    crossCtx.lineWidth = 1;
+    crossCtx.beginPath();
+    crossCtx.moveTo(0, y); crossCtx.lineTo(r.width, y);
+    crossCtx.moveTo(x, 0); crossCtx.lineTo(x, r.height);
+    crossCtx.stroke();
+    // cruz central mais clara, como o + da imagem do BoardViewer
+    var arm = 11;
+    crossCtx.strokeStyle = 'rgba(255,255,255,.92)';
+    crossCtx.beginPath();
+    crossCtx.moveTo(x - arm, y); crossCtx.lineTo(x + arm, y);
+    crossCtx.moveTo(x, y - arm); crossCtx.lineTo(x, y + arm);
+    crossCtx.stroke();
+    crossCtx.restore();
+  }
+  function scheduleCrosshair() {
+    if (crossRaf) return;
+    crossRaf = requestAnimationFrame(function () {
+      crossRaf = 0;
+      drawCrosshair();
+    });
+  }
+  function setCrosshair(on) {
+    state.crosshair = !!on;
+    var box = $('showCrosshair');
+    if (box) box.checked = state.crosshair;
+    canvas.classList.toggle('crosshair-on', state.crosshair);
+    drawCrosshair();
   }
   var THEMES = {
     green:  { a: '#14684a', b: '#0a3d2a', edge: '#2ee6a8', silk: 'rgba(235,255,244,.85)', other: 'rgba(180,220,200,.45)' },
@@ -1364,6 +1413,8 @@
   ['showLabels', 'showPins', 'showOther', 'showRatsnest', 'showPowerPath'].forEach(function (id) {
     $(id).addEventListener('change', draw);
   });
+  $('showCrosshair').addEventListener('change', function () { setCrosshair(this.checked); });
+  setCrosshair(true);
   function applyTheme() {
     document.body.classList.toggle('classic', state.theme === 'classic');
     $('boardTheme').value = state.theme;
@@ -1424,9 +1475,11 @@
     canvas.classList.add('dragging');
   });
   canvas.addEventListener('pointermove', function (e) {
+    var rr = canvas.getBoundingClientRect();
+    state.mouseScreen = { x: e.clientX - rr.left, y: e.clientY - rr.top };
+    scheduleCrosshair();
     if (state.board && state.bounds) {
-      var rr = canvas.getBoundingClientRect();
-      state.mouse = screenToWorld(e.clientX - rr.left, e.clientY - rr.top);
+      state.mouse = screenToWorld(state.mouseScreen.x, state.mouseScreen.y);
       updateStatus();
     }
     if (!drag) return;
@@ -1437,12 +1490,21 @@
   });
   canvas.addEventListener('pointerleave', function () {
     state.mouse = null;
+    state.mouseScreen = null;
+    scheduleCrosshair();
     var el = $('sbCoords'); if (el) el.textContent = 'X — · Y —';
   });
   canvas.addEventListener('pointerup', function (e) {
     canvas.classList.remove('dragging');
     if (drag && !drag.moved && state.board) pick(e);
     drag = null;
+    if (e.pointerType === 'touch') { state.mouseScreen = null; scheduleCrosshair(); }
+  });
+  canvas.addEventListener('pointercancel', function () {
+    canvas.classList.remove('dragging');
+    drag = null;
+    state.mouseScreen = null;
+    scheduleCrosshair();
   });
   function pick(e) {
     var r = canvas.getBoundingClientRect();
@@ -1494,7 +1556,13 @@
   canvas.addEventListener('wheel', function (e) {
     e.preventDefault();
     var r = canvas.getBoundingClientRect();
-    zoomAt(e.clientX - r.left, e.clientY - r.top, e.deltaY < 0 ? 1.15 : 1 / 1.15);
+    state.mouseScreen = { x: e.clientX - r.left, y: e.clientY - r.top };
+    zoomAt(state.mouseScreen.x, state.mouseScreen.y, e.deltaY < 0 ? 1.15 : 1 / 1.15);
+    if (state.board && state.bounds) {
+      state.mouse = screenToWorld(state.mouseScreen.x, state.mouseScreen.y);
+      updateStatus();
+    }
+    scheduleCrosshair();
   }, { passive: false });
   $('zoomIn').addEventListener('click', function () {
     var r = canvas.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 1.3);
@@ -1505,13 +1573,15 @@
 
   document.addEventListener('keydown', function (e) {
     var tag = (e.target.tagName || '').toLowerCase();
-    if (tag === 'input' || tag === 'textarea') return;
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     var step = 60;
     switch (e.key.toLowerCase()) {
       case ' ': e.preventDefault(); $('flipBtn').click(); break;
       case 'r': $('rotateBtn').click(); break;
       case 'm': setMeasure(!state.measure); break;
       case 'p': setAllPower(!state.allPower); break;
+      case 'c': setCrosshair(!state.crosshair); break;
       case 'x': fit(); break;
       case '/': e.preventDefault(); $('search').focus(); break;
       case 'escape': state.measurePins = []; clearSelection(); break;

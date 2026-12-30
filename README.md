@@ -64,6 +64,12 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
   **vermelho cheio** com número branco; cruz de mira no centro do
   componente selecionado. Os temas coloridos de PCB (verde, azul, preta,
   vermelha, roxa) continuam como opção no seletor **Estilo** (fica salvo)
+- **Mira em cruz do cursor (v11)**: sobre a placa o cursor vira uma cruz
+  fina clara estilo BoardViewer — guias horizontais/verticais atravessando
+  a área do canvas com o **+** central mais claro, seguindo o mouse sem
+  travar (canvas de sobreposição leve); some ao sair da placa e não
+  atrapalha clique, seleção nem medição. Liga/desliga na tecla `C`,
+  no menu **Exibir → Mira do cursor** ou no checkbox **Mira** da toolbar
 - **Barra de status**: coordenadas do mouse em mm, zoom %, lado atual e seleção
 - **Casca de aplicativo desktop (v10)**: barra de título com menus
   **Arquivo / Exibir / Ferramentas / Ajuda**, toolbar de ícones
@@ -212,6 +218,19 @@ BoardViewerPlus/
 ```
 
 ## 📝 Changelog
+
+### v11 (mira em cruz do cursor)
+- **Cursor em cruz fina igual ao BoardViewer**: sobre o canvas da placa
+  o ponteiro padrão some e aparece a mira — linhas claras de 1px
+  atravessando a área do canvas (guia de alinhamento) com a cruz
+  central **+** mais clara, seguindo o mouse
+- Desenho leve em canvas de sobreposição com `requestAnimationFrame`
+  (não redesenha a placa): acompanha pan/zoom sem travar, some quando
+  o mouse sai do canvas e não interfere em clique/seleção/medição
+  (no modo medir, mira e linha de medição coexistem)
+- Liga/desliga com a tecla `C`, pelo menu **Exibir → Mira do cursor**
+  (com ✓) ou pelo checkbox **Mira** na toolbar; as coordenadas da
+  barra de status seguem atualizando com a posição da mira
 
 ### v10 (casca de aplicativo desktop profissional)
 - **Menos cara de site, mais cara de programa** (BoardViewer/FlexBV/
