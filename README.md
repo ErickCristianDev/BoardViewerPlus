@@ -16,16 +16,18 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
 ## ✨ Recursos
 
 - **Abrir arquivo** pelo botão ou **arrastando e soltando** na página
-- **🔎 Procurar boardview/esquemático (v17)**: botão **Procurar** na
-  toolbar, **Arquivo/Ferramentas → Procurar boardview/esquemático** ou
-  `Ctrl+K` — digite o modelo da placa (ex.: ASUS H81M-E, LA-9981P) e
-  abra buscas prontas no **GitHub** (arquivos `.brd/.bdv/.fz/.cad/.bvr`
-  e repositórios), no **acervo público de esquemáticos**
-  (`vietluu2020/laptop-motherboard-schematics-boardview-bios-archive`)
-  e na **web** (esquemático PDF/boardview). Histórico de buscas
-  recentes salvo no navegador. O app **não baixa nada** sozinho: os
-  arquivos são de terceiros (confira origem/licença/revisão) e, depois
-  de baixar, é só arrastar o arquivo para a janela
+- **🔎 Procurar boardview/esquemático dentro do app (v20)**: botão
+  **Procurar** na toolbar ou `Ctrl+K` — digite o modelo/código da
+  placa (ex.: LA-9981P, NM-A271) e a busca roda **no próprio app**
+  pela API pública do GitHub (repositórios + árvore de arquivos +
+  acervo-índice `vietluu2020/laptop-motherboard-schematics-boardview-bios-archive`),
+  listando arquivo, repositório e tamanho. **Baixar e abrir** baixa o
+  arquivo bruto com progresso e abre direto no visualizador, sem
+  navegador; PDF de esquemático abre em nova aba. Sem login a API tem
+  limite baixo de buscas/hora (o app avisa quando estoura) e a busca
+  de código do GitHub exige login, então nem todo arquivo público
+  aparece. Arquivos são de terceiros: confira origem/licença/revisão.
+  Histórico de buscas recentes salvo no navegador
 - **ASC solto**: selecione/arraste `format.asc` + `pins.asc` (+ `nails.asc`)
   juntos, da mesma pasta, que a placa abre como um arquivo só
 - **Placa de demonstração embutida** — abre já carregada, dá pra testar sem arquivo
@@ -295,7 +297,7 @@ BoardViewerPlus/
 ├── js/parser.js        # parser dos formatos (também roda no Node)
 ├── js/notes.js         # anotações de reparo por placa (também roda no Node)
 ├── js/app.js           # interface, canvas, busca, demo
-├── js/file-search.js   # busca de boardview/esquemático (links externos)
+├── js/file-search.js   # busca no GitHub + download e abertura no app
 ├── js/power.js         # árvore/filtros/checklist/diagnóstico de alimentações
 ├── examples/           # exemplos .brd, .bvr, .cad, .kicad_pcb, EAGLE, .ipc e .pos
 ├── desktop/            # executável desktop (Electron + electron-builder)
@@ -310,6 +312,31 @@ BoardViewerPlus/
 ```
 
 ## 📝 Changelog
+
+### v20 (busca de esquemático dentro do app, baixar e abrir)
+- **Busca reformulada**: nada de abrir navegador — o painel
+  **Procurar** (`Ctrl+K`) busca pela **API pública do GitHub** sem
+  token: tenta busca de código por extensão
+  (`.brd/.bdv/.fz/.cad/.bvr/.bv/.asc/.cst/.cae/.kicad_pcb/.ipc/.pdf`),
+  busca repositórios pelo modelo e varre a **árvore de arquivos**
+  dos repositórios achados e do acervo-índice
+  `vietluu2020/laptop-motherboard-schematics-boardview-bios-archive`,
+  filtrando pelo código da placa no caminho
+- Resultados **no próprio painel** (nome, repositório, caminho,
+  tamanho) com **Baixar e abrir**: baixa de `raw.githubusercontent.com`
+  com progresso e abre direto pelo mesmo caminho de arquivo local
+  (inclusive o erro de chave do `.fz` criptografado); PDF abre em
+  nova aba, com aviso de que não abre no visualizador de placas.
+  Só sobrou um link discreto "abrir no GitHub" por resultado
+- Tratamento de **sem internet, rate limit 403/429** (com horário de
+  liberação), arquivo grande (limite 60 MB) e erro de download/CORS.
+  Limitações reais sem token: busca de código do GitHub exige login
+  (401) e os limites são baixos (~10 buscas/min e ~60 requisições/h
+  por IP), então a cobertura depende dos repositórios achados;
+  histórico recente mantido e aviso de terceiros na interface
+- Testes com mock de fetch/API em `test/file-search.test.js`
+  (busca, 401, rate limit, offline, download com progresso e
+  limite), versão desktop 20.0.0
 
 ### v19 (formato Pick & Place / centroid .pos/.csv)
 - **Novo formato além dos do OpenBoardView**: a **lista de montagem

@@ -10,8 +10,8 @@
 </head>
 <body>
 
-<!-- ===== Barra de título + menus (app desktop) ===== -->
-<header class="titlebar">
+<!-- ===== Barra única do topo: logo + menus + ferramentas (app desktop) ===== -->
+<header class="topbar">
   <img class="logo" src="assets/logo.svg" alt="" width="18" height="18">
   <span class="app-name">BoardViewer <strong>Plus</strong></span>
   <nav class="menubar" aria-label="Menu principal">
@@ -76,48 +76,57 @@
       </div>
     </div>
   </nav>
-  <span class="title-file" id="fileInfo">Nenhum arquivo aberto</span>
-</header>
-
-<!-- ===== Toolbar de ícones compacta ===== -->
-<div class="toolbar" role="toolbar" aria-label="Ferramentas">
+  <span class="sep topbar-sep"></span>
+  <div class="toolbar" role="toolbar" aria-label="Ferramentas">
   <label class="tool primary" for="fileInput" title="Abrir arquivo de placa"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="tool-label">Abrir</span></label>
   <input type="file" id="fileInput" accept=".brd,.bvr,.bv,.bdv,.asc,.cad,.gencad,.pcb,.ad,.cst,.fz,.cae,.kicad_pcb,.ipc,.d356,.pos,.csv" multiple hidden>
-  <button class="tool" id="fileSearchBtn" type="button" data-file-search title="Procurar arquivo boardview/esquemático pelo modelo da placa (Ctrl+K)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><span class="tool-label">Procurar</span></button>
-  <button class="tool" id="demoBtn" type="button" title="Placa de demonstração"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 4 20 12 6 20" fill="currentColor" stroke="none"/></svg><span class="tool-label">Demo</span></button>
+  <button class="tool tool-tiny-hide" id="fileSearchBtn" type="button" data-file-search title="Procurar arquivo boardview/esquemático pelo modelo da placa (Ctrl+K)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><span class="tool-label">Procurar</span></button>
+  <button class="tool tool-secondary" id="demoBtn" type="button" title="Placa de demonstração"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 4 20 12 6 20" fill="currentColor" stroke="none"/></svg><span class="tool-label">Demo</span></button>
   <span class="sep"></span>
   <button class="tool wide" id="flipBtn" type="button" title="Virar a placa (Espaço)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v13M7 4L4 7M7 4l3 3M17 20V7M17 20l3-3M17 20l-3-3"/></svg><span id="sideLabel">Topo</span></button>
-  <button class="tool" id="rotateBtn" type="button" title="Rotacionar 90° (R)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6"/></svg><span class="tool-label">Girar</span></button>
-  <button class="tool" id="fitBtn" type="button" title="Enquadrar placa (X)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span class="tool-label">Enquadrar</span></button>
-  <button class="tool" id="measureBtn" type="button" title="Medir distância entre 2 pinos (M)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17 17 3l4 4L7 21zM8 16l1.5 1.5M11 13l1.5 1.5M14 10l1.5 1.5"/></svg><span class="tool-label">Medir</span></button>
+  <button class="tool tool-narrow-hide" id="rotateBtn" type="button" title="Rotacionar 90° (R)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6"/></svg><span class="tool-label">Girar</span></button>
+  <button class="tool tool-narrow-hide" id="fitBtn" type="button" title="Enquadrar placa (X)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span class="tool-label">Enquadrar</span></button>
+  <button class="tool tool-tiny-hide" id="measureBtn" type="button" title="Medir distância entre 2 pinos (M)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17 17 3l4 4L7 21zM8 16l1.5 1.5M11 13l1.5 1.5M14 10l1.5 1.5"/></svg><span class="tool-label">Medir</span></button>
   <button class="tool" id="powerBtn" type="button" title="Alimentações principais: ver todos os rails coloridos (P)"><svg class="ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5z"/></svg><span class="tool-label">Aliment.</span></button>
   <span class="sep"></span>
-  <button class="tool" id="csvPartsBtn" type="button" title="Exportar lista de componentes em CSV"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 11l5 5 5-5M4 21h16"/></svg><span class="tool-label">Comp. CSV</span></button>
-  <button class="tool" id="csvNetsBtn" type="button" title="Exportar lista de redes em CSV"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 11l5 5 5-5M4 21h16"/></svg><span class="tool-label">Redes CSV</span></button>
+  <button class="tool tool-secondary" id="csvPartsBtn" type="button" title="Exportar lista de componentes em CSV"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 11l5 5 5-5M4 21h16"/></svg><span class="tool-label">Comp. CSV</span></button>
+  <button class="tool tool-secondary" id="csvNetsBtn" type="button" title="Exportar lista de redes em CSV"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 11l5 5 5-5M4 21h16"/></svg><span class="tool-label">Redes CSV</span></button>
   <span class="sep"></span>
-  <button class="tool" id="settingsBtn" type="button" title="Chave FZ/CAE para arquivos criptografados"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12 20 3M16 7l3 3M13.5 9.5l2 2"/></svg><span class="tool-label">Chave FZ</span></button>
+  <button class="tool tool-secondary" id="settingsBtn" type="button" title="Chave FZ/CAE para arquivos criptografados"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12 20 3M16 7l3 3M13.5 9.5l2 2"/></svg><span class="tool-label">Chave FZ</span></button>
+  <button class="tool" id="searchFocusBtn" type="button" data-focus-search title="Buscar componente ou rede (/)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m20 20-4.8-4.8M10 7v6M7 10h6"/></svg><span class="tool-label">Buscar</span></button>
   <button class="tool" id="prefsBtn" type="button" title="Configurações da interface (Ctrl+,)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.51 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.24.6.86 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/></svg><span class="tool-label">Config.</span></button>
   <input type="checkbox" id="showPinNumbers" checked hidden>
   <input type="checkbox" id="showSilk" checked hidden>
   <input type="checkbox" id="showNotes" checked hidden>
+  </div>
   <span class="toolbar-spacer"></span>
-  <label class="check" title="Mostrar rótulos dos componentes"><input type="checkbox" id="showLabels" checked> Rótulos</label>
-  <label class="check" title="Mostrar pinos"><input type="checkbox" id="showPins" checked> Pinos</label>
-  <label class="check" title="Mostrar componentes do outro lado"><input type="checkbox" id="showOther"> Outro lado</label>
-  <label class="check" title="Linhas ligando os pinos da rede selecionada"><input type="checkbox" id="showRatsnest" checked> Ratsnest</label>
-  <label class="check" title="Caminho sugerido da alimentação selecionada"><input type="checkbox" id="showPowerPath" checked> Caminho alim.</label>
-  <label class="check" title="Mira em cruz seguindo o mouse sobre a placa (C)"><input type="checkbox" id="showCrosshair" checked> Mira</label>
-  <label class="theme-pick" title="Estilo de desenho da placa">Estilo
-    <select id="boardTheme" aria-label="Estilo da placa">
-      <option value="classic" selected>BoardViewer clássico</option>
-      <option value="green">PCB verde</option>
-      <option value="blue">PCB azul</option>
-      <option value="black">PCB preta</option>
-      <option value="red">PCB vermelha</option>
-      <option value="purple">PCB roxa</option>
-    </select>
-  </label>
-</div>
+  <div class="menu topbar-more">
+    <button class="menu-btn more-btn" type="button" data-menu="menuMore" aria-haspopup="true" aria-expanded="false" title="Mais opções de exibição">⋯</button>
+    <div class="menu-drop menu-drop-right" id="menuMore" role="menu" hidden>
+      <div class="more-checks">
+        <label class="check" title="Mostrar rótulos dos componentes"><input type="checkbox" id="showLabels" checked> Rótulos</label>
+        <label class="check" title="Mostrar pinos"><input type="checkbox" id="showPins" checked> Pinos</label>
+        <label class="check" title="Mostrar componentes do outro lado"><input type="checkbox" id="showOther"> Outro lado</label>
+        <label class="check" title="Linhas ligando os pinos da rede selecionada"><input type="checkbox" id="showRatsnest" checked> Ratsnest</label>
+        <label class="check" title="Caminho sugerido da alimentação selecionada"><input type="checkbox" id="showPowerPath" checked> Caminho alim.</label>
+        <label class="check" title="Mira em cruz seguindo o mouse sobre a placa (C)"><input type="checkbox" id="showCrosshair" checked> Mira</label>
+        <label class="theme-pick" title="Estilo de desenho da placa">Estilo
+        <select id="boardTheme" aria-label="Estilo da placa">
+        <option value="classic" selected>BoardViewer clássico</option>
+        <option value="green">PCB verde</option>
+        <option value="blue">PCB azul</option>
+        <option value="black">PCB preta</option>
+        <option value="red">PCB vermelha</option>
+        <option value="purple">PCB roxa</option>
+        </select>
+        </label>
+      </div>
+    </div>
+  </div>
+    </div>
+  </div>
+  <span class="title-file" id="fileInfo">Nenhum arquivo aberto</span>
+</header>
 
 <main class="layout" id="layout">
   <aside class="panel left" id="panelLeft">
@@ -374,22 +383,26 @@
   <div class="modal fs-modal" role="dialog" aria-modal="true" aria-labelledby="fileSearchTitle">
     <div class="prefs-head fs-head">
       <div><h2 id="fileSearchTitle">Procurar boardview / esquemático</h2>
-      <p>Digite o modelo da placa e abra a busca pronta no GitHub, no acervo de esquemáticos ou na web.</p></div>
+      <p>Digite o modelo da placa: a busca roda aqui dentro do app e o arquivo baixa e abre direto, sem navegador.</p></div>
       <button class="icon-btn" id="closeFileSearchTopBtn" type="button" aria-label="Fechar busca">×</button>
     </div>
     <div class="fs-body">
-      <label class="field">Modelo da placa
-        <input type="search" id="fileSearchInput" placeholder="Ex.: ASUS H81M-E, LA-9981P, NM-A271…" autocomplete="off">
+      <label class="field">Modelo / código da placa
+        <span class="fs-search-row">
+          <input type="search" id="fileSearchInput" placeholder="Ex.: ASUS H81M-E, LA-9981P, NM-A271…" autocomplete="off">
+          <button class="btn primary" id="fileSearchGoBtn" type="button">Buscar</button>
+        </span>
       </label>
+      <p class="fs-status" id="fileSearchStatus" hidden></p>
       <div class="fs-history-wrap">
         <span class="fs-history-label">Buscas recentes</span>
         <div id="fileSearchHistory" class="fs-history"></div>
       </div>
       <div id="fileSearchResults" class="fs-results"></div>
       <p class="fs-warning">⚠️ Os arquivos encontrados são de <strong>terceiros</strong> — confira a
-        origem, a licença e a revisão da placa antes de baixar ou usar. Este app não baixa
-        nada automaticamente: depois de baixar o arquivo, é só arrastar e soltar aqui (ou
-        <strong>Arquivo → Abrir</strong>) que ele abre normalmente.</p>
+        origem, a licença e a revisão da placa antes de usar. A busca usa a API pública do
+        GitHub sem login, então tem limite de buscas por hora; esquemático em PDF abre fora
+        do visualizador de placas.</p>
     </div>
     <div class="modal-actions prefs-actions">
       <span class="spacer"></span>

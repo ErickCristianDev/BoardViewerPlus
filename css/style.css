@@ -375,16 +375,27 @@ body.density-comfortable input[type=search]{padding:8px 10px}
   padding:3px 11px;cursor:pointer;font-size:12px}
 .fs-chip:hover{background:var(--panel3);color:var(--text-strong)}
 .fs-clear{color:var(--muted);border-style:dashed}
-.fs-results{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
-.fs-result{display:block;background:var(--panel2);border:1px solid var(--border-soft);border-radius:var(--radius);
-  padding:10px 12px;color:var(--text);text-decoration:none}
-.fs-result:hover{background:var(--panel3);border-color:var(--sel-border)}
-.fs-result strong{display:block;color:var(--text-strong);font-size:12.5px;margin-bottom:2px}
-.fs-result small{color:var(--muted);font-size:11.5px;line-height:1.35}
+.fs-search-row{display:flex;gap:8px;margin-top:6px}
+.fs-search-row input[type=search]{flex:1;margin-top:0!important}
+.fs-status{margin-top:12px;font-size:12.5px;line-height:1.5;color:var(--muted)}
+.fs-status.fs-error{color:#f87171}
+.fs-results{display:grid;grid-template-columns:1fr;gap:8px;margin-top:14px}
+.fs-file{display:flex;justify-content:space-between;align-items:center;gap:12px;
+  background:var(--panel2);border:1px solid var(--border-soft);border-radius:var(--radius);
+  padding:10px 12px;color:var(--text)}
+.fs-file:hover{background:var(--panel3);border-color:var(--sel-border)}
+.fs-file-info{min-width:0}
+.fs-file strong{display:block;color:var(--text-strong);font-size:12.5px;margin-bottom:2px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fs-file small{color:var(--muted);font-size:11.5px;line-height:1.35;word-break:break-all}
+.fs-file-actions{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0}
+.fs-gh-link{color:var(--muted);font-size:11px;text-decoration:none}
+.fs-gh-link:hover{color:var(--text-strong);text-decoration:underline}
 .fs-warning{margin-top:14px;font-size:12px;line-height:1.5;color:var(--muted);
   background:var(--panel2);border:1px solid var(--border-soft);border-left:3px solid #d97706;
   border-radius:var(--radius);padding:9px 12px}
-@media (max-width:560px){.fs-results{grid-template-columns:1fr}}
+@media (max-width:560px){.fs-file{flex-direction:column;align-items:stretch}
+  .fs-file-actions{align-items:stretch}}
 
 /* ===== Alimentações v18: filtros, árvore, checklist, diagnóstico ===== */
 .power-filters,.power-views{display:flex;flex-wrap:wrap;gap:4px}

@@ -2024,6 +2024,10 @@
     });
   }
 
+  // Busca de boardview/esquemático baixa o arquivo e abre por aqui,
+  // pelo mesmo caminho de um arquivo local (inclusive erro de chave .fz).
+  window.__openBoardFile = openFile;
+
   // Vários arquivos de uma vez: o caso real é o conjunto ASC solto
   // (format.asc + pins.asc [+ nails.asc] na mesma pasta). Sem nenhum
   // .asc do conjunto, abre o primeiro e avisa que os outros ficaram.
