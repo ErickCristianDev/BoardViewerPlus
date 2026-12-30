@@ -604,3 +604,18 @@ body[data-ui-theme="light"] .rotctl{background:rgba(255,255,255,.94)}
 .nearby-other { font-weight: 400; font-size: 12px; cursor: pointer; }
 .near-dist { opacity: .7; font-size: 11px; }
 .nearby-empty { margin: 4px 0 0; }
+
+/* ficha técnica + lista de troca (v25.05) */
+.part-sheet { margin-top: 12px; border: 1px solid var(--border, #3a3f4a);
+  border-radius: 8px; padding: 10px; }
+.part-sheet-head { display: flex; align-items: center; gap: 8px;
+  font-weight: 600; margin-bottom: 8px; }
+.part-swap-btn { margin-left: auto; white-space: nowrap; }
+.part-sheet-rows { display: grid; gap: 4px; font-size: 12.5px; }
+.part-sheet-rows > div { display: flex; gap: 8px; align-items: baseline; }
+.part-sheet-rows span:first-child { min-width: 74px; opacity: .65; }
+.part-sheet-notes { margin: 8px 0 0; padding-left: 16px; font-size: 12px;
+  opacity: .85; }
+.part-sheet-sub { font-weight: 600; margin: 12px 0 6px; }
+.part-test { font-size: 12.5px; line-height: 1.45; margin-bottom: 6px; }
+.part-sheet-hint { font-size: 12px; margin: 6px 0 0; }

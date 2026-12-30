@@ -27,7 +27,8 @@
     compareBoard: null, compareName: '', compareDiff: null, compareFilter: 'all', // comparação (v23)
     auditFilter: 'all', auditCache: null, partCategory: 'all', // auditoria + categorias (v24)
     navHistory: null, navSilent: false, favorites: [], favKey: '', // navegação (v25.03)
-    nearRadius: 15, nearOther: false
+    nearRadius: 15, nearOther: false,
+    swapList: [], swapKey: '' // ficha técnica + lista de troca (v25.05)
   };
 
 
@@ -1856,6 +1857,100 @@
     });
   }
 
+
+  /* ---------- ficha técnica + lista de troca (v25.05) ---------- */
+  function saveSwapList() {
+    try { localStorage.setItem(state.swapKey, JSON.stringify(state.swapList)); }
+    catch (e) { /* sem localStorage: vale só nesta sessão */ }
+  }
+  function toggleSwapCurrent() {
+    var b = state.board;
+    if (!b || state.selPart < 0 || !window.BoardParts) return;
+    var entry = window.BoardParts.swapEntryFor(b, state.selPart);
+    if (!entry) return;
+    var r = window.BoardParts.toggleSwap(state.swapList, entry);
+    state.swapList = r.list;
+    saveSwapList(); renderDetails();
+    if (state.tab === 'bench') renderList();
+    toast(r.added
+      ? '🛒 ' + entry.label + ' entrou na lista de troca/compra (' +
+        entry.spec + '). Veja na aba Bancada.'
+      : entry.label + ' saiu da lista de troca/compra.', true);
+  }
+  function partSheetHtml() {
+    var b = state.board;
+    if (!b || state.selPart < 0 || !b.parts[state.selPart] ||
+        !window.BoardParts) return '';
+    var P = window.BoardParts, part = b.parts[state.selPart];
+    var pkg = P.packageInfo(b, state.selPart);
+    var val = P.parseValue(part, pkg.pinCount);
+    var inSwap = P.isInSwapList(state.swapList, part.name);
+    var dims = '';
+    if (pkg.longMm)
+      dims = ' · ' + pkg.longMm.toFixed(2).replace('.', ',') + '×' +
+        (pkg.shortMm || 0).toFixed(2).replace('.', ',') + ' mm';
+    if (pkg.pitchMm)
+      dims += ' · passo ' + String(pkg.pitchMm).replace('.', ',') + ' mm';
+    var html = '<div class="part-sheet">' +
+      '<div class="part-sheet-head">🧾 Ficha técnica · ' + esc(val.kindLabel) +
+      '<button type="button" class="btn part-swap-btn" id="swapBtn" ' +
+      'title="Adicionar/remover da lista de troca/compra desta placa (Shift+T)">' +
+      (inSwap ? '🛒 Na lista de troca ✓' : '🛒 Trocar/comprar') + '</button></div>' +
+      '<div class="part-sheet-rows">' +
+      '<div><span>Valor</span><strong>' +
+        esc(val.display || val.raw || 'não consta no arquivo') + '</strong>' +
+        (val.raw && val.display && val.raw !== val.display
+          ? ' <span class="meta">(arquivo: ' + esc(val.raw) + ')</span>' : '') +
+        '</div>' +
+      '<div><span>Pacote</span><strong>' + esc(pkg.label || '—') + '</strong>' +
+        esc(dims) + '</div>' +
+      '<div><span>P/ comprar</span><strong>' +
+        esc(P.buySpec(b, state.selPart)) + '</strong></div>' +
+      '</div>';
+    var notes = val.notes.slice();
+    if (pkg.note) notes.push(pkg.note);
+    if (notes.length)
+      html += '<ul class="part-sheet-notes">' + notes.map(function (n) {
+        return '<li>' + esc(n) + '</li>';
+      }).join('') + '</ul>';
+    var guide = P.testGuide(b, state.selPart);
+    if (guide.length)
+      html += '<div class="part-sheet-sub">📟 Como testar</div>' +
+        guide.map(function (g) {
+          return '<div class="part-test"><strong>' + esc(g.title) +
+            ':</strong> ' + esc(g.how) + '<br><span class="meta">Esperado: ' +
+            esc(g.expect) + '</span></div>';
+        }).join('');
+    var equivs = P.equivalents(b, state.selPart, 12);
+    html += '<div class="part-sheet-sub">♻️ Substitutos nesta placa' +
+      (equivs.length ? ' (doadora p/ retirar ou comparar)' : '') + '</div>';
+    if (equivs.length)
+      html += '<div class="path-chips">' + equivs.map(function (e) {
+        return '<button type="button" class="chip equiv-chip" data-equiv="' +
+          e.part + '" title="' + esc(e.reasons.join('; ') +
+            (e.warnings.length ? ' — ⚠ ' + e.warnings.join('; ') : '')) + '">' +
+          esc(e.name) + (e.value ? ' · ' + esc(e.value) : '') +
+          (e.side === 'bottom' ? ' · baixo' : '') +
+          (e.warnings.length ? ' ⚠' : '') + '</button>';
+      }).join('') + '</div>' +
+      '<p class="muted part-sheet-hint">Mesmo tipo, valor e pacote/pinos. ' +
+      'Confira tensão/potência e polaridade antes de transplantar.</p>';
+    else
+      html += '<p class="muted part-sheet-hint">Nenhum substituto claro ' +
+        'nesta placa (mesmo tipo + valor + pinos). Use a especificação ' +
+        '“P/ comprar” ou procure numa placa doadora (aba Comparar).</p>';
+    return html + '</div>';
+  }
+  function bindPartSheet(el) {
+    var btn = el.querySelector('#swapBtn');
+    if (btn) btn.addEventListener('click', toggleSwapCurrent);
+    el.querySelectorAll('[data-equiv]').forEach(function (chip) {
+      chip.addEventListener('click', function () {
+        selectPart(+chip.getAttribute('data-equiv'), true, true);
+      });
+    });
+  }
+
   function renderDetails() {
     var el = $('details'), b = state.board;
     if (!b) { el.innerHTML = '<p class="muted">Abra um arquivo ou a placa demo.</p>'; return; }
@@ -1978,6 +2073,7 @@
         '<p class="comp-meta">Rede: ' + netCell(pin.net) + ' · lado ' + esc(pin.side) +
         ' · posição ' + Math.round(pin.x) + ', ' + Math.round(pin.y) + '</p>';
     }
+    html += partSheetHtml();
     var target = noteTarget();
     if (target && window.BoardNotes) {
       var existing = window.BoardNotes.get(state.notes, target.kind, target.label);
@@ -1998,6 +2094,7 @@
     if (html) html += navSectionHtml();
     el.innerHTML = html || '<p class="muted">Clique num componente ou pino da placa, ou busque pelo nome/rede. A tabela de pinos aparece aqui.</p>';
     bindNavSection(el);
+    bindPartSheet(el);
     syncNavButtons();
     el.querySelectorAll('[data-part]').forEach(function (chip) {
       chip.addEventListener('click', function () { selectPart(+chip.dataset.part, true, true); });
@@ -2398,8 +2495,8 @@
           esc(r.name) + '</button>';
       }).join('');
     head.innerHTML =
-      '<p class="power-hint"><strong>🔧 Bancada</strong> — caça-curto, medições e ' +
-      'caminho entre redes. Escolha o rail/rede em curto (ou clique numa rede da placa):</p>' +
+      '<p class="power-hint"><strong>🔧 Bancada</strong> — caça-curto, medições, ' +
+      'lista de troca/compra e caminho entre redes. Escolha o rail/rede em curto (ou clique numa rede da placa):</p>' +
       '<div class="bench-chips">' + (railChips || '<span class="meta">sem rails detectados</span>') + '</div>';
     ul.appendChild(head);
     head.querySelectorAll('[data-bench-net]').forEach(function (btn) {
@@ -2503,6 +2600,82 @@
       });
       ul.appendChild(li);
     });
+
+    // --- lista de troca/compra (v25.05) ---
+    if (window.BoardParts) {
+      var P = window.BoardParts;
+      var swapHead = document.createElement('li');
+      swapHead.className = 'bench-title';
+      swapHead.textContent = '🛒 Lista de troca/compra (' +
+        state.swapList.length + ')';
+      ul.appendChild(swapHead);
+      var swapBox = document.createElement('li');
+      swapBox.className = 'power-head';
+      if (!state.swapList.length) {
+        swapBox.innerHTML = '<p class="power-hint">Nada marcado ainda. ' +
+          'Selecione um componente e aperte <strong>Shift+T</strong> (ou o ' +
+          'botão na Ficha técnica do Inspetor) p/ montar a lista do que ' +
+          'comprar/trocar, agrupada por valor e pacote.</p>';
+      } else {
+        swapBox.innerHTML = '<p class="power-hint">Agrupado p/ comprar: ' +
+          P.groupSwap(state.swapList).map(function (g) {
+            return '<strong>' + g.labels.length + '×</strong> ' + esc(g.spec);
+          }).join(' · ') + '</p>' +
+          '<div class="bench-chips">' +
+          '<button type="button" class="bench-chip" id="swapTxt">⬇ Lista (.txt)</button>' +
+          '<button type="button" class="bench-chip" id="swapCsv">⬇ Lista (.csv)</button>' +
+          '<button type="button" class="bench-chip" id="swapCopy">⧉ Copiar lista</button>' +
+          '<button type="button" class="bench-chip" id="swapClear">Limpar</button></div>';
+      }
+      ul.appendChild(swapBox);
+      var baseName = (state.fileName || 'placa').replace(/\.[^.]+$/, '');
+      var swapTxt = swapBox.querySelector('#swapTxt');
+      if (swapTxt) swapTxt.addEventListener('click', function () {
+        downloadText(baseName + '-lista-troca.txt',
+          P.exportSwapTxt(state.fileName, state.swapList,
+            new Date().toLocaleString('pt-BR')));
+      });
+      var swapCsv = swapBox.querySelector('#swapCsv');
+      if (swapCsv) swapCsv.addEventListener('click', function () {
+        downloadText(baseName + '-lista-troca.csv',
+          P.exportSwapCsv(state.swapList), 'text/csv;charset=utf-8');
+      });
+      var swapCopy = swapBox.querySelector('#swapCopy');
+      if (swapCopy) swapCopy.addEventListener('click', function () {
+        copyText(P.exportSwapTxt(state.fileName, state.swapList,
+          new Date().toLocaleString('pt-BR')), 'Lista de troca/compra');
+      });
+      var swapClear = swapBox.querySelector('#swapClear');
+      if (swapClear) swapClear.addEventListener('click', function () {
+        state.swapList = []; saveSwapList(); renderList(); renderDetails();
+        toast('Lista de troca/compra limpa.', true);
+      });
+      state.swapList.forEach(function (e) {
+        var li = document.createElement('li');
+        li.className = 'bench-meas';
+        li.innerHTML = '<span class="bench-main"><strong>' + esc(e.label) +
+          '</strong> · ' + esc(e.spec || e.kindLabel) +
+          '<br><span class="meta">' +
+          esc(e.side === 'bottom' ? 'lado de baixo' : 'lado de cima') +
+          (e.packageLabel ? ' · ' + esc(e.packageLabel) : '') +
+          '</span></span>' +
+          '<button type="button" class="note-del" title="Tirar da lista">×</button>';
+        li.title = 'Clique p/ localizar ' + e.label + ' na placa';
+        li.addEventListener('click', function () {
+          var idx = -1;
+          state.board.parts.forEach(function (pt, i) {
+            if (pt.name === e.label) idx = i;
+          });
+          if (idx >= 0) selectPart(idx, true, true);
+        });
+        li.querySelector('.note-del').addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          state.swapList = P.toggleSwap(state.swapList, e).list;
+          saveSwapList(); renderList(); renderDetails();
+        });
+        ul.appendChild(li);
+      });
+    }
 
     // --- caminho entre redes ---
     var pathHead = document.createElement('li');
@@ -2903,6 +3076,11 @@
       if (!state.navHistory) state.navHistory = window.BoardNav.createHistory(100);
       state.navHistory.clear();
     }
+    state.swapKey = state.notesKey.replace('boardviewerplus.notes.', 'boardviewerplus.swaplist.');
+    try {
+      state.swapList = window.BoardParts
+        ? window.BoardParts.sanitizeSwapList(localStorage.getItem(state.swapKey)) : [];
+    } catch (e) { state.swapList = []; }
     state.favKey = state.notesKey.replace('boardviewerplus.notes.', 'boardviewerplus.favorites.');
     try {
       state.favorites = window.BoardNav
@@ -3611,7 +3789,9 @@
           pinsBox.dispatchEvent(new Event('change'));
         } else setAllPower(!state.allPower);
         break;
-      case 't': setPowerView('tree'); break;
+      case 't':
+        if (e.shiftKey) toggleSwapCurrent(); else setPowerView('tree');
+        break;
       case 'k':
         if (e.shiftKey) setTab('parts'); else setPowerView('check');
         break;

@@ -15,6 +15,23 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
 
 ## ✨ Recursos
 
+- **🧾 Ficha técnica + substitutos + lista de troca (v25.05)**: ao
+  selecionar um componente, o Inspetor mostra a **ficha da peça** —
+  valor **decodificado** (`4R7` = 4,7 Ω, `10uF/25V`, código SMD
+  `103`/`104` como possibilidade, tolerância, tensão, dielétrico),
+  **encapsulamento** do arquivo ou **estimado** pela geometria dos
+  pinos (0402–2512, SOT-23, SOIC/QFN pelo passo — sempre rotulado
+  “estimado, confirmar com paquímetro”), a **especificação p/
+  comprar** pronta (`capacitor · 10 µF · ≥25 V · 0805`), **como
+  testar no multímetro** por tipo de peça usando as redes reais
+  (curto p/ GND, queda de diodo, diodo interno do MOSFET, VCC do
+  CI…) e **♻️ substitutos nesta placa** — mesmo tipo, valor e
+  pacote/pinos, ranqueados, com aviso quando a tensão/potência do
+  doador é menor. **Shift+T** (ou o botão da ficha) marca a peça na
+  **🛒 lista de troca/compra** da placa (salva no navegador, na aba
+  Bancada), agrupada por valor/pacote e exportável em **TXT/CSV**
+  ou copiável p/ mandar p/ loja/outro técnico
+
 - **🧱 Componentes com cara de componente (v25.04)**: resistor e
   capacitor SMD não são mais um “quadrado longo” vazio — corpo
   proporcional no centro com **terminais/pads metálicos nas pontas**,
@@ -433,6 +450,7 @@ node test/convert.test.js
 node test/view.test.js
 node test/layout.test.js
 node test/nav.test.js
+node test/parts.test.js
 ```
 
 Eles cobrem BRD2, BVR1, BVR3, BDV/ASC (texto e codificado), BRD clássico
@@ -472,6 +490,7 @@ BoardViewerPlus/
 ├── js/view.js          # geometria da vista + estilo do corpo do componente (também roda no Node)
 ├── js/layout.js        # painéis redimensionáveis/gaveta + janela desktop (também roda no Node)
 ├── js/nav.js           # histórico/favoritos/próximos/copiar pinout (também roda no Node)
+├── js/parts.js         # ficha técnica/substitutos/lista de troca (também roda no Node)
 ├── examples/           # exemplos .brd, .bvr, .cad, .kicad_pcb, EAGLE, .ipc e .pos
 ├── desktop/            # executável desktop (Electron + electron-builder)
 │   ├── main.js         #   janela nativa que abre o index.html
@@ -484,10 +503,44 @@ BoardViewerPlus/
 ├── test/power.test.js  # testes das alimentações/diagnóstico
 ├── test/export.test.js # testes da exportação (CSV/relatório/PDF)
 ├── test/view.test.js   # testes da rotação livre/flip/espelho
-└── test/layout.test.js # testes dos painéis/janela (arrastar, gaveta, estado)
+├── test/layout.test.js # testes dos painéis/janela (arrastar, gaveta, estado)
+└── test/parts.test.js  # testes da ficha técnica/substitutos/lista de troca
 ```
 
 ## 📝 Changelog
+
+### v25.05 (ficha técnica, substitutos e lista de troca/compra)
+- **🧾 Ficha técnica no Inspetor** (`js/parts.js`, lógica pura):
+  valor decodificado do arquivo — resistor (`10k`, `4R7`, `4k7`,
+  `0R01`, tolerância/potência incl. `1/4W`), capacitor (`10uF/25V`,
+  `100nF X7R`, polarizado), indutor, fusível (A/V), cristal (MHz),
+  diodo/LED (Schottky/zener/TVS) e modelo de CI/MOSFET; código SMD
+  impresso (`103` = 10 kΩ, `104` = 100 nF) mostrado como
+  possibilidade, sem confundir com o valor do BOM
+- **Encapsulamento honesto**: pacote do arquivo quando existe
+  (`C_0603` reconhecido); senão estimado pelas dimensões/passo dos
+  pinos (chip 0201–2512, SOT-23, SOIC/QFN/TSSOP pelo passo), sempre
+  rotulado “estimado” com dimensões em mm quando o formato tem
+  escala — e a **especificação p/ comprar** montada a partir disso
+- **📟 Como testar**: guia por tipo de peça com as redes reais da
+  placa (capacitor em rail × GND, diodo interno dreno–source do
+  MOSFET, curto na alimentação do CI, continuidade de
+  fusível/conector/chave, oscilação do cristal), com o esperado e
+  o cuidado do caminho em paralelo na placa
+- **♻️ Substitutos nesta placa**: mesmo tipo + valor (incl. pelo
+  código SMD) + nº de pinos, ranqueados por pacote/tamanho, com
+  **aviso e penalidade** p/ tensão ou potência menor que a original
+  e polaridade diferente; clique localiza o doador
+- **🛒 Lista de troca/compra por placa**: `Shift+T` ou botão na
+  ficha marca a peça; fica salva no navegador, aparece na aba
+  **Bancada** agrupada por especificação (ex.: `2× capacitor ·
+  10 µF · ≥25 V · 0805 [C1, C2]`), com exportar **TXT/CSV**,
+  copiar e limpar; clique localiza, × remove
+- Testes em `test/parts.test.js` (decodificação, pacote, guia,
+  substitutos, lista) + smoke no Electron (selecionar C1 → ficha →
+  marcar p/ troca → lista na Bancada) sem erro de console
+- Versão desktop 25.5.0 (numeração menor: 25.01, 25.02, 25.03,
+  25.04, 25.05…)
 
 ### v25.04 (componentes realistas: corpo + terminais, nome no centro)
 - **Corpo por tipo de peça** (clássico e temas PCB), inferido pelo
