@@ -58,6 +58,26 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
   **caminho sugerido** entrada → componentes (linha tracejada com setas
   e números de ordem, lista clicável que centraliza) — guia visual pelos
   pinos, não é a trilha real. Toggle **Caminho da alimentação** na toolbar
+- **🌳 Árvore de alimentações + diagnóstico (v18)**: na aba
+  **Aliment.**, filtros **Todas / Entrada / Primárias / Secundárias /
+  GND** com contagem (tecla `F` alterna; o filtro vale para lista,
+  árvore, checklist, diagnóstico e destaque na placa) e quatro
+  visões: **Árvore** (`T`) mostrando a cadeia entrada → quem gera
+  cada tensão → secundárias, **Lista**, **Checklist** (`K`) na
+  sequência de partida sugerida (VIN → 3VALW → 5VALW → … → VCORE)
+  para marcar **OK / sem tensão / curto** e a tensão medida, salvo
+  por placa e integrado às notas (◆), e **Diagnóstico** (`G`) por
+  sintoma — **LED de carregamento não acende** (entrada → charger →
+  3VALW/5VALW → EC/KBC → ACIN/ACOK → LED) e **sem vídeo** (primárias
+  → secundárias → VCORE → reset/PGOOD → clock → vídeo) — com o que
+  medir, onde, valor esperado e o que a ausência indica, tudo
+  clicável. Clicar num rail abre a **ficha**: categoria
+  primária/secundária, tensão esperada, **gerada por** (componente
+  provável + justificativa), alimentada por, o que alimenta,
+  capacitores/indutor/MOSFETs, test points e caminho numerado.
+  Classificação e gerador são **inferidos** pelos nomes/redes da
+  placa (módulo `js/power.js`, com testes) — guia de bancada, não é
+  o esquema oficial
 - **Valor do componente** (10k, 10uF…) e **diâmetro do pad** quando o
   formato traz essa informação
 - **Medir distância** entre dois pinos (botão 📏 ou tecla `M`)
@@ -236,6 +256,7 @@ O parser tem testes automatizados (Node, sem dependências):
 node test/parser.test.js
 node test/notes.test.js
 node test/file-search.test.js
+node test/power.test.js
 ```
 
 Eles cobrem BRD2, BVR1, BVR3, BDV/ASC (texto e codificado), BRD clássico
@@ -265,6 +286,7 @@ BoardViewerPlus/
 ├── js/notes.js         # anotações de reparo por placa (também roda no Node)
 ├── js/app.js           # interface, canvas, busca, demo
 ├── js/file-search.js   # busca de boardview/esquemático (links externos)
+├── js/power.js         # árvore/filtros/checklist/diagnóstico de alimentações
 ├── examples/           # exemplos .brd, .bvr, .cad, .kicad_pcb, EAGLE e .ipc
 ├── desktop/            # executável desktop (Electron + electron-builder)
 │   ├── main.js         #   janela nativa que abre o index.html
@@ -273,10 +295,51 @@ BoardViewerPlus/
 ├── .github/workflows/release.yml  # builda e publica os executáveis
 ├── test/parser.test.js # testes do parser
 ├── test/notes.test.js  # testes das anotações
-└── test/file-search.test.js # testes da busca de arquivos
+├── test/file-search.test.js # testes da busca de arquivos
+└── test/power.test.js  # testes das alimentações/diagnóstico
 ```
 
 ## 📝 Changelog
+
+### v18 (árvore de alimentações, primárias/secundárias e diagnóstico)
+- **Filtros por categoria** na aba Alimentações — **Todas, Entrada,
+  Primárias, Secundárias e GND**, com contagem por categoria e tecla
+  `F` para alternar; o filtro vale para lista, árvore, checklist,
+  diagnóstico e para o destaque colorido na placa. Primária =
+  always-on (ALW/3V3/5V/S5, presente só plugado); secundária = nasce
+  ao ligar (S0/S3, tensões baixas, VCORE/chipset/memória) —
+  classificação **inferida** pelo nome, tensão e posição na cadeia
+- **🌳 Árvore de alimentações** (tecla `T`, visão padrão da aba):
+  cadeia entrada (VIN/B+/PPBUS) → quem gera +12V/+5V/+3V3/ALW →
+  secundárias (1,8 V, VCORE…), cada rail com categoria, tensão
+  esperada, quantos componentes alimenta e **gerada por** (CI/
+  MOSFET provável com a justificativa: ligado na entrada da etapa e
+  no rail, indutor na saída reforça). Clique destaca rail + caminho
+- **Ficha do rail** no Inspetor: categoria e motivo, esperado,
+  geradora provável, alimentada por, o que alimenta (incl. rails que
+  ela gera), capacitores de filtro, indutores, MOSFETs, conectores,
+  **test points clicáveis** (centraliza e diz onde medir) e o
+  caminho numerado que já existia
+- **☑ Checklist de medição** (tecla `K`): sequência de partida
+  sugerida (entrada → 3VALW → 5VALW → primárias → secundárias →
+  VCORE) com onde medir (test point/capacitor/saída do gerador),
+  valor esperado, marcação **OK / sem tensão / curto** e campo da
+  tensão medida — **salvo por placa** no navegador, com atalho ◆
+  para anotar o rail nas notas de reparo e aviso ao marcar
+  sem tensão/curto apontando o gerador e a etapa anterior
+- **🩺 Diagnóstico por sintoma** (tecla `G`): **LED de carregamento
+  não acende** (entrada → charger → 3VALW/5VALW → EC/KBC →
+  ACIN/ACOK → LED) e **sem vídeo** (primárias → secundárias →
+  VCORE → reset/PGOOD → clock → vídeo), cada etapa com o que medir,
+  onde (rails/componentes/redes prováveis desta placa, clicáveis com
+  destaque), valor esperado aproximado e o que a ausência indica;
+  etapa não encontrada na placa é sinalizada, sem inventar peça.
+  Sinais PGOOD/ACOK/reset/LED não são mais detectados como rail
+- Demo enriquecida com a cadeia completa (charger PU3, primárias
+  PU4, EC/KBC, LED, cristal e GPU) para demonstrar árvore,
+  checklist e diagnóstico; lógica pura em `js/power.js` com
+  `test/power.test.js`, smoke test no Electron e versão desktop 18.0.0.
+  Tudo é **inferência pelos nomes/redes** — não substitui o esquema
 
 ### v17 (procurar boardview/esquemático)
 - **Busca de arquivos pelo modelo da placa**: botão **Procurar** na

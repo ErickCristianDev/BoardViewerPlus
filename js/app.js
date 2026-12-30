@@ -17,7 +17,7 @@
     nets: [],               // [{name, pins:[idx]}]
     rails: [], railByNet: {}, // alimentações detectadas (v8)
     selRail: '', allPower: false,
-    powerFilter: 'all', powerView: 'tree', powerAnalysis: null, // v17
+    powerFilter: 'all', powerView: 'tree', powerAnalysis: null, // v18
     powerChecks: {}, checksKey: '',
     crosshair: true, mouseScreen: null, // mira em cruz do cursor (v11)
     selKind: '',            // o que foi selecionado por último: part|pin|net (v12)
@@ -272,7 +272,7 @@
     twoPin('C4', 7000, 5600, 'top', '+12V', 'GND', '22uF');
     twoPin('C5', 5400, 5600, 'top', '+1V8', 'GND', '10uF');
     twoPin('L2', 6600, 5000, 'top', '+5V', 'VCORE', '1uH');
-    // v17: cadeia completa p/ árvore/checklist/diagnóstico da demo
+    // v18: cadeia completa p/ árvore/checklist/diagnóstico da demo
     chip('PU3', 8800, 4200, 900, 800, 'top', 2, 3, function (n) { return ['VIN_19V', 'GND', 'PPBUS_G3H', 'PPBUS_G3H', 'GND', 'ACOK'][n - 1]; });
     parts[parts.length - 1].value = 'charger BQ';
     chip('PU4', 7200, 4200, 1000, 800, 'top', 2, 4, function (n) { return ['VIN_19V', 'GND', '3VALW', '5VALW', '3VALW', 'GND', '5VALW', 'PWRGOOD'][n - 1]; });
@@ -416,7 +416,7 @@
   function classifyRail(name) {
     var u = String(name || '').toUpperCase().replace(/\s+/g, '');
     if (!u) return null;
-    if (/(_EN|_ENABLE|_PG|_PGOOD|_FB|_SNS|_SENSE|_REF|_CLK|_RST|_RESET|_PWM|_DRV|_GATE|_BOOT|_LX|_SW|_PHASE|_COMP|_SS|_ILIM)/.test(u))
+    if (/(_EN|_ENABLE|_PG|PGOOD|PWRGOOD|ACOK|ACIN|_FB|_SNS|_SENSE|_REF|_CLK|_RST|RESET|PLTRST|_PWM|_DRV|_GATE|_BOOT|_LX|_SW|_PHASE|_COMP|_SS|_ILIM|LED)/.test(u))
       return null;
     if (isGroundNet(u))
       return { kind: 'gnd', group: 'Terra (GND)', voltage: 0, rank: 900 };
@@ -461,7 +461,7 @@
              a.name.localeCompare(b.name);
     });
     state.rails.forEach(function (rail, i) { rail.color = railColor(rail, i); });
-    // v17: categoria primária/secundária, quem gera, árvore e sequência
+    // v18: categoria primária/secundária, quem gera, árvore e sequência
     state.powerAnalysis = window.BoardPower
       ? window.BoardPower.analyze(state.board, state.rails) : null;
   }
@@ -1516,7 +1516,7 @@
   }
 
   /* ---------- listas laterais ---------- */
-  /* ---------- alimentações v17: filtros, árvore, checklist, diagnóstico ---------- */
+  /* ---------- alimentações v18: filtros, árvore, checklist, diagnóstico ---------- */
   function railMatchesQ(rail, q) {
     if (!q) return true;
     var gen = rail.generator ? state.board.parts[rail.generator.part].name : '';
