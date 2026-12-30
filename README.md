@@ -24,7 +24,10 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
 - **Destaque de rede**: ao selecionar uma rede ou um pino, todos os pinos da
   mesma rede acendem com halo e rótulo `Componente.pino`
 - **Lista clicável** de componentes e de redes, com filtro
-- **Painel de detalhes**: componente, pinos, rede de cada pino (clicável)
+- **Painel direito estilo BoardViewer**: nome do componente em vermelho e
+  tabela **Pin / Netname** clicável (clicar na linha seleciona o pino e
+  destaca no desenho; clicar num pino destaca a linha em azul), com
+  valor/lado do componente acima da tabela
 - Mostrar/ocultar rótulos, pinos e componentes do outro lado
 - **Pinos coloridos por função**: verde = GND, vermelho = alimentação
   (VCC/VDD/PP…/+5V…), no estilo do BoardViewer
@@ -38,9 +41,14 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
   (silkscreen) com marca do pino 1, pads metálicos dourados/prateados com
   brilho, halo de seleção pulsante e **ratsnest** (linhas tracejadas ligando
   os pinos da rede selecionada, com botão liga/desliga)
-- **Temas de placa**: verde, azul, preta, vermelha ou roxa (fica salvo)
+- **Estilo BoardViewer clássico (padrão)**: placa preta pura, componente
+  selecionado com contorno vermelho fino, nome cinza bem grande no corpo,
+  pinos como círculos vazados com o **número dentro** e pino selecionado
+  **vermelho cheio** com número branco; cruz de mira no centro do
+  componente selecionado. Os temas coloridos de PCB (verde, azul, preta,
+  vermelha, roxa) continuam como opção no seletor **Estilo** (fica salvo)
 - **Barra de status**: coordenadas do mouse em mm, zoom %, lado atual e seleção
-- Painel lateral com abas **Componentes / Redes / Detalhes**, busca com o
+- Painel esquerdo com abas **Componentes / Redes**, busca com o
   trecho encontrado destacado, toolbar com ícones e legenda de cores
 - Desenho otimizado para placa grande (sprites de pad, lote em zoom baixo,
   rótulos só quando cabem) — 10 mil pinos sem travar
@@ -142,6 +150,21 @@ BoardViewerPlus/
 ```
 
 ## 📝 Changelog
+
+### v5 (estilo BoardViewer clássico)
+- Novo estilo **BoardViewer clássico como padrão**: fundo preto puro sem
+  textura, contorno retangular fino (vermelho no selecionado, cinza nos
+  demais), nome do componente em cinza grande dimensionado ao corpo,
+  pinos como círculos vazados com número dentro (LOD por zoom) e pino
+  selecionado preenchido de vermelho com número branco; GND verde vazado,
+  alimentação vermelho vazado, cruz de mira no centro do selecionado.
+  Temas coloridos de PCB da v4 seguem no seletor **Estilo**
+- Painel direito virou a tabela **Pin / Netname** do componente
+  selecionado (cabeçalho com o nome em vermelho, valor/lado acima,
+  linha do pino selecionado em azul, linhas da rede destacada em
+  amarelo) — clicar na linha ou no pino sincroniza os dois lados
+- Peças sem caixa própria (só pinos) ganham contorno pela caixa dos pinos
+  e também são clicáveis/centralizáveis
 
 ### v4 (visual)
 - Placa desenhada como PCB: temas de solder mask (verde/azul/preta/

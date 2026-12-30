@@ -35,13 +35,14 @@
     <label class="check"><input type="checkbox" id="showPins" checked> Pinos</label>
     <label class="check"><input type="checkbox" id="showOther" > Outro lado</label>
     <label class="check"><input type="checkbox" id="showRatsnest" checked> Ratsnest</label>
-    <label class="theme-pick" title="Cor da placa (solder mask)">Placa
-      <select id="boardTheme" aria-label="Tema da placa">
-        <option value="green" selected>Verde</option>
-        <option value="blue">Azul</option>
-        <option value="black">Preta</option>
-        <option value="red">Vermelha</option>
-        <option value="purple">Roxa</option>
+    <label class="theme-pick" title="Estilo de desenho da placa">Estilo
+      <select id="boardTheme" aria-label="Estilo da placa">
+        <option value="classic" selected>BoardViewer clássico</option>
+        <option value="green">PCB verde</option>
+        <option value="blue">PCB azul</option>
+        <option value="black">PCB preta</option>
+        <option value="red">PCB vermelha</option>
+        <option value="purple">PCB roxa</option>
       </select>
     </label>
   </div>
@@ -56,16 +57,10 @@
     <div class="tabs" role="tablist">
       <button class="tab active" id="tabParts" type="button">Componentes <span id="partCount"></span></button>
       <button class="tab" id="tabNets" type="button">Redes <span id="netCount"></span></button>
-      <button class="tab" id="tabDetails" type="button">Detalhes</button>
     </div>
     <div id="listPane">
       <input type="search" id="listFilter" class="list-filter" placeholder="Filtrar lista…">
       <ul id="itemList" class="item-list"></ul>
-    </div>
-    <div id="detailsPane" hidden>
-      <div id="details" class="details">
-        <p class="muted">Clique num componente ou pino da placa, ou busque pelo nome/rede.</p>
-      </div>
     </div>
   </aside>
 
@@ -93,12 +88,18 @@
   </section>
 
   <aside class="panel right">
+    <div id="pinPanel" class="pin-panel">
+      <div id="details" class="details">
+        <p class="muted">Clique num componente ou pino da placa, ou busque pelo nome/rede.</p>
+      </div>
+    </div>
     <h2>Legenda</h2>
     <ul class="legend">
       <li><span class="dot gnd"></span> GND</li>
       <li><span class="dot pwr"></span> Alimentação (VCC/VDD/PP…)</li>
       <li><span class="dot gold"></span> Pad dourado (topo)</li>
       <li><span class="dot silver"></span> Pad prateado (baixo)</li>
+      <li><span class="dot selred"></span> Pino/componente selecionado</li>
       <li><span class="dot sel"></span> Rede selecionada + ratsnest</li>
       <li><span class="dot nail"></span> Test point / furo</li>
     </ul>

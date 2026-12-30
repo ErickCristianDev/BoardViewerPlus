@@ -163,3 +163,29 @@ body.dragover .drop-card{border-color:var(--accent);transform:scale(1.02);box-sh
 .toast{position:fixed}
 .modal{border-radius:18px;background:linear-gradient(180deg,#171e2b,#12161f)}
 @media (max-width:980px){.hud{display:none}.statusbar span:first-child{min-width:0}}
+
+/* ===== v5 BoardViewer clássico ===== */
+body.classic .stage{background:#000}
+body.classic .stage::before{display:none}
+body.classic .hud{background:rgba(0,0,0,.82);border-color:#333;color:#bbb}
+body.classic .statusbar{background:rgba(0,0,0,.92);border-top-color:#2a2a2a}
+.pin-panel{background:#fff;color:#111;border:1px solid #cfd4da;border-radius:6px;padding:10px 10px 6px;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+.pin-panel .details{font-size:13px}
+.pin-panel .muted{color:#666}
+.pin-panel .comp-head{color:#d40000;font-weight:800;font-size:17px;margin:0 0 2px;letter-spacing:.2px}
+.pin-panel .comp-meta{color:#444;font-size:12px;margin:0 0 8px;line-height:1.45}
+.pin-panel .comp-meta strong{color:#111}
+.pin-panel table.pin-table{width:100%;border-collapse:collapse;margin:0 0 6px;font-variant-numeric:tabular-nums}
+.pin-panel .pin-table th{background:#f1f1f1;color:#111;text-align:left;font-size:12.5px;padding:4px 8px;border:1px solid #d8d8d8}
+.pin-panel .pin-table th:first-child{width:52px;text-align:center}
+.pin-panel .pin-table td{padding:3px 8px;border:1px solid #e3e3e3;color:#111;cursor:pointer;background:#fff}
+.pin-panel .pin-table td:first-child{text-align:center;width:52px;color:#111}
+.pin-panel .pin-table tbody tr:hover td{background:#eaf2ff}
+.pin-panel .pin-table tr.innet td{background:#fff3cd}
+.pin-panel .pin-table tr.sel td{background:#2f7fe0;color:#fff;font-weight:700}
+.pin-panel .pin-table tr.sel td:first-child{color:#fff}
+.pin-panel .net-gnd{color:#128a43;font-weight:600}
+.pin-panel .net-pwr{color:#c81e1e;font-weight:600}
+.pin-panel tr.sel .net-gnd,.pin-panel tr.sel .net-pwr{color:#fff}
+.dot.selred{background:#ff0000}
+@media (max-width:980px){.panel.right{max-height:52vh}}

@@ -12,7 +12,7 @@
     bounds: null,
     selPart: -1, selPin: -1, selNet: '',
     measure: false, measurePins: [],
-    tab: 'parts', theme: 'green', fitScale: 1, pulse: 0, mouse: null,
+    tab: 'parts', theme: 'classic', fitScale: 1, pulse: 0, mouse: null,
     nets: []                // [{name, pins:[idx]}]
   };
 
@@ -236,12 +236,188 @@
     pulseRaf = requestAnimationFrame(tick);
   }
 
+  /* ---------- estilo BoardViewer clássico (v5) ---------- */
+  function partRect(part) {
+    var x1, y1, x2, y2;
+    if (part.p1 && part.p2) {
+      x1 = Math.min(part.p1.x, part.p2.x); x2 = Math.max(part.p1.x, part.p2.x);
+      y1 = Math.min(part.p1.y, part.p2.y); y2 = Math.max(part.p1.y, part.p2.y);
+    } else if (part._bbox) {
+      x1 = part._bbox.x1; x2 = part._bbox.x2; y1 = part._bbox.y1; y2 = part._bbox.y2;
+    } else return null;
+    var a = toScreen({ x: x1, y: y1 }), c = toScreen({ x: x2, y: y2 });
+    return { x: Math.min(a.x, c.x), y: Math.min(a.y, c.y),
+             w: Math.abs(c.x - a.x), h: Math.abs(c.y - a.y) };
+  }
+  function drawClassic(r, b, netPins, netList, zoomPct) {
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, r.width, r.height);
+    if (b.outline.length > 2) {
+      outlinePath(b);
+      ctx.fillStyle = '#000'; ctx.fill();
+      ctx.strokeStyle = '#6a6a6a'; ctx.lineWidth = 1; ctx.stroke();
+    }
+    // ratsnest fino (guia da rede, liga/desliga na toolbar)
+    if ($('showRatsnest').checked && netList.length > 1 && netList.length <= 600) {
+      var pts = netList.map(function (i) { return toScreen(b.pins[i]); });
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,64,64,.55)'; ctx.lineWidth = 1;
+      ctx.setLineDash([6, 5]); ctx.lineDashOffset = -state.pulse * 22;
+      ctx.beginPath();
+      var used = [0], left = pts.map(function (_, i) { return i; }).slice(1);
+      while (left.length) {
+        var last = pts[used[used.length - 1]], bi = 0, bd = Infinity;
+        left.forEach(function (idx, k) {
+          var d = Math.hypot(pts[idx].x - last.x, pts[idx].y - last.y);
+          if (d < bd) { bd = d; bi = k; }
+        });
+        var nxt = left.splice(bi, 1)[0];
+        ctx.moveTo(last.x, last.y); ctx.lineTo(pts[nxt].x, pts[nxt].y);
+        used.push(nxt);
+      }
+      ctx.stroke(); ctx.restore();
+    }
+    // componentes: contorno fino, nome cinza dimensionado ao corpo
+    var showLabels = $('showLabels').checked;
+    b.parts.forEach(function (part, i) {
+      if (!visibleSide(part.side)) return;
+      var rc = partRect(part); if (!rc) return;
+      var pad = Math.max(3, Math.min(16, state.scale * 130));
+      var x = rc.x - pad, y = rc.y - pad, w = rc.w + pad * 2, h = rc.h + pad * 2;
+      if (x + w < -40 || y + h < -40 || x > r.width + 40 || y > r.height + 40) return;
+      var other = part.side !== 'both' && part.side !== state.side;
+      var sel = i === state.selPart;
+      ctx.fillStyle = '#000'; ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = sel ? '#ff2020' : other ? '#3d3d3d' : '#8c8c8c';
+      ctx.lineWidth = sel ? 1.6 : 1;
+      if (other && !sel) ctx.setLineDash([4, 4]);
+      ctx.strokeRect(x, y, w, h);
+      ctx.setLineDash([]);
+      if (showLabels && w > 26 && h > 13 && (sel || zoomPct > 0.5)) {
+        var name = part.name || '';
+        var fs = Math.min(h * (sel ? 0.42 : 0.34), w / Math.max(1, name.length * 0.60));
+        fs = Math.max(9, Math.min(sel ? 92 : 30, fs));
+        if (fs >= 9) {
+          ctx.fillStyle = sel ? '#a8a8a8' : other ? '#555' : '#9a9a9a';
+          ctx.font = '600 ' + fs + 'px Arial, system-ui, sans-serif';
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText(name, x + w / 2, y + h / 2);
+        }
+      }
+      if (sel) { // cruz de mira no centro
+        var cx = x + w / 2, cy = y + h / 2, arm = Math.max(8, Math.min(22, Math.min(w, h) * 0.09));
+        ctx.strokeStyle = '#c9a0a0'; ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(cx - arm, cy); ctx.lineTo(cx + arm, cy);
+        ctx.moveTo(cx, cy - arm); ctx.lineTo(cx, cy + arm);
+        ctx.stroke();
+      }
+    });
+    // pinos: círculos vazados com número; selecionado vermelho cheio
+    if ($('showPins').checked) {
+      var simple = zoomPct < 0.4 || b.pins.length > 9000;
+      b.pins.forEach(function (pin, i) {
+        if (!visibleSide(pin.side)) return;
+        var s = toScreen(pin);
+        if (s.x < -34 || s.y < -34 || s.x > r.width + 34 || s.y > r.height + 34) return;
+        var sel = i === state.selPin, inNet = !!netPins[i];
+        var ofSelPart = pin.part === state.selPart && state.selPart >= 0;
+        var rad = pin.radius ? Math.max(2.4, Math.min(20, pin.radius * state.scale * 1.6))
+                             : Math.max(2.4, Math.min(17, state.scale * 150));
+        if (ofSelPart) rad = Math.max(rad, Math.min(20, state.scale * 190));
+        if (simple && !sel && !inNet && !ofSelPart) {
+          ctx.beginPath(); ctx.arc(s.x, s.y, Math.max(1.5, Math.min(3.2, rad)), 0, 7);
+          ctx.strokeStyle = isGroundNet(pin.net) ? '#2f9e5f' : '#7d7d7d';
+          ctx.lineWidth = 1; ctx.stroke();
+          return;
+        }
+        if (inNet && !sel) { // halo da rede
+          var pr = rad * (1.9 + Math.sin(state.pulse * Math.PI * 2) * 0.35);
+          ctx.beginPath(); ctx.arc(s.x, s.y, pr, 0, 7);
+          ctx.strokeStyle = 'rgba(255,209,102,.8)'; ctx.lineWidth = 1.3; ctx.stroke();
+        }
+        ctx.beginPath(); ctx.arc(s.x, s.y, rad, 0, 7);
+        if (sel) {
+          ctx.fillStyle = '#ff0000'; ctx.fill();
+          ctx.strokeStyle = '#ff4040'; ctx.lineWidth = 1.4; ctx.stroke();
+        } else {
+          ctx.fillStyle = '#000'; ctx.fill();
+          ctx.strokeStyle = inNet ? '#ffd166'
+            : isGroundNet(pin.net) ? '#35c26a'
+            : isPowerNet(pin.net) ? '#d64545' : '#bdbdbd';
+          ctx.lineWidth = inNet ? 1.8 : 1.2; ctx.stroke();
+        }
+        var num = String(pin.name == null ? '' : pin.name);
+        if (num && rad >= 6.5) { // LOD: número só quando cabe no círculo
+          var nfs = Math.min(rad * 1.15, (rad * 1.72) / Math.max(1, num.length * 0.62));
+          if (nfs >= 7) {
+            ctx.fillStyle = sel ? '#fff' : '#d8d8d8';
+            ctx.font = '600 ' + nfs + 'px Arial, system-ui, sans-serif';
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillText(num, s.x, s.y + 0.5);
+          }
+        } else if ((inNet || sel) && zoomPct > 0.8) {
+          ctx.font = '600 11px system-ui'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+          ctx.fillStyle = '#fff';
+          ctx.fillText(pinLabel(i), s.x + rad + 3, s.y - rad - 2);
+        }
+      });
+    }
+    // test points: círculo vazado cinza
+    b.nails.forEach(function (n) {
+      if (!visibleSide(n.side)) return;
+      var s = toScreen(n);
+      var rad = Math.max(3.5, Math.min(12, state.scale * 130));
+      var inNet = state.selNet && n.net === state.selNet;
+      ctx.beginPath(); ctx.arc(s.x, s.y, rad, 0, 7);
+      ctx.fillStyle = '#000'; ctx.fill();
+      ctx.strokeStyle = inNet ? '#ffd166' : '#9a9a9a'; ctx.lineWidth = 1.2; ctx.stroke();
+      ctx.beginPath(); ctx.arc(s.x, s.y, 1.8, 0, 7);
+      ctx.fillStyle = inNet ? '#ffd166' : '#2ee6a8'; ctx.fill();
+    });
+    drawMeasure(b);
+  }
+  function drawMeasure(b) {
+    if (!state.measurePins.length) return;
+    var mp = state.measurePins.map(function (i) { return toScreen(b.pins[i]); });
+    ctx.strokeStyle = '#f472b6'; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+    ctx.beginPath(); ctx.moveTo(mp[0].x, mp[0].y);
+    if (mp[1]) ctx.lineTo(mp[1].x, mp[1].y);
+    ctx.stroke(); ctx.setLineDash([]);
+    mp.forEach(function (pt) {
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, 11 + Math.sin(state.pulse * Math.PI * 2) * 2, 0, 7);
+      ctx.strokeStyle = '#f472b6'; ctx.lineWidth = 2; ctx.stroke();
+    });
+    if (mp[1]) {
+      var txt = fmtDist(b.pins[state.measurePins[0]], b.pins[state.measurePins[1]]);
+      ctx.font = '700 13px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      var mx = (mp[0].x + mp[1].x) / 2, my = (mp[0].y + mp[1].y) / 2 - 16;
+      var tw = ctx.measureText(txt).width;
+      ctx.fillStyle = 'rgba(40,8,24,.92)';
+      ctx.fillRect(mx - tw / 2 - 8, my - 11, tw + 16, 22);
+      ctx.fillStyle = '#f9a8d4'; ctx.fillText(txt, mx, my);
+    }
+  }
+
   function draw() {
     var r = canvas.getBoundingClientRect();
     ctx.clearRect(0, 0, r.width, r.height);
     if (!state.board) { $('hud').textContent = ''; updateStatus(); return; }
     var b = state.board, th = THEMES[state.theme] || THEMES.green;
     var zoomPct = state.fitScale ? state.scale / state.fitScale : 1;
+    if (state.theme === 'classic') {
+      var cNetPins = {}, cNetList = [];
+      if (state.selNet) {
+        var cNet = state.nets.filter(function (n) { return n.name === state.selNet; })[0];
+        if (cNet) cNet.pins.forEach(function (i) { cNetPins[i] = true; cNetList.push(i); });
+      }
+      drawClassic(r, b, cNetPins, cNetList, zoomPct);
+      $('hud').textContent = state.fileName + ' · ' + b.format + ' · ' +
+        b.parts.length + ' componentes · ' + b.pins.length + ' pinos · ' +
+        state.nets.length + ' redes' + (state.measure ? ' · MODO MEDIR: clique em 2 pinos' : '');
+      updateStatus();
+      ensurePulse();
+      return;
+    }
 
     // placa como PCB: sombra, solder mask com gradiente + textura, borda com brilho
     if (b.outline.length > 2) {
@@ -477,8 +653,12 @@
     if (i >= 0) {
       var part = state.board.parts[i];
       if (part.side !== 'both' && part.side !== state.side) setSide(part.side);
-      if (center && part.p1 && part.p2)
-        centerOn({ x: (part.p1.x + part.p2.x) / 2, y: (part.p1.y + part.p2.y) / 2 });
+      if (center) {
+        var bb = part.p1 && part.p2
+          ? { x: (part.p1.x + part.p2.x) / 2, y: (part.p1.y + part.p2.y) / 2 }
+          : part._bbox ? { x: (part._bbox.x1 + part._bbox.x2) / 2, y: (part._bbox.y1 + part._bbox.y2) / 2 } : null;
+        if (bb) centerOn(bb);
+      }
     }
     renderDetails(); renderList(); draw();
   }
@@ -512,48 +692,69 @@
   function renderDetails() {
     var el = $('details'), b = state.board;
     if (!b) { el.innerHTML = '<p class="muted">Abra um arquivo ou a placa demo.</p>'; return; }
-    var html = '';
-    if (state.selPin >= 0) {
-      var pin = b.pins[state.selPin];
-      var pn = pin.part >= 0 && b.parts[pin.part] ? b.parts[pin.part].name : '(sem componente)';
-      html += '<h3>' + esc(pn) + ' · pino ' + esc(pin.name || '?') + '</h3><table>' +
-        '<tr><td>Rede (net)</td><td><strong>' + esc(pin.net || '—') + '</strong></td></tr>' +
-        '<tr><td>Lado</td><td>' + esc(pin.side) + '</td></tr>' +
-        '<tr><td>Posição</td><td>' + Math.round(pin.x) + ', ' + Math.round(pin.y) + '</td></tr>' +
-        (pin.radius ? '<tr><td>Diâmetro do pad</td><td>' + Math.round(pin.radius * 2) + ' un.</td></tr>' : '') +
-        '</table>';
+    function netCell(net) {
+      if (!net) return '—';
+      var cls = isGroundNet(net) ? ' class="net-gnd"' : isPowerNet(net) ? ' class="net-pwr"' : '';
+      return '<span' + cls + '>' + esc(net) + '</span>';
     }
+    function pinRows(idxs, showPart) {
+      return idxs.map(function (i) {
+        var p = b.pins[i];
+        var label = showPart
+          ? (p.part >= 0 && b.parts[p.part] ? b.parts[p.part].name : '?') + '.' + (p.name || '')
+          : (p.name == null || p.name === '' ? i : p.name);
+        var cls = i === state.selPin ? 'sel'
+          : (state.selNet && p.net === state.selNet ? 'innet' : '');
+        return '<tr data-pin="' + i + '"' + (cls ? ' class="' + cls + '"' : '') +
+          '><td>' + esc(label) + '</td><td>' + netCell(p.net) + '</td></tr>';
+      }).join('');
+    }
+    function pinTable(idxs, showPart) {
+      return '<table class="pin-table"><thead><tr><th>Pin</th><th>Netname</th></tr></thead><tbody>' +
+        pinRows(idxs, showPart) + '</tbody></table>';
+    }
+    var html = '';
     if (state.selPart >= 0 && b.parts[state.selPart]) {
       var part = b.parts[state.selPart], idxs = partPins(state.selPart);
-      html += '<h3>' + esc(part.name) + '</h3><table>' +
-        '<tr><td>Lado</td><td>' + esc(part.side) + '</td></tr>' +
-        '<tr><td>Tipo</td><td>' + esc(part.type || 'SMD') + '</td></tr>' +
-        (part.value ? '<tr><td>Valor</td><td><strong>' + esc(part.value) + '</strong></td></tr>' : '') +
-        '<tr><td>Pinos</td><td>' + idxs.length + '</td></tr></table>' +
-        '<table class="pin-table"><tr><td><strong>Pino</strong></td><td><strong>Rede</strong></td></tr>' +
-        idxs.map(function (i) {
-          var p = b.pins[i];
-          return '<tr data-pin="' + i + '"' + (i === state.selPin ? ' class="sel"' : '') +
-            '><td>' + esc(p.name || i) + '</td><td>' + esc(p.net || '—') + '</td></tr>';
-        }).join('') + '</table>';
-    }
-    if (state.selNet) {
+      // ordena pelos números dos pinos quando são numéricos (1,2,…,10)
+      idxs.sort(function (a, c) {
+        var na = parseFloat(b.pins[a].name), nc = parseFloat(b.pins[c].name);
+        if (!isNaN(na) && !isNaN(nc) && na !== nc) return na - nc;
+        return String(b.pins[a].name).localeCompare(String(b.pins[c].name));
+      });
+      html += '<h3 class="comp-head">' + esc(part.name) + '</h3>' +
+        '<p class="comp-meta">' +
+        (part.value ? 'Valor: <strong>' + esc(part.value) + '</strong> · ' : '') +
+        'Lado: <strong>' + esc(part.side === 'bottom' ? 'baixo (bottom)' : part.side === 'top' ? 'topo (top)' : part.side) + '</strong>' +
+        ' · Tipo: ' + esc(part.type || 'SMD') + ' · ' + idxs.length + ' pino(s)';
+      if (state.selPin >= 0 && b.pins[state.selPin]) {
+        var sp = b.pins[state.selPin];
+        html += '<br>Pino <strong>' + esc(sp.name || '?') + '</strong>: ' + netCell(sp.net) +
+          ' · posição ' + Math.round(sp.x) + ', ' + Math.round(sp.y) +
+          (sp.radius ? ' · pad Ø ' + Math.round(sp.radius * 2) + ' un.' : '');
+      }
+      if (state.selNet)
+        html += '<br>Rede destacada: <strong>' + esc(state.selNet) + '</strong>';
+      html += '</p>' + pinTable(idxs, false);
+    } else if (state.selNet) {
       var net = state.nets.filter(function (n) { return n.name === state.selNet; })[0];
       if (net) {
-        html += '<h3>Rede ' + esc(net.name) + '</h3><p class="muted">' + net.pins.length +
-          ' pino(s) destacado(s) na placa:</p><table class="pin-table">' +
-          net.pins.map(function (i) {
-            var p = b.pins[i];
-            var pn2 = p.part >= 0 && b.parts[p.part] ? b.parts[p.part].name : '?';
-            return '<tr data-pin="' + i + '"' + (i === state.selPin ? ' class="sel"' : '') +
-              '><td>' + esc(pn2) + '.' + esc(p.name || '') + '</td><td>' + esc(p.side) + '</td></tr>';
-          }).join('') + '</table>';
+        html += '<h3 class="comp-head">' + esc(net.name) + '</h3>' +
+          '<p class="comp-meta">Rede com <strong>' + net.pins.length + '</strong> pino(s) destacado(s) na placa.</p>' +
+          pinTable(net.pins, true);
       }
+    } else if (state.selPin >= 0 && b.pins[state.selPin]) {
+      var pin = b.pins[state.selPin];
+      html += '<h3 class="comp-head">Pino ' + esc(pin.name || '?') + '</h3>' +
+        '<p class="comp-meta">Rede: ' + netCell(pin.net) + ' · lado ' + esc(pin.side) +
+        ' · posição ' + Math.round(pin.x) + ', ' + Math.round(pin.y) + '</p>';
     }
-    el.innerHTML = html || '<p class="muted">Clique num componente ou pino da placa, ou busque pelo nome/rede.</p>';
+    el.innerHTML = html || '<p class="muted">Clique num componente ou pino da placa, ou busque pelo nome/rede. A tabela de pinos aparece aqui.</p>';
     el.querySelectorAll('[data-pin]').forEach(function (row) {
       row.addEventListener('click', function () { selectPin(+row.dataset.pin, true); });
     });
+    var selRow = el.querySelector('tr.sel');
+    if (selRow && selRow.scrollIntoView) selRow.scrollIntoView({ block: 'nearest' });
   }
 
   /* ---------- listas laterais ---------- */
@@ -627,6 +828,17 @@
     state.selPart = -1; state.selPin = -1; state.selNet = '';
     state.measure = false; state.measurePins = [];
     var mb = $('measureBtn'); if (mb) mb.classList.remove('active');
+    // caixa de cada componente a partir dos pinos (p/ peças sem p1/p2)
+    board.parts.forEach(function (part) { part._bbox = null; });
+    board.pins.forEach(function (pin) {
+      if (pin.part < 0 || !board.parts[pin.part]) return;
+      var bb = board.parts[pin.part]._bbox;
+      if (!bb) board.parts[pin.part]._bbox = { x1: pin.x, y1: pin.y, x2: pin.x, y2: pin.y };
+      else {
+        bb.x1 = Math.min(bb.x1, pin.x); bb.y1 = Math.min(bb.y1, pin.y);
+        bb.x2 = Math.max(bb.x2, pin.x); bb.y2 = Math.max(bb.y2, pin.y);
+      }
+    });
     indexNets();
     $('sideLabel').textContent = 'Topo';
     $('dropHint').style.display = 'none';
@@ -795,26 +1007,28 @@
   ['showLabels', 'showPins', 'showOther', 'showRatsnest'].forEach(function (id) {
     $(id).addEventListener('change', draw);
   });
+  function applyTheme() {
+    document.body.classList.toggle('classic', state.theme === 'classic');
+    $('boardTheme').value = state.theme;
+  }
   try {
-    var savedTheme = localStorage.getItem('boardviewerplus.theme');
-    if (savedTheme && THEMES[savedTheme]) { state.theme = savedTheme; $('boardTheme').value = savedTheme; }
+    var savedTheme = localStorage.getItem('boardviewerplus.style');
+    if (savedTheme && (savedTheme === 'classic' || THEMES[savedTheme])) state.theme = savedTheme;
   } catch (e) { /* sem localStorage */ }
+  applyTheme();
   $('boardTheme').addEventListener('change', function () {
     state.theme = this.value;
-    try { localStorage.setItem('boardviewerplus.theme', state.theme); } catch (e) { /* idem */ }
+    applyTheme();
+    try { localStorage.setItem('boardviewerplus.style', state.theme); } catch (e) { /* idem */ }
     draw();
   });
   $('tabParts').addEventListener('click', function () { setTab('parts'); });
   $('tabNets').addEventListener('click', function () { setTab('nets'); });
-  $('tabDetails').addEventListener('click', function () { setTab('details'); });
   function setTab(tab) {
     state.tab = tab;
     $('tabParts').classList.toggle('active', tab === 'parts');
     $('tabNets').classList.toggle('active', tab === 'nets');
-    $('tabDetails').classList.toggle('active', tab === 'details');
-    $('listPane').hidden = tab === 'details';
-    $('detailsPane').hidden = tab !== 'details';
-    if (tab !== 'details') renderList();
+    renderList();
   }
   $('listFilter').addEventListener('input', renderList);
   $('search').addEventListener('input', renderSearch);
@@ -896,10 +1110,10 @@
     // componente sob o cursor (menor caixa que contém o ponto)
     var bestPart = -1, bestArea = Infinity;
     state.board.parts.forEach(function (part, i) {
-      if (!part.p1 || !part.p2 || !visibleSide(part.side)) return;
-      var a = toScreen(part.p1), c = toScreen(part.p2);
-      var x1 = Math.min(a.x, c.x) - 4, x2 = Math.max(a.x, c.x) + 4;
-      var y1 = Math.min(a.y, c.y) - 4, y2 = Math.max(a.y, c.y) + 4;
+      if (!visibleSide(part.side)) return;
+      var rc = partRect(part); if (!rc) return;
+      var x1 = rc.x - 6, x2 = rc.x + rc.w + 6;
+      var y1 = rc.y - 6, y2 = rc.y + rc.h + 6;
       if (mx >= x1 && mx <= x2 && my >= y1 && my <= y2) {
         var area = (x2 - x1) * (y2 - y1);
         if (area < bestArea) { bestArea = area; bestPart = i; }
