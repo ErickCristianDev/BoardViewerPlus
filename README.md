@@ -51,6 +51,9 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
 - **Valor do componente** (10k, 10uF…) e **diâmetro do pad** quando o
   formato traz essa informação
 - **Medir distância** entre dois pinos (botão 📏 ou tecla `M`)
+- **Novo formato KiCad (v13)**: abre `.kicad_pcb` direto — footprints
+  com referência/valor/lado/rotação, pads com rede e tamanho, vias
+  como test points e contorno `Edge.Cuts`; medir distância sai em mm
 - **◆ Notas de reparo (v12)**: selecione um componente, pino ou rede e
   aperte `N` para anotar (ex.: "sem tensão", "curto p/ GND", "trocado" —
   tem etiquetas rápidas). A nota fica **salva por placa, só no seu
@@ -110,6 +113,7 @@ e implementamos no navegador todos os viáveis sem chave:
 | FZ / CAE criptografado | `.fz`, `.cae` | mesmo container, mas o arquivo inteiro é cifrado com **RC6** (ASUS/ASRock) | ✅ testado com chave sintética — exige a **sua** chave de 44 palavras (ver abaixo); nenhuma chave vem embutida |
 | XZZPCB | `.xzz`, `.pcb` | criptografado **DES**, exige a chave XZZ | ❌ sem a chave não abre |
 | Allegro binário | `.brd` | binário proprietário Cadence | ❌ nem o OpenBoardView suporta — use o Allegro FREE Physical Viewer ou exporte p/ GenCAD |
+| KiCad | `.kicad_pcb` | S-expression `(kicad_pcb …)` em mm: `footprint`/`module`, `pad`, `via`, contorno `Edge.Cuts` (além dos formatos do OpenBoardView) | ✅ testado |
 | ASC solto | `.asc` | conjunto de arquivos (`format.asc`+`pins.asc`, `nails.asc` opcional) selecionados/arrastados juntos; aceita a variante codificada igual à do BDV | ✅ testado |
 
 ### 🔑 Arquivo .fz/.cae criptografado e a chave
@@ -136,7 +140,8 @@ Nos demais formatos criptografados (XZZ) vale o mesmo: erro honesto
 explicando o motivo.
 
 Exemplos para testar estão na pasta [`examples/`](examples/):
-`exemplo.brd` (BRD2), `exemplo.bvr` (BVR3) e `exemplo.cad` (GenCAD).
+`exemplo.brd` (BRD2), `exemplo.bvr` (BVR3), `exemplo.cad` (GenCAD) e
+`exemplo.kicad_pcb` (KiCad).
 
 ## ▶️ Como usar
 
@@ -201,6 +206,7 @@ node test/notes.test.js
 Eles cobrem BRD2, BVR1, BVR3, BDV/ASC (texto e codificado), BRD clássico
 (texto e codificado), CAD, GenCAD, AD Protel/Altium ASCII, CST binário, ASC solto (com/sem `nails.asc`, codificado e conjunto
 incompleto com erro guiando),
+KiCad (rotação, bottom, thru-hole, via, Edge.Cuts fora de ordem),
 FZ-zlib (com/sem seção de descrição), FZ e CAE criptografados com RC6
 (chave de teste gerada no próprio teste, com paridade válida — não é
 chave de fabricante), os erros de chave ausente/inválida e os erros
@@ -218,7 +224,7 @@ BoardViewerPlus/
 ├── js/parser.js        # parser dos formatos (também roda no Node)
 ├── js/notes.js         # anotações de reparo por placa (também roda no Node)
 ├── js/app.js           # interface, canvas, busca, demo
-├── examples/           # arquivos de exemplo .brd, .bvr e .cad
+├── examples/           # arquivos de exemplo .brd, .bvr, .cad e .kicad_pcb
 ├── desktop/            # executável desktop (Electron + electron-builder)
 │   ├── main.js         #   janela nativa que abre o index.html
 │   ├── package.json    #   scripts start/dist e config do builder
@@ -229,6 +235,25 @@ BoardViewerPlus/
 ```
 
 ## 📝 Changelog
+
+### v13 (formato KiCad .kicad_pcb)
+- **Novo formato além dos do OpenBoardView**: placa do **KiCad**
+  (`.kicad_pcb`, texto aberto em S-expressions, mm) abre direto no
+  navegador/desktop — parser original em `js/parser.js`
+- Lê `footprint`/`module` com referência e valor (`property` novo e
+  `fp_text` antigo), lado F.Cu/B.Cu e **rotação** do componente;
+  pads SMD e thru-hole (`*.Cu` = os dois lados) com número, rede
+  (pelo nome ou pelo id declarado) e tamanho; furo de fixação
+  (`np_thru_hole`) fica fora e logo sem pad não vira componente
+- **Vias viram test points** (dá pra seguir a rede e medir nelas) e o
+  contorno vem do `Edge.Cuts` (`gr_line` encadeado mesmo fora de
+  ordem, `gr_rect`, `gr_arc`, `gr_circle`, `gr_poly`); sem contorno,
+  cai na caixa dos pinos. Coordenadas em µm como GenCAD/BVR, então
+  **medir distância mostra mm**; trilhas/zonas não são desenhadas
+  (foco boardview: componente/pino/rede)
+- Exemplo `examples/exemplo.kicad_pcb` + testes no `parser.test.js`
+  (rotação 90°, bottom, thru-hole, via, contorno); seletor de arquivo
+  e textos da interface atualizados, versão desktop 13.0.0
 
 ### v12 (notas de reparo por placa)
 - **Anotar o diagnóstico direto na placa**: com um componente, pino ou

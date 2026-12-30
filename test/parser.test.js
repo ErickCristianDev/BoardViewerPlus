@@ -387,6 +387,28 @@ function makeTestKey(kind) {
 const keyToText = words =>
   words.map(w => '0x' + w.toString(16).padStart(8, '0')).join(' ');
 
+// KiCad (.kicad_pcb): footprint rotacionado, bottom, thru-hole, via, Edge.Cuts fora de ordem
+b = P.parseBoard(read('exemplo.kicad_pcb'), 'exemplo.kicad_pcb');
+assert.strictEqual(b.format, 'KiCad');
+assert.strictEqual(b.parts.length, 3);
+assert.strictEqual(b.pins.length, 6);            // np_thru_hole (fixação) fora
+assert.strictEqual(b.parts[0].name, 'U1');
+assert.strictEqual(b.parts[0].value, 'LM358');   // property Value
+assert.strictEqual(b.pins[0].net, 'GND');
+assert.ok(Math.abs(b.pins[0].x - 10000) < 1);    // rot 90°: (-2,0) -> (10,12) mm
+assert.ok(Math.abs(b.pins[0].y - 12000) < 1);
+assert.ok(Math.abs(b.pins[1].y - 8000) < 1);     // (2,0) -> (10,8) mm
+assert.strictEqual(b.parts[1].side, 'bottom');   // R1 no B.Cu (fp_text antigo)
+assert.strictEqual(b.parts[1].value, '10k');
+assert.strictEqual(b.pins[2].side, 'bottom');
+assert.strictEqual(b.pins[2].x, 24200);          // 25 - 0.8 mm em µm
+assert.strictEqual(b.parts[2].type, 'ThroughHole');
+assert.strictEqual(b.pins[4].side, 'both');      // thru-hole *.Cu
+assert.strictEqual(b.nails.length, 1);           // via como test point
+assert.strictEqual(b.nails[0].net, 'GND');       // rede pelo id da declaração
+assert.strictEqual(b.outline.length, 5);         // retângulo encadeado (fecha no início)
+console.log('KiCad ok:', b.parts.length, 'partes,', b.pins.length, 'pinos, contorno', b.outline.length, 'pts');
+
 (async () => {
   // 1) FZ-zlib puro (dominante em campo), sem chave nenhuma
   const plainFZ = buildFZ(fzContent, fzDescr);

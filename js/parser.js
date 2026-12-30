@@ -14,6 +14,7 @@
  *   - GenCAD ($HEADER/$BOARD/$SHAPES/$COMPONENTS/$SIGNALS) — .cad/.gencad
  *   - AD Protel/Altium ASCII (|KIND=Protel_Advanced_PCB) — .pcb/.ad
  *   - CST binário (seções de peças/redes/CPad)         — .cst
+ *   - KiCad (S-expression (kicad_pcb …), mm)           — .kicad_pcb
  *   - FZ/CAE (A!schema/S!dados separados por '!'): variante zlib pura
  *     (4 bytes LE + zlib) e variante RC6 criptografada (ASUS/ASRock),
  *     que exige a chave de 44 palavras do usuário — nenhuma chave é
@@ -578,6 +579,186 @@
     return board;
   }
 
+  /* ---------------- KiCad (.kicad_pcb) ----------------
+   * Formato texto aberto do KiCad: S-expressions em mm, Y para baixo,
+   * ângulo do footprint anti-horário na tela. Lemos footprints/module
+   * (referência, valor, lado, rotação), pads (número, rede, tamanho,
+   * camadas), vias (como test points) e o contorno Edge.Cuts
+   * (gr_line/gr_rect/gr_arc/gr_circle/gr_poly). Trilhas e zonas não
+   * entram: o foco é boardview (componente/pino/rede). Coordenadas
+   * convertidas p/ µm (×1000), como GenCAD/BVR. */
+  function parseSexpr(text) {
+    var root = [], stack = [root], i = 0, n = text.length;
+    while (i < n) {
+      var c = text.charAt(i);
+      if (c === '(') { var node = []; stack[stack.length - 1].push(node); stack.push(node); i++; }
+      else if (c === ')') { if (stack.length > 1) stack.pop(); i++; }
+      else if (c === '"') {
+        var s = ''; i++;
+        while (i < n && text.charAt(i) !== '"') {
+          if (text.charAt(i) === '\\' && i + 1 < n) { s += text.charAt(i + 1); i += 2; }
+          else { s += text.charAt(i); i++; }
+        }
+        i++; stack[stack.length - 1].push({ q: s });
+      } else if (/\s/.test(c)) { i++; }
+      else {
+        var a = '';
+        while (i < n && !/[\s()]/.test(text.charAt(i))) { a += text.charAt(i); i++; }
+        stack[stack.length - 1].push(a);
+      }
+    }
+    return root[0] || [];
+  }
+  function sxVal(v) { return (v && typeof v === 'object' && !Array.isArray(v)) ? v.q : v; }
+  function sxHead(node) { return (Array.isArray(node) && typeof node[0] === 'string') ? node[0] : ''; }
+  function sxChildren(node, name) {
+    var out = [];
+    if (Array.isArray(node)) node.forEach(function (c) { if (sxHead(c) === name) out.push(c); });
+    return out;
+  }
+  function sxChild(node, name) { var c = sxChildren(node, name); return c.length ? c[0] : null; }
+  function sxXY(node) { return node ? { x: num(sxVal(node[1])), y: num(sxVal(node[2])) } : null; }
+  function sxOnEdgeCuts(node) {
+    var layer = sxChild(node, 'layer');
+    return layer && sxVal(layer[1]) === 'Edge.Cuts';
+  }
+  function parseKiCad(text) {
+    var board = emptyBoard('KiCad');
+    var scale = 1000; // mm -> µm
+    var root = parseSexpr(text);
+    if (sxHead(root) !== 'kicad_pcb')
+      throw new Error('Arquivo KiCad sem o bloco (kicad_pcb …) inicial.');
+    var nets = {};
+    sxChildren(root, 'net').forEach(function (net) {
+      nets[String(sxVal(net[1]))] = sxVal(net[2]) || '';
+    });
+    function netName(netNode) {
+      if (!netNode) return '';
+      return sxVal(netNode[2]) || nets[String(sxVal(netNode[1]))] || '';
+    }
+    // contorno: formas no Edge.Cuts; fica a de maior área (a placa)
+    var shapes = [], segments = [];
+    root.forEach(function (node) {
+      var kind = sxHead(node);
+      if (!sxOnEdgeCuts(node)) return;
+      if (kind === 'gr_line') {
+        var a = sxXY(sxChild(node, 'start')), b = sxXY(sxChild(node, 'end'));
+        if (a && b) segments.push([a, b]);
+      } else if (kind === 'gr_rect') {
+        var s = sxXY(sxChild(node, 'start')), e = sxXY(sxChild(node, 'end'));
+        if (s && e) shapes.push([s, { x: e.x, y: s.y }, e, { x: s.x, y: e.y }]);
+      } else if (kind === 'gr_circle') {
+        var c = sxXY(sxChild(node, 'center')), en = sxXY(sxChild(node, 'end'));
+        if (c && en) {
+          var r = Math.hypot(en.x - c.x, en.y - c.y), pts = [];
+          for (var k = 0; k < 32; k++) {
+            var t = k / 32 * Math.PI * 2;
+            pts.push({ x: c.x + r * Math.cos(t), y: c.y + r * Math.sin(t) });
+          }
+          shapes.push(pts);
+        }
+      } else if (kind === 'gr_arc') {
+        var st = sxXY(sxChild(node, 'start')), mid = sxXY(sxChild(node, 'mid')),
+            ed = sxXY(sxChild(node, 'end'));
+        if (st && mid && ed) shapes.push([st, mid, ed]);
+      } else if (kind === 'gr_poly') {
+        var ptsNode = sxChild(node, 'pts'), poly = [];
+        if (ptsNode) sxChildren(ptsNode, 'xy').forEach(function (xy) { poly.push(sxXY(xy)); });
+        if (poly.length > 2) shapes.push(poly);
+      }
+    });
+    // encadeia os gr_line (podem vir fora de ordem) em polilinhas
+    while (segments.length) {
+      var chain = segments.shift().slice(), grew = true;
+      while (grew && segments.length) {
+        grew = false;
+        for (var si = 0; si < segments.length; si++) {
+          var seg = segments[si], head = chain[0], tail = chain[chain.length - 1];
+          function near(p, q) { return Math.abs(p.x - q.x) < 1e-6 && Math.abs(p.y - q.y) < 1e-6; }
+          if (near(seg[0], tail)) { chain.push(seg[1]); }
+          else if (near(seg[1], tail)) { chain.push(seg[0]); }
+          else if (near(seg[1], head)) { chain.unshift(seg[0]); }
+          else if (near(seg[0], head)) { chain.unshift(seg[1]); }
+          else continue;
+          segments.splice(si, 1); grew = true; break;
+        }
+      }
+      if (chain.length > 2) shapes.push(chain);
+    }
+    var best = null, bestArea = -1;
+    shapes.forEach(function (pts) {
+      var xs = pts.map(function (p) { return p.x; }), ys = pts.map(function (p) { return p.y; });
+      var area = (Math.max.apply(null, xs) - Math.min.apply(null, xs)) *
+                 (Math.max.apply(null, ys) - Math.min.apply(null, ys));
+      if (area > bestArea) { bestArea = area; best = pts; }
+    });
+    if (best) board.outline = best.map(function (p) {
+      return { x: p.x * scale, y: p.y * scale };
+    });
+    // componentes e pinos
+    root.forEach(function (fp) {
+      if (sxHead(fp) !== 'footprint' && sxHead(fp) !== 'module') return;
+      var layerNode = sxChild(fp, 'layer');
+      var side = (layerNode && sxVal(layerNode[1]) === 'B.Cu') ? 'bottom' : 'top';
+      var at = sxChild(fp, 'at');
+      var ox = at ? num(sxVal(at[1])) : 0, oy = at ? num(sxVal(at[2])) : 0;
+      var rot = at ? num(sxVal(at[3])) : 0;
+      var rad = rot * Math.PI / 180, cos = Math.cos(rad), sin = Math.sin(rad);
+      var ref = '', value = '';
+      sxChildren(fp, 'property').forEach(function (prop) {
+        if (sxVal(prop[1]) === 'Reference') ref = sxVal(prop[2]) || '';
+        if (sxVal(prop[1]) === 'Value') value = sxVal(prop[2]) || '';
+      });
+      sxChildren(fp, 'fp_text').forEach(function (txt) {
+        if (sxVal(txt[1]) === 'reference' && !ref) ref = sxVal(txt[2]) || '';
+        if (sxVal(txt[1]) === 'value' && !value) value = sxVal(txt[2]) || '';
+      });
+      var pads = sxChildren(fp, 'pad').filter(function (pad) {
+        return sxVal(pad[2]) !== 'np_thru_hole'; // furo de fixação não é pino
+      });
+      if (!pads.length) return; // logo/marca sem pad não é componente
+      var partIdx = board.parts.length, through = false;
+      pads.forEach(function (pad) {
+        var type = sxVal(pad[2]) || '';
+        if (type === 'thru_hole') through = true;
+        var pat = sxChild(pad, 'at');
+        var lx = pat ? num(sxVal(pat[1])) : 0, ly = pat ? num(sxVal(pat[2])) : 0;
+        // rotação anti-horária na tela (Y p/ baixo): x'=x·cos+y·sin, y'=−x·sin+y·cos
+        var wx = ox + lx * cos + ly * sin, wy = oy - lx * sin + ly * cos;
+        var size = sxChild(pad, 'size');
+        var pw = size ? num(sxVal(size[1])) : 0, ph = size ? num(sxVal(size[2])) : 0;
+        var layersNode = sxChild(pad, 'layers'), layers = [];
+        if (layersNode) layersNode.slice(1).forEach(function (l) { layers.push(sxVal(l)); });
+        var padSide = side;
+        if (type === 'thru_hole' || layers.indexOf('*.Cu') !== -1 ||
+            (layers.indexOf('F.Cu') !== -1 && layers.indexOf('B.Cu') !== -1)) padSide = 'both';
+        else if (layers.indexOf('B.Cu') !== -1) padSide = 'bottom';
+        else if (layers.indexOf('F.Cu') !== -1) padSide = 'top';
+        board.pins.push({
+          x: wx * scale, y: wy * scale,
+          net: netName(sxChild(pad, 'net')),
+          side: padSide, name: String(sxVal(pad[1]) || ''), part: partIdx,
+          radius: pw > 0 && ph > 0 ? Math.min(pw, ph) / 2 * scale : 0
+        });
+      });
+      board.parts.push({
+        name: ref || String(sxVal(fp[1]) || '?'), side: side,
+        type: through ? 'ThroughHole' : 'SMD', p1: null, p2: null, value: value
+      });
+    });
+    // vias viram test points (dá pra medir com a ponta de prova)
+    sxChildren(root, 'via').forEach(function (via) {
+      var at = sxChild(via, 'at');
+      if (!at) return;
+      board.nails.push({
+        probe: 'VIA', x: num(sxVal(at[1])) * scale, y: num(sxVal(at[2])) * scale,
+        net: netName(sxChild(via, 'net')), side: 'both'
+      });
+    });
+    outlineFromPins(board, 1000);
+    return board;
+  }
+
   /* ---------------- CST binário ---------------- */
   function parseCST(bytes) {
     var board = emptyBoard('CST');
@@ -935,15 +1116,18 @@
         text = new TextDecoder('latin1').decode(decodeBRD(u8));
       else text = new TextDecoder('latin1').decode(u8);
       if (text.indexOf('<<format.asc>>') === -1 && text.indexOf('<<pins.asc>>') === -1 &&
-          !/BRDOUT:|BVRAW_FORMAT|str_length:|GENCAD|Protel_Advanced_PCB|###Panel Added/.test(text.slice(0, 8192))) {
+          !/BRDOUT:|BVRAW_FORMAT|str_length:|GENCAD|Protel_Advanced_PCB|###Panel Added|\(kicad_pcb/.test(text.slice(0, 8192))) {
         // tenta decodificar BDV e só aceita se aparecerem os marcadores
         var decoded = new TextDecoder('latin1').decode(decodeBDV(u8));
         if (decoded.indexOf('<<format.asc>>') !== -1 && decoded.indexOf('<<pins.asc>>') !== -1)
           text = decoded;
       }
     }
+    if (text.indexOf('(kicad_pcb') !== -1 && u8) // KiCad é UTF-8 (rede com acento)
+      text = new TextDecoder('utf-8').decode(u8);
     var board = null;
-    if (text.indexOf('BVRAW_FORMAT_3') !== -1) board = parseBVR3(text);
+    if (text.indexOf('(kicad_pcb') !== -1) board = parseKiCad(text);
+    else if (text.indexOf('BVRAW_FORMAT_3') !== -1) board = parseBVR3(text);
     else if (text.indexOf('BVRAW_FORMAT_1') !== -1) board = parseBVR1(text);
     else if (text.indexOf('BRDOUT:') !== -1 && text.indexOf('NETS:') !== -1) board = parseBRD2(text);
     else if (text.indexOf('str_length:') !== -1 && text.indexOf('var_data:') !== -1) board = parseBRD(text);
@@ -962,7 +1146,7 @@
     if (!board) throw new Error('Formato não reconhecido. Suportados: BRD/BRD2 (.brd), ' +
       'BVR1/BVR3 (.bvr), BDV/ASC (.bv) e ASC solto (format.asc+pins.asc juntos), ' +
       'GenCAD e CAD (.cad), AD Protel/Altium ASCII (.pcb), ' +
-      'CST (.cst) e FZ/CAE (.fz/.cae, criptografado exige a chave nas configurações).');
+      'CST (.cst), KiCad (.kicad_pcb) e FZ/CAE (.fz/.cae, criptografado exige a chave nas configurações).');
     return finish(board);
   }
 
@@ -1008,7 +1192,7 @@
               parseBVR3: parseBVR3, parseBDV: parseBDV, decodeBDV: decodeBDV,
               parseASCSet: parseASCSet,
               parseBRD: parseBRD, decodeBRD: decodeBRD, parseCAD: parseCAD,
-              parseGenCAD: parseGenCAD, parseAD: parseAD, parseCST: parseCST,
+              parseGenCAD: parseGenCAD, parseAD: parseAD, parseCST: parseCST, parseKiCad: parseKiCad,
               parseFZ: parseFZ, parseFZAsync: parseFZAsync, parseFZText: parseFZText,
               parseFZKey: parseFZKey, checkFZKey: checkFZKey,
               fzRc6Crypt: fzRc6Crypt };

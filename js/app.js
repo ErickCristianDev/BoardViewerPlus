@@ -299,7 +299,7 @@
   }
   function fmtDist(a, b) {
     var d = Math.hypot(a.x - b.x, a.y - b.y);
-    var scaled = /BVR|BDV|ASC|CAD|GenCAD/.test(state.board.format); // unidades ~µm
+    var scaled = /BVR|BDV|ASC|CAD|GenCAD|KiCad/.test(state.board.format); // unidades ~µm
     if (scaled) return (d / 1000).toFixed(2) + ' mm (' + Math.round(d) + ' un.)';
     if (/^(FZ|CAE)$/.test(state.board.format)) // coordenadas em thou
       return (d * 0.0254).toFixed(2) + ' mm (' + Math.round(d) + ' thou)';
