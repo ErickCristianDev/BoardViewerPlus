@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="BoardViewer Plus">
+  <title>BoardViewer Plus</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#07240f"/>
+      <stop offset="1" stop-color="#04150c"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Fundo verde bem escuro de placa (solder mask) -->
+  <rect width="512" height="512" rx="96" fill="url(#bg)"/>
+  <rect x="10" y="10" width="492" height="492" rx="88" fill="none" stroke="#14532d" stroke-width="4"/>
+
+  <!-- Trilhas sutis de circuito -->
+  <g fill="none" stroke="#16a34a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity="0.35">
+    <path d="M52 128h96l36-36h72"/>
+    <path d="M52 392h72l36 36h96"/>
+    <path d="M460 128h-72l-36-36"/>
+    <path d="M460 392h-96l-36 36"/>
+    <path d="M96 256h48"/>
+    <path d="M368 256h48"/>
+  </g>
+  <g fill="#04150c" stroke="#22c55e" stroke-width="5" opacity="0.55">
+    <circle cx="52" cy="128" r="11"/>
+    <circle cx="52" cy="392" r="11"/>
+    <circle cx="460" cy="128" r="11"/>
+    <circle cx="460" cy="392" r="11"/>
+    <circle cx="256" cy="92" r="11"/>
+    <circle cx="256" cy="428" r="11"/>
+  </g>
+  <g fill="#22c55e" opacity="0.55">
+    <circle cx="52" cy="128" r="3.5"/>
+    <circle cx="52" cy="392" r="3.5"/>
+    <circle cx="460" cy="128" r="3.5"/>
+    <circle cx="460" cy="392" r="3.5"/>
+    <circle cx="256" cy="92" r="3.5"/>
+    <circle cx="256" cy="428" r="3.5"/>
+  </g>
+
+  <!-- Letras Bv: B branco, v verde-limao, fonte sans geometrica bold -->
+  <text x="138" y="356" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="262" font-weight="800" fill="#f8fafc">B</text>
+  <text x="382" y="356" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="262" font-weight="800" fill="#a3e635">v</text>
+
+  <!-- Chip no meio, com pininhos dos quatro lados -->
+  <g stroke="#a3e635" stroke-width="9" stroke-linecap="round">
+    <!-- pinos esquerda/direita -->
+    <path d="M196 216h-26M196 256h-26M196 296h-26"/>
+    <path d="M316 216h26M316 256h26M316 296h26"/>
+    <!-- pinos cima/baixo -->
+    <path d="M216 196v-26M256 196v-26M296 196v-26"/>
+    <path d="M216 316v26M256 316v26M296 316v26"/>
+  </g>
+  <rect x="196" y="196" width="120" height="120" rx="16" fill="#052e16" stroke="#a3e635" stroke-width="7"/>
+  <rect x="222" y="222" width="68" height="68" rx="10" fill="none" stroke="#22c55e" stroke-width="5" opacity="0.8"/>
+  <circle cx="216" cy="216" r="7" fill="#a3e635"/>
+
+  <!-- Setinhas estilo BoardViewer nos cantos -->
+  <g fill="none" stroke="#a3e635" stroke-width="13" stroke-linecap="round" stroke-linejoin="round">
+    <!-- canto superior direito: seta para cima-direita -->
+    <path d="M398 118l42-42M412 76h28v28"/>
+    <!-- canto inferior esquerdo: seta para baixo-esquerda -->
+    <path d="M114 394l-42 42M100 436H72v-28"/>
+  </g>
+</svg>

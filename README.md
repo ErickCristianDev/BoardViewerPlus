@@ -1,5 +1,7 @@
 # BoardViewer Plus 🧩
 
+<p align="center"><img src="assets/logo.svg" alt="Logo BoardViewer Plus — Bv com trilhas de circuito" width="180"></p>
+
 Visualizador de placas (**boardview**) moderno que roda direto no navegador —
 sem instalar nada, sem build, só HTML/CSS/JavaScript puro.
 
@@ -31,8 +33,13 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
   destaca no desenho; clicar num pino destaca a linha em azul), com
   valor/lado do componente acima da tabela
 - Mostrar/ocultar rótulos, pinos e componentes do outro lado
-- **Pinos coloridos por função**: verde = GND, vermelho = alimentação
-  (VCC/VDD/PP…/+5V…), no estilo do BoardViewer
+- **Pinos discretos por função**: contorno esverdeado apagado = GND,
+  avermelhado = alimentação (VCC/VDD/PP…/+5V…); cor forte só na
+  seleção, na rede ou no rail ativo, como no BoardViewer original
+- **Tudo pequeno ao afastar (v9)**: pinos/pontos escalam com o zoom
+  (tamanho em unidades da placa, teto de ~7–8px), nomes de componentes
+  e números dos pinos somem em zoom baixo e contornos são finos (1px)
+  — afastou, a placa inteira fica enxuta, igual ao BoardViewer
 - **⚡ Alimentações principais** (aba **Aliment.** ou tecla `P`): detecta
   os rails pelo nome da rede (entrada VIN/B+/PPBUS, +12V, +5V, +3V3,
   +1V8, VCORE, GND…), agrupados por tensão, com contagem de pinos e
@@ -200,6 +207,24 @@ BoardViewerPlus/
 ```
 
 ## 📝 Changelog
+
+### v9 (tamanho pequeno igual ao BoardViewer + logo nova)
+- **Pinos/pontos bem menores e escalando com o zoom**: tamanho em
+  unidades da placa com teto de ~7–8px de raio no clássico (antes
+  11–13px) e piso de ~1px — ao afastar, tudo encolhe junto, como no
+  BoardViewer original; test points idem (teto 5px)
+- **Menos cores por padrão**: clássico enxuto (fundo preto, contornos
+  cinza finos de 1px, pinos vazados discretos); GND/alimentação com
+  contorno apagado, cor forte só na seleção/rede/rail ativo;
+  ratsnest mais fino e transparente; temas coloridos seguem opcionais
+  e também com pads menores
+- **LOD de texto**: nome do componente só com zoom/corpo suficientes
+  (afastado some, como no original) e número do pino só quando cabe
+  de verdade — menos borrão e desenho mais leve em placa grande
+- **Logo nova** estilo Photoshop ("Bv" feito de trilhas de circuito,
+  com lupa/olho de ver placa): favicon, cabeçalho do app, README e
+  ícone do executável desktop (`desktop/build/icon.png` 512×512,
+  gerado da logo pelo `desktop/make-icon.py`)
 
 ### v8 (alimentações principais)
 - Nova aba **⚡ Aliment.** e botão/tecla `P`: detecção automática dos

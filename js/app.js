@@ -382,7 +382,7 @@
     var pts = stops.map(function (s) { return toScreen(b.pins[s.pin]); });
     ctx.save();
     ctx.strokeStyle = rail.color; ctx.globalAlpha = 0.85;
-    ctx.lineWidth = numbered ? 2.2 : 1.4;
+    ctx.lineWidth = numbered ? 1.6 : 1;
     ctx.setLineDash([8, 5]); ctx.lineDashOffset = -state.pulse * 26;
     ctx.beginPath();
     pts.forEach(function (pt, i) { if (i === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y); });
@@ -393,7 +393,7 @@
     for (var i = 1; i < pts.length; i++) {
       var a = pts[i - 1], c = pts[i];
       var mx = (a.x + c.x) / 2, my = (a.y + c.y) / 2;
-      var ang = Math.atan2(c.y - a.y, c.x - a.x), sz = numbered ? 7 : 5;
+      var ang = Math.atan2(c.y - a.y, c.x - a.x), sz = numbered ? 5.5 : 4;
       if (Math.hypot(c.x - a.x, c.y - a.y) < 26) continue;
       ctx.beginPath();
       ctx.moveTo(mx + Math.cos(ang) * sz, my + Math.sin(ang) * sz);
@@ -405,12 +405,12 @@
       stops.slice(0, 60).forEach(function (s, k) {
         var pt = pts[k];
         if (pt.x < -30 || pt.y < -30 || pt.x > r.width + 30 || pt.y > r.height + 30) return;
-        ctx.beginPath(); ctx.arc(pt.x, pt.y - 14, 9, 0, 7);
+        ctx.beginPath(); ctx.arc(pt.x, pt.y - 11, 7, 0, 7);
         ctx.fillStyle = rail.color; ctx.fill();
         ctx.strokeStyle = 'rgba(0,0,0,.65)'; ctx.lineWidth = 1.2; ctx.stroke();
         ctx.fillStyle = '#111';
-        ctx.font = '800 10px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(String(k + 1), pt.x, pt.y - 13.5);
+        ctx.font = '800 9px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(String(k + 1), pt.x, pt.y - 10.5);
       });
     }
     ctx.restore();
@@ -431,7 +431,7 @@
         if (!visibleSide(pin.side)) return;
         var s = toScreen(pin);
         if (s.x < -30 || s.y < -30 || s.x > r.width + 30 || s.y > r.height + 30) return;
-        var rad = Math.max(4.5, Math.min(11, state.scale * 110));
+        var rad = Math.max(2.5, Math.min(8, state.scale * 65));
         ctx.beginPath(); ctx.arc(s.x, s.y, rad, 0, 7);
         ctx.fillStyle = rail.color; ctx.globalAlpha = state.allPower ? 0.92 : 1;
         ctx.fill(); ctx.globalAlpha = 1;
@@ -445,7 +445,7 @@
       b.nails.forEach(function (n) {
         if (n.net !== rail.name || !visibleSide(n.side)) return;
         var s = toScreen(n);
-        ctx.beginPath(); ctx.arc(s.x, s.y, 6, 0, 7);
+        ctx.beginPath(); ctx.arc(s.x, s.y, 4, 0, 7);
         ctx.fillStyle = rail.color; ctx.fill();
         ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 1.2; ctx.stroke();
       });
@@ -470,14 +470,14 @@
     if (b.outline.length > 2) {
       outlinePath(b);
       ctx.fillStyle = '#000'; ctx.fill();
-      ctx.strokeStyle = '#6a6a6a'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.strokeStyle = '#555'; ctx.lineWidth = 1; ctx.stroke();
     }
     // ratsnest fino (guia da rede, liga/desliga na toolbar)
     if ($('showRatsnest').checked && netList.length > 1 && netList.length <= 600) {
       var pts = netList.map(function (i) { return toScreen(b.pins[i]); });
       ctx.save();
-      ctx.strokeStyle = 'rgba(255,64,64,.55)'; ctx.lineWidth = 1;
-      ctx.setLineDash([6, 5]); ctx.lineDashOffset = -state.pulse * 22;
+      ctx.strokeStyle = 'rgba(255,64,64,.35)'; ctx.lineWidth = 0.8;
+      ctx.setLineDash([4, 4]); ctx.lineDashOffset = -state.pulse * 22;
       ctx.beginPath();
       var used = [0], left = pts.map(function (_, i) { return i; }).slice(1);
       while (left.length) {
@@ -497,30 +497,32 @@
     b.parts.forEach(function (part, i) {
       if (!visibleSide(part.side)) return;
       var rc = partRect(part); if (!rc) return;
-      var pad = Math.max(3, Math.min(16, state.scale * 130));
+      var pad = Math.max(1, Math.min(6, state.scale * 55));
       var x = rc.x - pad, y = rc.y - pad, w = rc.w + pad * 2, h = rc.h + pad * 2;
       if (x + w < -40 || y + h < -40 || x > r.width + 40 || y > r.height + 40) return;
       var other = part.side !== 'both' && part.side !== state.side;
       var sel = i === state.selPart;
       ctx.fillStyle = '#000'; ctx.fillRect(x, y, w, h);
-      ctx.strokeStyle = sel ? '#ff2020' : other ? '#3d3d3d' : '#8c8c8c';
-      ctx.lineWidth = sel ? 1.6 : 1;
+      ctx.strokeStyle = sel ? '#ff2020' : other ? '#333' : '#6f6f6f';
+      ctx.lineWidth = sel ? 1.4 : 1;
       if (other && !sel) ctx.setLineDash([4, 4]);
       ctx.strokeRect(x, y, w, h);
       ctx.setLineDash([]);
-      if (showLabels && w > 26 && h > 13 && (sel || zoomPct > 0.5)) {
+      // LOD igual ao BoardViewer: nome só com zoom/corpo suficientes;
+      // afastado, o nome some em vez de virar borrão grande na tela.
+      if (showLabels && w > (sel ? 30 : 46) && h > (sel ? 16 : 22) && (sel || zoomPct > 1.1)) {
         var name = part.name || '';
         var fs = Math.min(h * (sel ? 0.42 : 0.34), w / Math.max(1, name.length * 0.60));
-        fs = Math.max(9, Math.min(sel ? 92 : 30, fs));
-        if (fs >= 9) {
-          ctx.fillStyle = sel ? '#a8a8a8' : other ? '#555' : '#9a9a9a';
+        fs = Math.min(sel ? 64 : 18, fs);
+        if (fs >= 8) {
+          ctx.fillStyle = sel ? '#a8a8a8' : other ? '#4a4a4a' : '#7d7d7d';
           ctx.font = '600 ' + fs + 'px Arial, system-ui, sans-serif';
           ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillText(name, x + w / 2, y + h / 2);
         }
       }
       if (sel) { // cruz de mira no centro
-        var cx = x + w / 2, cy = y + h / 2, arm = Math.max(8, Math.min(22, Math.min(w, h) * 0.09));
+        var cx = x + w / 2, cy = y + h / 2, arm = Math.max(5, Math.min(14, Math.min(w, h) * 0.09));
         ctx.strokeStyle = '#c9a0a0'; ctx.lineWidth = 1.2;
         ctx.beginPath();
         ctx.moveTo(cx - arm, cy); ctx.lineTo(cx + arm, cy);
@@ -530,28 +532,28 @@
     });
     // pinos: círculos vazados com número; selecionado vermelho cheio
     if ($('showPins').checked) {
-      var simple = zoomPct < 0.4 || b.pins.length > 9000;
+      var simple = zoomPct < 0.9 || b.pins.length > 6000;
       b.pins.forEach(function (pin, i) {
         if (!visibleSide(pin.side)) return;
         var s = toScreen(pin);
         if (s.x < -34 || s.y < -34 || s.x > r.width + 34 || s.y > r.height + 34) return;
         var sel = i === state.selPin, inNet = !!netPins[i];
         var ofSelPart = pin.part === state.selPart && state.selPart >= 0;
-        // bolinhas discretas como no BoardViewer: ~35% menores que a v5,
-        // com teto de 13px no zoom e piso de 2,2px para seguir visível
-        var rad = pin.radius ? Math.max(2.2, Math.min(13, pin.radius * state.scale * 1.05))
-                             : Math.max(2.2, Math.min(11, state.scale * 98));
-        if (ofSelPart) rad = Math.max(rad, Math.min(13, state.scale * 124));
+        // Tamanho em unidades da placa (escala com o zoom), teto pequeno:
+        // afastado tudo encolhe junto, igual ao BoardViewer original (v9).
+        var rad = pin.radius ? Math.max(1, Math.min(8, pin.radius * state.scale * 0.8))
+                             : Math.max(1, Math.min(7, state.scale * 55));
+        if (ofSelPart) rad = Math.max(rad, Math.min(8.5, state.scale * 70));
         if (simple && !sel && !inNet && !ofSelPart) {
-          ctx.beginPath(); ctx.arc(s.x, s.y, Math.max(1.5, Math.min(3.2, rad)), 0, 7);
-          ctx.strokeStyle = isGroundNet(pin.net) ? '#2f9e5f' : '#7d7d7d';
-          ctx.lineWidth = 1; ctx.stroke();
+          ctx.beginPath(); ctx.arc(s.x, s.y, Math.max(0.8, Math.min(1.8, rad)), 0, 7);
+          ctx.strokeStyle = isGroundNet(pin.net) ? '#3a6b4c' : '#666';
+          ctx.lineWidth = 0.8; ctx.stroke();
           return;
         }
         if (inNet && !sel) { // halo da rede
-          var pr = rad * (1.9 + Math.sin(state.pulse * Math.PI * 2) * 0.35);
+          var pr = rad * (1.6 + Math.sin(state.pulse * Math.PI * 2) * 0.25);
           ctx.beginPath(); ctx.arc(s.x, s.y, pr, 0, 7);
-          ctx.strokeStyle = 'rgba(255,209,102,.8)'; ctx.lineWidth = 1.3; ctx.stroke();
+          ctx.strokeStyle = 'rgba(255,209,102,.55)'; ctx.lineWidth = 1; ctx.stroke();
         }
         ctx.beginPath(); ctx.arc(s.x, s.y, rad, 0, 7);
         if (sel) {
@@ -559,15 +561,16 @@
           ctx.strokeStyle = '#ff4040'; ctx.lineWidth = 1.4; ctx.stroke();
         } else {
           ctx.fillStyle = '#000'; ctx.fill();
+          // cores fortes só na seleção/rede; GND/alimentação bem discretos
           ctx.strokeStyle = inNet ? '#ffd166'
-            : isGroundNet(pin.net) ? '#35c26a'
-            : isPowerNet(pin.net) ? '#d64545' : '#bdbdbd';
-          ctx.lineWidth = inNet ? 1.8 : 1.2; ctx.stroke();
+            : isGroundNet(pin.net) ? '#4a7d5c'
+            : isPowerNet(pin.net) ? '#8a4a4a' : '#9a9a9a';
+          ctx.lineWidth = inNet ? 1.4 : 0.9; ctx.stroke();
         }
         var num = String(pin.name == null ? '' : pin.name);
-        if (num && rad >= 5.8) { // LOD: número só quando cabe no círculo menor
+        if (num && rad >= 6.5) { // LOD: número só quando cabe de verdade
           var nfs = Math.min(rad * 1.15, (rad * 1.72) / Math.max(1, num.length * 0.62));
-          if (nfs >= 6.5) {
+          if (nfs >= 7) {
             ctx.fillStyle = sel ? '#fff' : '#d8d8d8';
             ctx.font = '600 ' + nfs + 'px Arial, system-ui, sans-serif';
             ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -584,13 +587,13 @@
     b.nails.forEach(function (n) {
       if (!visibleSide(n.side)) return;
       var s = toScreen(n);
-      var rad = Math.max(3, Math.min(8.5, state.scale * 90));
+      var rad = Math.max(1.2, Math.min(5, state.scale * 50));
       var inNet = state.selNet && n.net === state.selNet;
       ctx.beginPath(); ctx.arc(s.x, s.y, rad, 0, 7);
       ctx.fillStyle = '#000'; ctx.fill();
-      ctx.strokeStyle = inNet ? '#ffd166' : '#9a9a9a'; ctx.lineWidth = 1.2; ctx.stroke();
-      ctx.beginPath(); ctx.arc(s.x, s.y, 1.8, 0, 7);
-      ctx.fillStyle = inNet ? '#ffd166' : '#2ee6a8'; ctx.fill();
+      ctx.strokeStyle = inNet ? '#ffd166' : '#777'; ctx.lineWidth = 0.9; ctx.stroke();
+      ctx.beginPath(); ctx.arc(s.x, s.y, 1.2, 0, 7);
+      ctx.fillStyle = inNet ? '#ffd166' : '#5a7a68'; ctx.fill();
     });
     drawPowerOverlay(r);
     drawMeasure(b);
@@ -673,7 +676,7 @@
     if ($('showRatsnest').checked && netList.length > 1 && netList.length <= 600) {
       var pts = netList.map(function (i) { return toScreen(b.pins[i]); });
       ctx.save();
-      ctx.strokeStyle = 'rgba(255,209,102,.75)'; ctx.lineWidth = 1.4;
+      ctx.strokeStyle = 'rgba(255,209,102,.5)'; ctx.lineWidth = 1;
       ctx.setLineDash([7, 5]); ctx.lineDashOffset = -state.pulse * 24;
       ctx.beginPath();
       // cadeia pelo vizinho mais próximo (sem inventar trilha: é só guia visual)
@@ -699,7 +702,7 @@
       var x = Math.min(a.x, c.x), y = Math.min(a.y, c.y);
       var w = Math.abs(c.x - a.x), h = Math.abs(c.y - a.y);
       if (x + w < -40 || y + h < -40 || x > r.width + 40 || y > r.height + 40) return;
-      var pad = Math.max(2, Math.min(10, state.scale * 60));
+      var pad = Math.max(1, Math.min(8, state.scale * 45));
       x -= pad; y -= pad; w += pad * 2; h += pad * 2;
       var other = part.side !== 'both' && part.side !== state.side;
       var sel = i === state.selPart;
@@ -726,7 +729,7 @@
         ctx.fillStyle = sel ? '#ffd166' : th.silk; ctx.fill();
       }
       // LOD: rótulo só quando cabe e o zoom ajuda
-      if (showLabels && w > 30 && h > 15 && zoomPct > 0.55) {
+      if (showLabels && w > 42 && h > 20 && zoomPct > 0.95) {
         ctx.fillStyle = sel ? '#ffd166' : '#eef4fb';
         ctx.font = '700 ' + Math.max(10, Math.min(15, w / 4)) + 'px system-ui';
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -738,17 +741,17 @@
 
     // pinos/pads metálicos (sprites; em zoom baixo, pontos simples em lote)
     if ($('showPins').checked) {
-      var simple = zoomPct < 0.45 || b.pins.length > 9000;
+      var simple = zoomPct < 0.9 || b.pins.length > 6000;
       var batches = {};
       b.pins.forEach(function (pin, i) {
         if (!visibleSide(pin.side)) return;
         var s = toScreen(pin);
         if (s.x < -30 || s.y < -30 || s.x > r.width + 30 || s.y > r.height + 30) return;
         var inNet = !!netPins[i], sel = i === state.selPin;
-        var rad = pin.radius ? Math.max(2, Math.min(13, pin.radius * state.scale * 0.85))
-                             : Math.max(2, Math.min(6, state.scale * 72));
+        var rad = pin.radius ? Math.max(1, Math.min(8, pin.radius * state.scale * 0.65))
+                             : Math.max(1, Math.min(5, state.scale * 45));
         if (inNet || sel) { // halo pulsante
-          var pr = rad * (2.3 + Math.sin(state.pulse * Math.PI * 2) * 0.55);
+          var pr = rad * (1.8 + Math.sin(state.pulse * Math.PI * 2) * 0.35);
           ctx.beginPath(); ctx.arc(s.x, s.y, pr, 0, 7);
           ctx.fillStyle = sel ? 'rgba(239,71,111,.32)' : 'rgba(255,209,102,.28)';
           ctx.fill();
@@ -762,7 +765,7 @@
           : pin.side === 'bottom' ? 'silver' : 'gold';
         var rr = sel ? rad * 1.25 : rad;
         if (simple && !sel && !inNet) {
-          (batches[kind] = batches[kind] || []).push([s.x, s.y, Math.max(1.6, rr)]);
+          (batches[kind] = batches[kind] || []).push([s.x, s.y, Math.max(1, Math.min(2.2, rr))]);
         } else {
           ctx.drawImage(padSprite(kind), s.x - rr, s.y - rr, rr * 2, rr * 2);
         }
@@ -778,7 +781,7 @@
           ctx.fillText(label, s.x + rad + 6, s.y - rad - 2);
         }
       });
-      var batchCols = { gold: '#f0c75e', silver: '#c7d2dd', gnd: '#4ade80', pwr: '#f87171' };
+      var batchCols = { gold: '#bfa05a', silver: '#9aa5b1', gnd: '#5a8a6c', pwr: '#a86a6a' };
       Object.keys(batches).forEach(function (kind) {
         ctx.beginPath();
         batches[kind].forEach(function (pt) { ctx.moveTo(pt[0] + pt[2], pt[1]); ctx.arc(pt[0], pt[1], pt[2], 0, 7); });
@@ -790,9 +793,9 @@
     b.nails.forEach(function (n) {
       if (!visibleSide(n.side)) return;
       var s = toScreen(n);
-      var big = n.radius && n.radius * state.scale > 9;
-      var rad = big ? Math.min(26, n.radius * state.scale)
-                    : Math.max(3, Math.min(6.5, state.scale * 90));
+      var big = n.radius && n.radius * state.scale > 7;
+      var rad = big ? Math.min(18, n.radius * state.scale * 0.8)
+                    : Math.max(1.2, Math.min(4.5, state.scale * 50));
       var inNet = state.selNet && n.net === state.selNet;
       ctx.beginPath(); ctx.arc(s.x, s.y, rad + 2.5, 0, 7);
       ctx.strokeStyle = inNet ? '#ffd166' : 'rgba(220,235,245,.75)';

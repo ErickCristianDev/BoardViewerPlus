@@ -1,8 +1,22 @@
 #!/usr/bin/env python3
-"""Gera build/icon.png (512x512): placa preta estilo BoardViewer clássico,
-componente com contorno vermelho, pinos em círculo e um pino vermelho.
-Sem imagem externa — tudo desenhado aqui com Pillow."""
-from PIL import Image, ImageDraw
+"""Gera build/icon.png (512x512) a partir da logo oficial
+(../assets/logo.webp — "Bv" com trilhas de circuito). Se a logo não
+existir, desenha o ícone fallback estilo BoardViewer clássico."""
+import os
+from PIL import Image
+
+_logo = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "logo.webp")
+if os.path.exists(_logo):
+    _img = Image.open(_logo).convert("RGBA")
+    # recorta o maior quadrado central e redimensiona p/ 512x512
+    _w, _h = _img.size
+    _m = min(_w, _h)
+    _img = _img.crop(((_w - _m) // 2, (_h - _m) // 2, (_w + _m) // 2, (_h + _m) // 2))
+    _img = _img.resize((512, 512), Image.LANCZOS)
+    os.makedirs("build", exist_ok=True)
+    _img.save("build/icon.png")
+    print("build/icon.png gerado da logo (512x512)")
+    raise SystemExit
 
 S = 512
 img = Image.new("RGBA", (S, S), (0, 0, 0, 255))
