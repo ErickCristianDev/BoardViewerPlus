@@ -28,18 +28,20 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
   seleção atual (componente com pinos/redes), o **checklist das
   alimentações com o que você mediu** e as notas — pronto p/ guardar
   junto do serviço ou mandar p/ cliente. Tudo gerado localmente
-- **🔎 Procurar boardview/esquemático dentro do app (v20)**: botão
-  **Procurar** na toolbar ou `Ctrl+K` — digite o modelo/código da
-  placa (ex.: LA-9981P, NM-A271) e a busca roda **no próprio app**
-  pela API pública do GitHub (repositórios + árvore de arquivos +
-  acervo-índice `vietluu2020/laptop-motherboard-schematics-boardview-bios-archive`),
-  listando arquivo, repositório e tamanho. **Baixar e abrir** baixa o
-  arquivo bruto com progresso e abre direto no visualizador, sem
-  navegador; PDF de esquemático abre em nova aba. Sem login a API tem
-  limite baixo de buscas/hora (o app avisa quando estoura) e a busca
-  de código do GitHub exige login, então nem todo arquivo público
-  aparece. Arquivos são de terceiros: confira origem/licença/revisão.
-  Histórico de buscas recentes salvo no navegador
+- **🔎 Procurar boardview/esquemático dentro do app (v21)**: botão
+  **Procurar** na toolbar ou `Ctrl+K` — busque pela **marca** (ex.:
+  `Acer` lista as placas do acervo) ou pelo código/modelo (ex.:
+  `Acer LA-4661P`, `LA-9981P`). A busca roda **no próprio app** em
+  todas as fontes públicas viáveis: **AcervoFS** (listagem por marca
+  + download direto `/baixar/<id>`), **Archive.org** (API + download
+  direto), **Enginerys** (API JSON pública com CORS; é índice, o
+  arquivo baixa no post do Telegram — o app avisa e abre o caminho
+  curto) e **GitHub** (API pública sem login, com limite baixo).
+  Resultado com download direto tem **Baixar e abrir** com progresso
+  e abre no visualizador sem navegador; PDF abre em nova aba. No app
+  desktop a busca usa uma ponte interna (hosts em lista branca) para
+  não esbarrar em CORS. Arquivos são de terceiros: confira
+  origem/licença/revisão. Histórico de buscas recentes no navegador
 - **ASC solto**: selecione/arraste `format.asc` + `pins.asc` (+ `nails.asc`)
   juntos, da mesma pasta, que a placa abre como um arquivo só
 - **Placa de demonstração embutida** — abre já carregada, dá pra testar sem arquivo
@@ -328,6 +330,34 @@ BoardViewerPlus/
 ```
 
 ## 📝 Changelog
+
+### v21 (busca em todas as fontes: AcervoFS, Enginerys, Archive.org, GitHub)
+- **Buscar só a marca agora funciona** (ex.: `Acer`): o GitHub quase
+  não tem boardview de notebook, então a busca passou a consultar
+  **todas as fontes públicas viáveis** dentro do app, com a fonte
+  identificada em cada resultado
+- **AcervoFS**: listagem pública por marca (`/boardview?marca=acer`,
+  280 arquivos Acer) parseada no app; código/modelo filtra varrendo
+  as páginas; **Baixar e abrir** usa o download direto
+  `/baixar/<id>`. Sem marca na busca, a marca achada pelo Enginerys
+  destrava o AcervoFS automaticamente
+- **Enginerys**: API JSON pública sem chave e com CORS
+  (`/api/search.json`), boardview + esquemático; como ele só indexa
+  posts do Telegram e não hospeda arquivo, o botão é **Abrir no
+  Telegram** com aviso claro — baixou, arrasta pra janela
+- **Archive.org**: busca + metadados pela API pública e download
+  direto de `archive.org/download/...`, abrindo no app
+- **GitHub** continua como fonte secundária; resultados ordenados
+  AcervoFS → Archive.org → Enginerys → GitHub, sem duplicar
+- **App desktop**: ponte interna segura (`desktop/preload.js` +
+  IPC com lista branca de hosts e teto de 80 MB) para a busca não
+  esbarrar em CORS; no navegador, fontes com CORS funcionam e o
+  AcervoFS pode bloquear (o app avisa). Erro 403 de download direto
+  orienta baixar pela página da fonte e arrastar o arquivo
+- Smoke real: `Acer` lista 40 arquivos do AcervoFS e o código
+  `LA-4661P` filtra certo; Enginerys e Archive.org respondendo, com
+  download direto do Archive.org conferido. Testes com mock das
+  quatro fontes em `test/file-search.test.js`; versão desktop 21.0.0
 
 ### v21 (exportação de bancada: PNG, PDF, relatório e CSVs)
 - **Painel Exportar** (botão na barra única, **Arquivo → Exportar…**,

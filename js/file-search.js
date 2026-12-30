@@ -239,12 +239,14 @@
     var m;
     while ((m = re.exec(String(html || ''))) !== null) {
       var code = stripTags(m[2]);
-      var mid = stripTags(m[3]);
+      var mid = stripTags(String(m[3]).replace(/<[^>]*$/, ''));
       if (!code) { // primeiro link do cartão é a imagem; código vem depois
         var alt = /alt="[^"]*?\b([A-Z0-9][A-Z0-9\-]{2,})\b[^"]*"/i.exec(m[2]);
         var inner = />\s*([^<]{2,60}?)\s*<\/a>/.exec(m[3]);
         code = (inner && stripTags(inner[1])) || (alt && alt[1]) || '';
       }
+      code = code.replace(/\s*acervofs\.com\.br\s*/i, ' ').trim();
+      if (brand) code = code.replace(new RegExp('^' + brand + '\\s+', 'i'), '');
       if (!code || code.length > 80 || seen[m[4]]) continue;
       var em = /\.([a-z0-9]{2,5})\b/i.exec(mid);
       var ext = em ? em[1].toLowerCase() : '';
@@ -435,7 +437,9 @@
         formatSize(result.size) + '; limite ' + formatSize(limit) + ').'));
     }
     return fetchFn(result.downloadUrl).then(function (res) {
-      if (!res.ok) throw new Error('Download falhou (HTTP ' + res.status + ').');
+      if (!res.ok) throw new Error('Download falhou (HTTP ' + res.status + ')' +
+        (res.status === 403 ? ' — a fonte bloqueou o download direto; ' +
+          'use "ver na fonte" e baixe por lá, depois arraste o arquivo pra janela.' : '.'));
       var total = Number(res.headers && res.headers.get &&
         res.headers.get('content-length')) || result.size || 0;
       if (total > limit) throw new Error('Arquivo muito grande (' +

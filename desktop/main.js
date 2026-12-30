@@ -122,7 +122,13 @@ ipcMain.handle('bv:fetch', async (_event, url) => {
     throw new Error('Host não permitido: ' + u.hostname);
   }
   const res = await fetch(u, {
-    headers: { 'User-Agent': 'BoardViewerPlus (busca de boardview)' },
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) ' +
+        'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36 ' +
+        'BoardViewerPlus',
+      ...(u.hostname === 'acervofs.com.br'
+        ? { Referer: 'https://acervofs.com.br/boardview' } : {}),
+    },
     redirect: 'follow',
   });
   const finalHost = new URL(res.url).hostname;
