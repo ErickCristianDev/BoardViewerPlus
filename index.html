@@ -74,7 +74,7 @@
         <button class="menu-item" type="button" data-power-view="diag" role="menuitem">Diagnóstico: LED de carga / sem vídeo<span class="menu-key">G</span></button>
         <button class="menu-item" type="button" data-focus-search role="menuitem">Buscar componente ou rede<span class="menu-key">Ctrl+F</span></button>
         <button class="menu-item" type="button" data-file-search role="menuitem">Procurar boardview…<span class="menu-key">Ctrl+K</span></button>
-        <button class="menu-item" type="button" data-bench role="menuitem">Bancada: caça-curto, medições e lista de troca<span class="menu-key">B</span></button>
+        <button class="menu-item" type="button" data-bench role="menuitem">Bancada: sequência de partida, caça-curto e medições<span class="menu-key">B</span></button>
         <button class="menu-item" type="button" data-compare role="menuitem">Comparar com outra placa (doadora/revisão)…<span class="menu-key">V</span></button>
         <button class="menu-item" type="button" data-audit role="menuitem">Auditoria do boardview (consistência do arquivo)<span class="menu-key">U</span></button>
         <button class="menu-item" type="button" data-note-action="edit" role="menuitem">Anotar seleção (nota de reparo)<span class="menu-key">N</span></button>
@@ -164,7 +164,7 @@
       <button class="tab active" id="tabParts" type="button">Componentes <span id="partCount"></span></button>
       <button class="tab" id="tabNets" type="button">Redes <span id="netCount"></span></button>
       <button class="tab" id="tabPower" type="button" title="Alimentações principais (P)">⚡ Aliment. <span id="powerCount"></span></button>
-      <button class="tab" id="tabBench" type="button" title="Bancada: caça-curto, medições, lista de troca/compra e caminho entre redes (B)">🔧 Bancada <span id="benchCount"></span></button>
+      <button class="tab" id="tabBench" type="button" title="Bancada: sequência de partida/plano de medição, caça-curto, medições, lista de troca/compra e caminho entre redes (B)">🔧 Bancada <span id="benchCount"></span></button>
       <button class="tab" id="tabNotes" type="button" title="Anotações de reparo desta placa (N anota a seleção)">◆ Notas <span id="noteCount"></span></button>
       <button class="tab" id="tabCompare" type="button" title="Comparar com outra placa: doadora ou outra revisão (V)">⇄ Comparar <span id="compareCount"></span></button>
       <button class="tab" id="tabAudit" type="button" title="Auditoria: consistência do arquivo boardview (U)">✓ Auditoria <span id="auditCount"></span></button>
@@ -244,6 +244,7 @@
           <li><kbd>P</kbd> alimentações principais · <kbd>Shift+P</kbd> mostrar/ocultar pinos · <kbd>Shift+F</kbd> filtro primárias/secundárias</li>
           <li><kbd>T</kbd> árvore de alimentações · <kbd>K</kbd> checklist de medição · <kbd>G</kbd> diagnóstico (LED de carga/sem vídeo)</li>
           <li><kbd>B</kbd> bancada · <kbd>V</kbd> comparar · <kbd>U</kbd> auditoria · <kbd>N</kbd> anotar seleção</li>
+          <li>Na <kbd>B</kbd>ancada: <strong>sequência de partida</strong> (entrada → ACIN/ACOK → primárias → enables → PGOOD → reset → clock → BIOS) com o próximo passo a medir; clicar num sinal (EN/PGOOD/PLTRST#…) mostra a ficha dele no Inspetor</li>
           <li><kbd>Alt+←</kbd>/<kbd>Alt+→</kbd> voltar/avançar seleção · <kbd>H</kbd> favoritar (★ fica salvo na placa)</li>
           <li><kbd>Shift+T</kbd> marcar componente na lista de troca/compra (ficha técnica no Inspetor, lista na Bancada)</li>
           <li><kbd>L</kbd> lista de redes · <kbd>Shift+K</kbd> componentes · <kbd>1</kbd>–<kbd>7</kbd> abas · <kbd>I</kbd> painel Inspetor</li>
@@ -509,6 +510,7 @@
 <script src="js/layout.js"></script>
 <script src="js/nav.js"></script>
 <script src="js/parts.js"></script>
+<script src="js/signals.js"></script>
 <script src="js/app.js"></script>
 <script src="js/file-search.js"></script>
 </body>

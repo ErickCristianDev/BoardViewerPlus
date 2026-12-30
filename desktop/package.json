@@ -172,5 +172,5 @@
     "dist:flatpak": "electron-builder --linux flatpak",
     "dist:rpm": "electron-builder --linux rpm"
   },
-  "version": "25.5.0"
+  "version": "25.6.0"
 }

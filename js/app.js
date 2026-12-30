@@ -1951,6 +1951,54 @@
     });
   }
 
+  /* ---------- sinais de controle (v25.06) ---------- */
+  function signalSectionHtml() {
+    var b = state.board;
+    if (!b || !state.selNet || !window.BoardSignals) return '';
+    if (state.railByNet[state.selNet]) return ''; // rail já tem ficha própria
+    var sig = window.BoardSignals.signalDetail(b, state.selNet,
+      state.rails.map(function (r) { return r.name; }));
+    if (!sig) return '';
+    var html = '<div class="part-sheet signal-sheet">' +
+      '<div class="part-sheet-head">📡 Sinal · ' + esc(sig.label) +
+      '<button type="button" class="btn part-swap-btn" id="signalBenchBtn" ' +
+      'title="Abrir na Bancada p/ registrar a medição deste sinal">📟 Medir</button></div>' +
+      '<div class="part-sheet-rows">' +
+      '<div><span>Função</span><strong>' + esc(sig.meaning) + '</strong></div>' +
+      '<div><span>Esperado</span><strong>' + esc(sig.expected) + '</strong></div>' +
+      '<div><span>Etapa</span><strong>' + esc(sig.stageLabel) + '</strong>' +
+      ' <span class="meta">· ativo em ' + esc(sig.activeLevel) + ' · ' +
+      sig.pinCount + ' pino(s)' +
+      (sig.testPoints.length ? ' · test point ' +
+        sig.testPoints.map(function (n) { return esc(n.probe); }).join(', ') : '') +
+      '</span></div></div>' +
+      '<ul class="part-sheet-notes"><li><strong>Se faltar:</strong> ' +
+      esc(sig.ifMissing) + '.</li><li><strong>Dica:</strong> ' +
+      esc(sig.tip) + '</li></ul>';
+    if (sig.related.length)
+      html += '<div class="part-sheet-sub">🔗 Sinais vizinhos (mesmos componentes)</div>' +
+        '<div class="path-chips">' + sig.related.map(function (r) {
+          return '<button type="button" class="chip" data-signal-net="' +
+            esc(r.net) + '" title="' + esc(r.label) + ' · via ' + esc(r.via) +
+            '">' + esc(r.net) + '</button>';
+        }).join('') + '</div>';
+    return html + '</div>';
+  }
+  function bindSignalSection(el) {
+    var btn = el.querySelector('#signalBenchBtn');
+    if (btn) btn.addEventListener('click', function () {
+      state.benchNet = state.selNet;
+      setTab('bench');
+      var input = document.querySelector('#benchInput');
+      if (input) input.focus();
+    });
+    el.querySelectorAll('[data-signal-net]').forEach(function (chip) {
+      chip.addEventListener('click', function () {
+        selectNet(chip.getAttribute('data-signal-net'), true);
+      });
+    });
+  }
+
   function renderDetails() {
     var el = $('details'), b = state.board;
     if (!b) { el.innerHTML = '<p class="muted">Abra um arquivo ou a placa demo.</p>'; return; }
@@ -2074,6 +2122,7 @@
         ' · posição ' + Math.round(pin.x) + ', ' + Math.round(pin.y) + '</p>';
     }
     html += partSheetHtml();
+    html += signalSectionHtml();
     var target = noteTarget();
     if (target && window.BoardNotes) {
       var existing = window.BoardNotes.get(state.notes, target.kind, target.label);
@@ -2095,6 +2144,7 @@
     el.innerHTML = html || '<p class="muted">Clique num componente ou pino da placa, ou busque pelo nome/rede. A tabela de pinos aparece aqui.</p>';
     bindNavSection(el);
     bindPartSheet(el);
+    bindSignalSection(el);
     syncNavButtons();
     el.querySelectorAll('[data-part]').forEach(function (chip) {
       chip.addEventListener('click', function () { selectPart(+chip.dataset.part, true, true); });
@@ -2469,7 +2519,12 @@
   }
   function expectedVoltsFor(net) {
     var rail = state.railByNet[net];
-    return rail && rail.voltage ? rail.voltage : null;
+    if (rail && rail.voltage) return rail.voltage;
+    if (window.BoardSignals) {
+      var sig = window.BoardSignals.classifySignal(net);
+      if (sig && sig.expectedVolts) return sig.expectedVolts;
+    }
+    return null;
   }
   function exportMeasurements() {
     var text = window.BoardBench.exportMeasurements(state.fileName, state.measurements,
@@ -2495,8 +2550,8 @@
           esc(r.name) + '</button>';
       }).join('');
     head.innerHTML =
-      '<p class="power-hint"><strong>🔧 Bancada</strong> — caça-curto, medições, ' +
-      'lista de troca/compra e caminho entre redes. Escolha o rail/rede em curto (ou clique numa rede da placa):</p>' +
+      '<p class="power-hint"><strong>🔧 Bancada</strong> — ' +
+      'sequência de partida (plano de medição), caça-curto, medições, lista de troca/compra e caminho entre redes. Escolha o rail/rede em curto (ou clique numa rede da placa):</p>' +
       '<div class="bench-chips">' + (railChips || '<span class="meta">sem rails detectados</span>') + '</div>';
     ul.appendChild(head);
     head.querySelectorAll('[data-bench-net]').forEach(function (btn) {
@@ -2506,6 +2561,81 @@
         setTab('bench');
       });
     });
+
+    // --- sequência de partida: plano de medição (v25.06) ---
+    if (window.BoardSignals) {
+      var SG = window.BoardSignals;
+      var seqRails = state.powerAnalysis ? state.powerAnalysis.sequence
+        : state.rails;
+      var plan = SG.buildPlan(state.board, seqRails,
+        state.measurements, state.powerChecks);
+      var prog = SG.planProgress(plan), nxt = SG.nextStep(plan);
+      var planTitle = document.createElement('li');
+      planTitle.className = 'bench-title';
+      planTitle.textContent = '🧭 Sequência de partida — plano de medição (' +
+        prog.done + '/' + prog.total + ')';
+      ul.appendChild(planTitle);
+      var planBox = document.createElement('li');
+      planBox.className = 'power-head';
+      planBox.innerHTML =
+        '<div class="plan-bar" role="progressbar" aria-valuenow="' + prog.percent +
+        '" aria-valuemin="0" aria-valuemax="100" title="' + prog.percent +
+        '% conferido"><span style="width:' + prog.percent + '%"></span></div>' +
+        '<p class="power-hint' + (nxt.blocked ? ' plan-blocked' : '') + '">' +
+        esc(nxt.message) + '</p>' +
+        '<div class="bench-chips">' +
+        (nxt.step ? '<button type="button" class="bench-chip" id="planGo">' +
+          '📍 Ir p/ ' + esc(nxt.step.name) + '</button>' : '') +
+        '<button type="button" class="bench-chip" id="planTxt">⬇ Plano (.txt)</button>' +
+        '<button type="button" class="bench-chip" id="planCopy">⧉ Copiar plano</button></div>' +
+        '<p class="power-hint">Ordem inferida pelos nomes (entrada → ACIN/ACOK ' +
+        '→ primárias → botão/EC → enables → secundárias → PGOOD → reset → ' +
+        'clock → BIOS). Registre as medições abaixo que o plano avança sozinho.</p>';
+      ul.appendChild(planBox);
+      var goStep = function (step) {
+        if (!step) return;
+        if (step.type === 'rail') selectRail(step.name);
+        else { state.benchNet = step.name; selectNet(step.name, true); }
+        setTab('bench');
+      };
+      var planGo = planBox.querySelector('#planGo');
+      if (planGo) planGo.addEventListener('click', function () { goStep(nxt.step); });
+      planBox.querySelector('#planTxt').addEventListener('click', function () {
+        downloadText((state.fileName || 'placa').replace(/\.[^.]+$/, '') +
+          '-plano-medicao.txt',
+          SG.exportPlan(state.fileName, plan, new Date().toLocaleString('pt-BR')));
+      });
+      planBox.querySelector('#planCopy').addEventListener('click', function () {
+        copyText(SG.exportPlan(state.fileName, plan,
+          new Date().toLocaleString('pt-BR')), 'Plano de medição');
+      });
+      var shownSteps = plan.filter(function (st) {
+        return !q || (st.name + ' ' + st.stageLabel).toLowerCase().indexOf(q) !== -1;
+      });
+      shownSteps.slice(0, 90).forEach(function (st) {
+        var li = document.createElement('li');
+        li.className = 'bench-meas plan-' + st.status +
+          (st.name === focusNet ? ' selected' : '');
+        var mark = st.status === 'ok' ? '✓' : st.status === 'fail' ? '✕'
+          : st.status === 'measured' ? '~' : '☐';
+        li.innerHTML = '<span class="bench-rank">' + st.step + '</span>' +
+          '<span class="bench-main"><strong>' + mark + ' ' + esc(st.name) +
+          '</strong> <span class="meta">' +
+          esc(st.type === 'signal' ? st.signal.label : 'alimentação') +
+          ' · ' + esc(st.stageLabel) + '</span><br><span class="meta">' +
+          'esperado ' + esc(st.expected) + ' · medir em ' + esc(st.where) +
+          ' · ' + esc(st.statusLabel) + '</span></span>';
+        li.title = 'Clique p/ localizar ' + st.name + ' na placa';
+        li.addEventListener('click', function () { goStep(st); });
+        ul.appendChild(li);
+      });
+      if (shownSteps.length > 90) {
+        var more = document.createElement('li');
+        more.innerHTML = '<span class="meta">Mostrando 90 de ' +
+          shownSteps.length + ' passos — filtre pela busca da lista.</span>';
+        ul.appendChild(more);
+      }
+    }
 
     // --- caça-curto ---
     var title = document.createElement('li');
@@ -2569,8 +2699,16 @@
       if (!entry) { toast('Não entendi a medição. Ex.: 3,3V, 0,4Ω, 0,45 diodo, OL.'); return; }
       saveMeasurements();
       var a = B.assess(entry.expected, B.entryMeasured(entry));
-      toast(target.label + ' = ' + B.fmtMeasured(B.entryMeasured(entry)) + ' — ' + a.label,
-        a.status === 'ok');
+      var sig = window.BoardSignals && target.net
+        ? window.BoardSignals.classifySignal(target.net) : null;
+      if (sig && entry.measKind === 'voltage') {
+        var sa = window.BoardSignals.assessSignal(sig, entry.value);
+        toast(target.label + ' = ' + B.fmtMeasured(B.entryMeasured(entry)) +
+          ' — ' + sa.label, sa.status === 'active');
+      } else {
+        toast(target.label + ' = ' + B.fmtMeasured(B.entryMeasured(entry)) + ' — ' + a.label,
+          a.status === 'ok');
+      }
       renderList();
     };
     if (target) {

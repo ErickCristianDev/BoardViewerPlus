@@ -15,6 +15,26 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
 
 ## ✨ Recursos
 
+- **🧭 Sequência de partida + sinais de controle (v25.06)**: a aba
+  **Bancada** abre com o **plano de medição da placa na ordem de
+  partida** — entrada → **ACIN/ACOK** → primárias always-on →
+  botão/EC → **enables (SUSP#/SUSC#/EN)** → secundárias →
+  **PGOOD/PWROK** → **reset (PLTRST#)** → **clock** → **BIOS/SPI** —
+  cruzando rails e sinais com as **medições e o checklist já
+  registrados**: barra de progresso, **“próximo a medir”** e, quando
+  uma etapa falha, **“a sequência parou aqui”** com o que conferir,
+  sem mandar medir depois do ponto morto. Cada passo mostra esperado,
+  onde medir (test point/componente) e clique localiza na placa;
+  plano exportável/copiável em **TXT**. Clicar num sinal (EN, PGOOD,
+  PLTRST#, SMBus/I2C, PWM/gate, feedback, PROCHOT#…) mostra a
+  **ficha do sinal** no Inspetor — função, nível ativo, esperado,
+  **se faltar** e dica de medição (incl. UGATE referenciado ao
+  PHASE, FB ≈0,6–0,8 V, CS# da BIOS) — com **sinais vizinhos** dos
+  mesmos componentes p/ seguir a cadeia EN → PGOOD → reset. Medição
+  registrada num sinal é avaliada pelo nível dele (reset preso,
+  proteção ativa…), não como rail. Classificação inferida pelo nome
+  da rede (`js/signals.js`): guia de bancada, não é o esquema
+
 - **🧾 Ficha técnica + substitutos + lista de troca (v25.05)**: ao
   selecionar um componente, o Inspetor mostra a **ficha da peça** —
   valor **decodificado** (`4R7` = 4,7 Ω, `10uF/25V`, código SMD
@@ -451,6 +471,7 @@ node test/view.test.js
 node test/layout.test.js
 node test/nav.test.js
 node test/parts.test.js
+node test/signals.test.js
 ```
 
 Eles cobrem BRD2, BVR1, BVR3, BDV/ASC (texto e codificado), BRD clássico
@@ -491,6 +512,7 @@ BoardViewerPlus/
 ├── js/layout.js        # painéis redimensionáveis/gaveta + janela desktop (também roda no Node)
 ├── js/nav.js           # histórico/favoritos/próximos/copiar pinout (também roda no Node)
 ├── js/parts.js         # ficha técnica/substitutos/lista de troca (também roda no Node)
+├── js/signals.js       # sinais de controle + sequência de partida/plano de medição (também roda no Node)
 ├── examples/           # exemplos .brd, .bvr, .cad, .kicad_pcb, EAGLE, .ipc e .pos
 ├── desktop/            # executável desktop (Electron + electron-builder)
 │   ├── main.js         #   janela nativa que abre o index.html
@@ -504,10 +526,42 @@ BoardViewerPlus/
 ├── test/export.test.js # testes da exportação (CSV/relatório/PDF)
 ├── test/view.test.js   # testes da rotação livre/flip/espelho
 ├── test/layout.test.js # testes dos painéis/janela (arrastar, gaveta, estado)
-└── test/parts.test.js  # testes da ficha técnica/substitutos/lista de troca
+├── test/parts.test.js  # testes da ficha técnica/substitutos/lista de troca
+└── test/signals.test.js # testes dos sinais/plano de medição
 ```
 
 ## 📝 Changelog
+
+### v25.06 (sequência de partida, sinais de controle e plano de medição)
+- **🧭 Plano de medição na Bancada** (`js/signals.js`, lógica pura):
+  rails e sinais de controle ordenados na sequência de partida
+  (entrada → ACIN/ACOK → LED → primárias → botão/EC → proteção →
+  enables → PWM/gate/feedback → secundárias → PGOOD → reset →
+  clock → BIOS/SPI → SMBus/I2C/wake → térmico), cruzados com o
+  registro de medições e o checklist das alimentações
+- **Próximo passo + ponto de parada**: barra de progresso, “próximo
+  a medir” (passo, esperado, onde medir) e, na primeira falha,
+  “a sequência parou aqui” com a causa provável — em vez de medir a
+  placa inteira no escuro. Passo clicável localiza na placa; plano
+  exportável/copiável em TXT com marcas ✓/✕/~/☐ por etapa
+- **📡 Ficha do sinal no Inspetor**: clicar numa rede de sinal
+  (ACIN/ACOK, EN, SUSP#/SUSC#, PGOOD, PLTRST#/RSMRST#, clock,
+  SPI/BIOS, SMBus/I2C, PWM/UGATE/LGATE, PHASE/BOOT, FB, PROCHOT#,
+  FAN…) mostra função, nível ativo (incl. convenção `#`), esperado,
+  o que a ausência indica e dica de medição; **sinais vizinhos** dos
+  mesmos componentes p/ seguir a cadeia e botão **📟 Medir** que
+  abre a Bancada já no sinal
+- **Medição avaliada pelo sinal**: registrar tensão num sinal usa a
+  régua dele (ativo/inativo, reset liberado/preso, proteção ativa,
+  nível intermediário suspeito; pulso/analógico avisa que o
+  multímetro em DC não confirma) e alimenta o plano na hora
+- Testes em `test/signals.test.js` (classificação sem falso
+  positivo tipo `CENTER`, ordem da sequência, vizinhos, avaliação,
+  plano/próximo passo/exportação) + smoke no Electron (Bancada →
+  plano → passo ACOK → ficha do sinal → medir 0 V → passo marcado
+  ✕) sem erro de console
+- Versão desktop 25.6.0 (numeração menor: 25.01, 25.02, 25.03,
+  25.04, 25.05, 25.06…)
 
 ### v25.05 (ficha técnica, substitutos e lista de troca/compra)
 - **🧾 Ficha técnica no Inspetor** (`js/parts.js`, lógica pura):

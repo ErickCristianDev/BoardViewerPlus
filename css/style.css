@@ -619,3 +619,13 @@ body[data-ui-theme="light"] .rotctl{background:rgba(255,255,255,.94)}
 .part-sheet-sub { font-weight: 600; margin: 12px 0 6px; }
 .part-test { font-size: 12.5px; line-height: 1.45; margin-bottom: 6px; }
 .part-sheet-hint { font-size: 12px; margin: 6px 0 0; }
+
+/* sinais de controle + plano de medição (v25.06) */
+.plan-bar{height:6px;background:var(--panel3,#333337);border:1px solid var(--border-soft);border-radius:2px;overflow:hidden;margin:2px 0 6px}
+.plan-bar span{display:block;height:100%;background:#35c26a;transition:width .2s}
+.plan-blocked{color:#f87171}
+.item-list li.plan-ok{border-left-color:#35c26a}
+.item-list li.plan-fail{border-left-color:#f87171}
+.item-list li.plan-measured{border-left-color:#ffb300}
+.item-list li.plan-pending{border-left-color:var(--border)}
+.signal-sheet{border-left:3px solid #4ec9b0}
