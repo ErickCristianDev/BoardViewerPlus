@@ -441,6 +441,37 @@ assert.throws(
   /EAGLE antigo \(binário/);
 console.log('EAGLE ok:', b.parts.length, 'partes,', b.pins.length, 'pinos, contorno', b.outline.length, 'pts');
 
+
+// IPC-D-356A (.ipc métrico): through, SMD topo/baixo, via, N/C, tooling 367 fora
+b = P.parseBoard(read('exemplo.ipc'), 'exemplo.ipc');
+assert.strictEqual(b.format, 'IPC-D-356');
+assert.strictEqual(b.parts.length, 4);
+assert.strictEqual(b.pins.length, 9);
+assert.strictEqual(b.parts[0].type, 'ThroughHole'); // 317
+assert.strictEqual(b.pins[0].net, '+19V');
+assert.strictEqual(b.pins[0].x, 5000);              // CUST 1: 0,001 mm = 1 µm
+assert.strictEqual(b.pins[0].side, 'both');         // A00
+assert.strictEqual(b.pins[2].side, 'top');          // A01
+assert.strictEqual(b.pins[2].radius, 500);          // pad 2000x1000 -> raio 500 µm
+assert.strictEqual(b.parts[2].side, 'bottom');      // R1 só com A02
+assert.strictEqual(b.pins[7].net, '');              // N/C vira rede vazia
+assert.strictEqual(b.nails.length, 1);              // VIA como test point
+assert.strictEqual(b.nails[0].net, 'GND');
+assert.strictEqual(b.outline.length, 4);            // caixa dos pinos (sem contorno no formato)
+// imperial (CUST 0): 0,0001" = 2,54 µm; detecção pelo conteúdo, sem extensão
+const ipcImperial = [
+  'C  IPC-D-356A Netlist',
+  'P  UNITS CUST 0',
+  '327VCC              U1    -1          A01X+010000Y+020000X0500Y0500R000 S1',
+  '327GND              U1    -2          A01X+010000Y+030000X0500Y0500R000 S1',
+  '999'
+].join('\n');
+b = P.parseBoard(ipcImperial, 'placa-sem-extensao');
+assert.strictEqual(b.format, 'IPC-D-356');
+assert.ok(Math.abs(b.pins[0].x - 25400) < 0.01);    // 1" em µm
+assert.ok(Math.abs(b.pins[0].y - 50800) < 0.01);    // 2" em µm
+console.log('IPC-D-356 ok: métrico, imperial, via, N/C e tooling fora');
+
 (async () => {
   // 1) FZ-zlib puro (dominante em campo), sem chave nenhuma
   const plainFZ = buildFZ(fzContent, fzDescr);

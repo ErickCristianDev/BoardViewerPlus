@@ -54,6 +54,11 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
 - **Novo formato KiCad (v13)**: abre `.kicad_pcb` direto — footprints
   com referência/valor/lado/rotação, pads com rede e tamanho, vias
   como test points e contorno `Edge.Cuts`; medir distância sai em mm
+- **Novo formato IPC-D-356A (v16)**: abre a netlist de teste elétrico
+  `.ipc`/`.d356` (KiCad, Altium, EAGLE…) — registros 317 (through) e
+  327 (SMD) com rede, referência-pino e coordenadas métricas ou
+  imperiais; vias viram test points, `N/C` fica sem rede e medir sai
+  em mm. Sem contorno/valor no formato: contorno é a caixa dos pinos
 - **Novo formato EAGLE (v15)**: abre o `.brd` em **XML do EAGLE 6+**
   direto — pacotes das bibliotecas embutidas, rotação e componente
   espelhado (`MR90` = lado de baixo), rede pelo `contactref`, vias
@@ -131,6 +136,7 @@ e implementamos no navegador todos os viáveis sem chave:
 | Allegro binário | `.brd` | binário proprietário Cadence | ❌ nem o OpenBoardView suporta — use o Allegro FREE Physical Viewer ou exporte p/ GenCAD |
 | EAGLE XML | `.brd` | `<eagle><drawing><board>` (EAGLE 6+): pacotes por biblioteca, `element` com `rot`/`MR`, `contactref`, contorno Dimension (camada 20) | ✅ testado |
 | KiCad | `.kicad_pcb` | S-expression `(kicad_pcb …)` em mm: `footprint`/`module`, `pad`, `via`, contorno `Edge.Cuts` (além dos formatos do OpenBoardView) | ✅ testado |
+| IPC-D-356 / 356A | `.ipc`, `.d356` | registros `317`/`327` de largura fixa + `P UNITS CUST` (1 = métrico 0,001 mm, 0 = imperial 0,0001"), acesso `A00/A01/A02+`, via como test point, `367` (fixação) ignorado | ✅ testado |
 | ASC solto | `.asc` | conjunto de arquivos (`format.asc`+`pins.asc`, `nails.asc` opcional) selecionados/arrastados juntos; aceita a variante codificada igual à do BDV | ✅ testado |
 
 ### 🔑 Arquivo .fz/.cae criptografado e a chave
@@ -158,7 +164,8 @@ explicando o motivo.
 
 Exemplos para testar estão na pasta [`examples/`](examples/):
 `exemplo.brd` (BRD2), `exemplo.bvr` (BVR3), `exemplo.cad` (GenCAD) e
-`exemplo.kicad_pcb` (KiCad) e `exemplo-eagle.brd` (EAGLE XML).
+`exemplo.kicad_pcb` (KiCad), `exemplo-eagle.brd` (EAGLE XML) e
+`exemplo.ipc` (IPC-D-356A métrico).
 
 ## ▶️ Como usar
 
@@ -227,6 +234,8 @@ KiCad (rotação, bottom, thru-hole, via, Edge.Cuts fora de ordem),
 EAGLE XML (rotação, espelhado MR90, thru-hole, via, Dimension fora
 de ordem, pacote homônimo em outra biblioteca, erros de .sch e de
 EAGLE binário antigo),
+IPC-D-356A (métrico e imperial, through/SMD topo e baixo, via,
+`N/C`, furo de fixação 367 fora, detecção pelo conteúdo),
 FZ-zlib (com/sem seção de descrição), FZ e CAE criptografados com RC6
 (chave de teste gerada no próprio teste, com paridade válida — não é
 chave de fabricante), os erros de chave ausente/inválida e os erros
@@ -244,7 +253,7 @@ BoardViewerPlus/
 ├── js/parser.js        # parser dos formatos (também roda no Node)
 ├── js/notes.js         # anotações de reparo por placa (também roda no Node)
 ├── js/app.js           # interface, canvas, busca, demo
-├── examples/           # exemplos .brd, .bvr, .cad, .kicad_pcb e EAGLE
+├── examples/           # exemplos .brd, .bvr, .cad, .kicad_pcb, EAGLE e .ipc
 ├── desktop/            # executável desktop (Electron + electron-builder)
 │   ├── main.js         #   janela nativa que abre o index.html
 │   ├── package.json    #   scripts start/dist e config do builder
@@ -255,6 +264,25 @@ BoardViewerPlus/
 ```
 
 ## 📝 Changelog
+
+### v16 (formato IPC-D-356A .ipc/.d356)
+- **Novo formato além dos do OpenBoardView**: a **netlist de teste
+  elétrico IPC-D-356/356A** (`.ipc`/`.d356`, exportada por KiCad,
+  Altium, EAGLE e cia. junto dos Gerbers) abre direto — parser
+  original em `js/parser.js`
+- Registros de largura fixa **317** (through-hole) e **327** (SMD):
+  rede das colunas 4–17, referência-pino (`U1 -14`), acesso
+  **A00** (dois lados) / **A01** (topo) / **A02+** (baixo), tamanho
+  do pad vira raio do pino; **vias viram test points**, rede `N/C`
+  fica vazia e **367** (furo de fixação) é ignorado
+- Unidades pelo `P UNITS CUST`: **1 = métrico** (0,001 mm) e
+  **0 = imperial** (0,0001"), tudo convertido para µm interno —
+  medir distância e coordenadas da barra de status saem em mm.
+  O formato não traz contorno nem valor do componente: contorno é
+  a caixa dos pinos, sem inventar dado
+- Exemplo `examples/exemplo.ipc` + testes (métrico, imperial,
+  detecção pelo conteúdo sem extensão); seletor de arquivo e textos
+  da interface atualizados, versão desktop 16.0.0
 
 ### v15 (formato EAGLE XML .brd)
 - **Novo formato além dos do OpenBoardView**: placa do **EAGLE**

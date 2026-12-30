@@ -16,6 +16,8 @@
  *   - CST binário (seções de peças/redes/CPad)         — .cst
  *   - KiCad (S-expression (kicad_pcb …), mm)           — .kicad_pcb
  *   - EAGLE XML 6+ (<eagle><drawing><board>, mm)       — .brd
+ *   - IPC-D-356/356A (317 through / 327 SMD, netlist
+ *     de teste elétrico, métrico ou imperial)         — .ipc/.d356
  *   - FZ/CAE (A!schema/S!dados separados por '!'): variante zlib pura
  *     (4 bytes LE + zlib) e variante RC6 criptografada (ASUS/ASRock),
  *     que exige a chave de 44 palavras do usuário — nenhuma chave é
@@ -921,6 +923,90 @@
     return board;
   }
 
+
+  /* ---------------- IPC-D-356 / IPC-D-356A (.ipc/.d356) ----------------
+   * Netlist de teste elétrico (bare-board test): registros de largura
+   * fixa 317 (through-hole) e 327 (SMD) com rede (colunas 4-17),
+   * referência-pino, acesso A00 (os dois lados)/A01 (topo)/A02+ (baixo
+   * numa placa de 2 camadas), coordenadas X/Y e tamanho do pad.
+   * P UNITS CUST 1 = métrico (unidade de 0,001 mm = 1 µm);
+   * CUST 0 (ou ausente) = imperial (0,0001" = 2,54 µm). Tudo vira µm
+   * interno, então medir mostra mm. Registros VIA viram test points,
+   * 367 (furo de fixação sem rede) é ignorado e rede "N/C" vira vazia.
+   * O formato não traz contorno nem valor: contorno = caixa dos pinos. */
+  function parseIPC356(text) {
+    var board = emptyBoard('IPC-D-356');
+    var metric = /P\s+UNITS\s+(?:CUST\s+1|MM|METRIC)/i.test(text);
+    var scale = metric ? 1 : 2.54; // unidade do arquivo -> µm
+    function coord(v) {
+      var n = parseFloat(v);
+      if (v.indexOf('.') !== -1) return n * (metric ? 1000 : 25400);
+      return n * scale;
+    }
+    var partByName = {};
+    text.split(/\r?\n/).forEach(function (raw) {
+      var line = raw.replace(/\s+$/, '');
+      var m = line.match(/^3(17|27|67)/);
+      if (!m || m[1] === '67') return; // 367 = tooling hole, sem rede
+      var through = m[1] === '17';
+      var net = line.slice(3, 17).trim();
+      if (net === 'N/C') net = '';
+      var rest = line.slice(17);
+      var cm = rest.match(/X([+-]?\d+(?:\.\d+)?)Y([+-]?\d+(?:\.\d+)?)/);
+      if (!cm) return;
+      var x = coord(cm[1]), y = coord(cm[2]);
+      var head = rest.slice(0, cm.index);
+      var access = head.match(/A(\d{2})/);
+      var side = through || !access || access[1] === '00' ? 'both'
+        : access[1] === '01' ? 'top' : 'bottom';
+      var size = rest.slice(cm.index + cm[0].length)
+        .match(/^X(\d+(?:\.\d+)?)Y(\d+(?:\.\d+)?)/);
+      var radius = size ? Math.min(coord(size[1]), coord(size[2])) / 2 : 0;
+      // referência e pino: "U1    -14" (ou "U1-14"); furo/acesso fora
+      var clean = head.replace(/[DS]\d{4}[PNU]?/g, ' ')
+        .replace(/A\d{2}/g, ' ').replace(/\bM\b/g, ' ');
+      var toks = clean.trim().split(/\s+/).filter(Boolean);
+      var ref = toks[0] || '', pin = '';
+      if (toks[1]) pin = toks[1].replace(/^-/, '');
+      else if (ref.indexOf('-') > 0) {
+        var cut = ref.lastIndexOf('-');
+        pin = ref.slice(cut + 1); ref = ref.slice(0, cut);
+      }
+      if (!ref || /^VIA$/i.test(ref)) {
+        board.nails.push({ probe: 'VIA', x: x, y: y, net: net, side: side });
+        return;
+      }
+      var part = partByName[ref];
+      if (!part) {
+        part = { name: ref, side: 'top', type: 'SMD', p1: null, p2: null,
+                 value: '', _top: 0, _bottom: 0, _through: false, _idx: board.parts.length };
+        partByName[ref] = part;
+        board.parts.push(part);
+      }
+      if (through) part._through = true;
+      if (side === 'top') part._top++;
+      if (side === 'bottom') part._bottom++;
+      board.pins.push({
+        x: x, y: y, net: net, side: side, name: pin,
+        part: part._idx, radius: radius
+      });
+    });
+    board.parts.forEach(function (part) {
+      part.side = part._bottom > part._top ? 'bottom' : 'top';
+      part.type = part._through ? 'ThroughHole' : 'SMD';
+      delete part._top; delete part._bottom; delete part._through; delete part._idx;
+    });
+    outlineFromPins(board, 1000);
+    return board;
+  }
+  function looksLikeIPC356(text, ext) {
+    var records = (text.match(/^3(?:17|27)/gm) || []).length;
+    if (records < 2) return false;
+    return ext === 'ipc' || ext === 'd356' || ext === '356' ||
+      /P\s+UNITS\s+CUST/i.test(text) || /^C\s+IPC-D-356/im.test(text) ||
+      /^999\s*$/m.test(text);
+  }
+
   /* ---------------- CST binário ---------------- */
   function parseCST(bytes) {
     var board = emptyBoard('CST');
@@ -1293,7 +1379,8 @@
     if ((text.indexOf('(kicad_pcb') !== -1 || /<eagle[\s>]/.test(text)) && u8) // UTF-8 (rede com acento)
       text = new TextDecoder('utf-8').decode(u8);
     var board = null;
-    if (/<eagle[\s>]/.test(text)) board = parseEagle(text);
+    if (looksLikeIPC356(text, ext)) board = parseIPC356(text);
+    else if (/<eagle[\s>]/.test(text)) board = parseEagle(text);
     else if (text.indexOf('(kicad_pcb') !== -1) board = parseKiCad(text);
     else if (text.indexOf('BVRAW_FORMAT_3') !== -1) board = parseBVR3(text);
     else if (text.indexOf('BVRAW_FORMAT_1') !== -1) board = parseBVR1(text);
@@ -1314,7 +1401,7 @@
     if (!board) throw new Error('Formato não reconhecido. Suportados: BRD/BRD2 (.brd), ' +
       'BVR1/BVR3 (.bvr), BDV/ASC (.bv) e ASC solto (format.asc+pins.asc juntos), ' +
       'GenCAD e CAD (.cad), AD Protel/Altium ASCII (.pcb), ' +
-      'CST (.cst), KiCad (.kicad_pcb), EAGLE XML (.brd) e FZ/CAE (.fz/.cae, criptografado exige a chave nas configurações).');
+      'CST (.cst), KiCad (.kicad_pcb), EAGLE XML (.brd), IPC-D-356 (.ipc/.d356) e FZ/CAE (.fz/.cae, criptografado exige a chave nas configurações).');
     return finish(board);
   }
 
@@ -1360,7 +1447,7 @@
               parseBVR3: parseBVR3, parseBDV: parseBDV, decodeBDV: decodeBDV,
               parseASCSet: parseASCSet,
               parseBRD: parseBRD, decodeBRD: decodeBRD, parseCAD: parseCAD,
-              parseGenCAD: parseGenCAD, parseAD: parseAD, parseCST: parseCST, parseKiCad: parseKiCad, parseEagle: parseEagle,
+              parseGenCAD: parseGenCAD, parseAD: parseAD, parseCST: parseCST, parseKiCad: parseKiCad, parseEagle: parseEagle, parseIPC356: parseIPC356,
               parseFZ: parseFZ, parseFZAsync: parseFZAsync, parseFZText: parseFZText,
               parseFZKey: parseFZKey, checkFZKey: checkFZKey,
               fzRc6Crypt: fzRc6Crypt };
