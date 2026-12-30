@@ -140,9 +140,10 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
   velocidade e direção do zoom, zoom no cursor e largura/visibilidade
   dos painéis. Tudo aplica na hora, fica **salvo no navegador**
   (`localStorage`) e tem **Restaurar padrões**
-- **Casca de aplicativo desktop (v10)**: barra de título com menus
-  **Arquivo / Exibir / Ferramentas / Ajuda**, toolbar de ícones
-  compacta, painéis acopláveis e recolhíveis (Navegador à esquerda,
+- **Casca de aplicativo desktop (v10, barra única na v20)**: **uma
+  barra só no topo** com logo, menus **Arquivo / Exibir / Ferramentas /
+  Ajuda**, ícones principais, nome do arquivo e menu **⋯** de exibição,
+  painéis acopláveis e recolhíveis (Navegador à esquerda,
   Inspetor à direita) e barra de status inferior — tema escuro
   neutro estilo VS Code/Photoshop, sem cara de site
 - Painel esquerdo com abas **Componentes / Redes / Aliment. / ◆ Notas**, busca
@@ -312,6 +313,20 @@ BoardViewerPlus/
 ```
 
 ## 📝 Changelog
+
+### v20 (barra única no topo)
+- **Uma barra só no topo da janela** (antes eram duas: título/menus +
+  toolbar): logo, nome do app, menus **Arquivo/Exibir/Ferramentas/Ajuda**,
+  ícones principais (abrir, procurar, virar, girar, enquadrar, medir,
+  alimentações, buscar e configurações), nome do arquivo e menu **⋯**
+  com os toggles de exibição (rótulos, pinos, outro lado, ratsnest,
+  caminho da alimentação, mira) e o seletor de **Estilo** — tudo numa
+  faixa compacta de programa profissional, ganhando altura útil para a placa
+- Em **tela estreita** os itens menos usados recolhem sozinhos
+  (demo/CSV/Chave FZ, depois girar/enquadrar, depois procurar/medir e o
+  nome do arquivo) e continuam acessíveis pelos menus e atalhos —
+  nenhuma função ou atalho foi removido
+- Versão desktop 20.0.0
 
 ### v20 (busca de esquemático dentro do app, baixar e abrir)
 - **Busca reformulada**: nada de abrir navegador — o painel

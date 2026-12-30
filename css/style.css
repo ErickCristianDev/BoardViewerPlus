@@ -6,7 +6,7 @@
   --border:#3e3e42; --border-soft:#2b2b2e;
   --text:#cccccc; --text-strong:#f0f0f0; --muted:#9d9d9d; --faint:#6e6e6e;
   --accent:#4ec9b0; --accent-dim:#2d7a68; --sel:#094771; --sel-border:#0e639c;
-  --danger:#f48771; --gold:#d7ba7d; --radius:3px; --panel-left-w:264px; --panel-right-w:288px; --input-bg:#3c3c3c; --hover:#2a2d2e;
+  --danger:#f48771; --gold:#d7ba7d; --radius:3px; --topbar-h:44px; --panel-left-w:264px; --panel-right-w:288px; --input-bg:#3c3c3c; --hover:#2a2d2e;
 }
 *{box-sizing:border-box}
 html,body{height:100%}
@@ -22,19 +22,20 @@ button{font:inherit;color:inherit}
 ::-webkit-scrollbar-thumb:hover{background:#4f4f4f}
 *{scrollbar-width:thin;scrollbar-color:#424242 transparent}
 
-/* ===== Barra de título + menus ===== */
-.titlebar{height:32px;flex:none;display:flex;align-items:center;gap:8px;padding:0 10px;
-  background:var(--panel2);border-bottom:1px solid var(--border-soft);user-select:none}
-.logo{width:18px;height:18px;border-radius:3px;display:block;flex:none}
-.app-name{font-size:12.5px;color:var(--text-strong);white-space:nowrap}
+/* ===== Barra ÚNICA do topo (v20): logo + menus + ferramentas numa faixa só ===== */
+.topbar{height:var(--topbar-h);flex:none;display:flex;align-items:center;gap:4px;padding:0 8px;
+  background:var(--panel2);border-bottom:1px solid var(--border-soft);user-select:none;min-width:0}
+.logo{width:22px;height:22px;border-radius:3px;display:block;flex:none}
+.app-name{font-size:12.5px;color:var(--text-strong);white-space:nowrap;margin-right:2px}
 .app-name strong{color:var(--accent);font-weight:600}
-.menubar{display:flex;align-items:stretch;height:100%;margin-left:6px}
+.menubar{display:flex;align-items:stretch;height:100%;flex:none}
 .menu{position:relative;display:flex}
-.menu-btn{background:none;border:0;padding:0 10px;font-size:12.5px;color:var(--text);cursor:pointer}
+.menu-btn{background:none;border:0;padding:0 8px;font-size:12.5px;color:var(--text);cursor:pointer;white-space:nowrap}
 .menu-btn:hover,.menu-btn.open{background:var(--panel3);color:var(--text-strong)}
 .menu-drop{position:absolute;top:100%;left:0;min-width:264px;padding:4px 0;z-index:80;
   background:var(--panel2);border:1px solid var(--border);box-shadow:0 6px 18px rgba(0,0,0,.45)}
 .menu-drop[hidden]{display:none}
+.menu-drop-right{left:auto;right:0;min-width:230px}
 .menu-item{display:flex;align-items:center;gap:8px;width:100%;padding:5px 14px 5px 28px;position:relative;
   background:none;border:0;text-align:left;font-size:12.5px;color:var(--text);cursor:pointer;white-space:nowrap}
 .menu-item:hover{background:var(--sel);color:#fff}
@@ -43,33 +44,45 @@ button{font:inherit;color:inherit}
 .menu-item .tick{position:absolute;left:9px;width:12px;text-align:center;color:var(--accent);font-size:11px}
 .menu-item:hover .tick{color:#fff}
 .menu-sep{height:1px;background:var(--border);margin:4px 0}
-.title-file{margin-left:auto;color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;
-  text-overflow:ellipsis;max-width:44vw;font-variant-numeric:tabular-nums}
-
-/* ===== Toolbar de ícones ===== */
-.toolbar{flex:none;display:flex;align-items:center;gap:2px;padding:4px 8px;flex-wrap:wrap;
-  background:var(--panel);border-bottom:1px solid var(--border-soft);user-select:none}
-.tool{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
-  min-width:46px;height:40px;padding:3px 5px;background:none;border:1px solid transparent;border-radius:var(--radius);
-  color:var(--text);cursor:pointer;font-size:10px;line-height:1.1}
+.title-file{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis;max-width:26vw;font-variant-numeric:tabular-nums;margin-left:6px}
+.toolbar{display:flex;align-items:center;gap:1px;flex:none;min-width:0}
+.tool{display:inline-flex;align-items:center;justify-content:center;gap:4px;
+  width:32px;height:32px;padding:0;background:none;border:1px solid transparent;border-radius:var(--radius);
+  color:var(--text);cursor:pointer;font-size:10px;line-height:1.1;flex:none}
 .tool .ico{width:17px;height:17px;flex:none}
+.tool .tool-label{display:none}
 .tool:hover{background:var(--panel3);border-color:var(--border)}
 .tool:active{background:#3a3d41}
 .tool.primary{color:var(--text-strong)}
 .tool.primary .ico{color:var(--accent)}
 .tool.active{background:var(--sel);border-color:var(--sel-border);color:#fff}
-.tool.wide{flex-direction:row;gap:5px;font-size:12px;min-width:64px}
+.tool.wide{width:auto;padding:0 7px;font-size:12px}
 .tool.wide .ico{width:15px;height:15px}
-.sep{width:1px;height:30px;background:var(--border);margin:0 5px;flex:none}
-.toolbar-spacer{flex:1;min-width:8px}
-.check{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--muted);
-  padding:4px 6px;border-radius:var(--radius);cursor:pointer;white-space:nowrap}
-.check:hover{background:var(--panel3);color:var(--text)}
+.sep{width:1px;height:24px;background:var(--border);margin:0 5px;flex:none}
+.toolbar-spacer{flex:1;min-width:4px}
+.topbar-more{height:100%;flex:none}
+.more-btn{font-size:16px;padding:0 7px}
+.more-checks{display:flex;flex-direction:column;padding:4px 6px;gap:1px}
+.check{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text);
+  padding:5px 8px;border-radius:var(--radius);cursor:pointer;white-space:nowrap}
+.check:hover{background:var(--panel3);color:var(--text-strong)}
 .check input{accent-color:var(--sel-border);margin:0;width:13px;height:13px}
-.theme-pick{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);white-space:nowrap}
+.theme-pick{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text);white-space:nowrap;padding:6px 8px}
 .theme-pick select{background:var(--panel2);color:var(--text);border:1px solid var(--border);
-  border-radius:var(--radius);padding:3px 5px;font-size:12px;outline:none;cursor:pointer}
+  border-radius:var(--radius);padding:3px 5px;font-size:12px;outline:none;cursor:pointer;flex:1}
 .theme-pick select:focus{border-color:var(--sel-border)}
+/* tela estreita: recolhe o menos usado (continua nos menus Arquivo/Exibir/Ferramentas) */
+@media (max-width:1240px){ .tool-secondary{display:none} }
+@media (max-width:1080px){ .app-name{display:none} .title-file{max-width:18vw} }
+@media (max-width:920px){ .tool-narrow-hide{display:none} .menu-btn{padding:0 6px} }
+@media (max-width:720px){
+  .tool-tiny-hide{display:none}
+  .title-file{display:none}
+  .menu-btn{padding:0 5px;font-size:12px}
+  .topbar{padding:0 4px;gap:2px}
+  .sep{margin:0 3px}
+}
 
 /* ===== Layout / painéis acopláveis ===== */
 .layout{flex:1;display:grid;grid-template-columns:var(--panel-left-w) minmax(0,1fr) var(--panel-right-w);min-height:0}
@@ -247,12 +260,11 @@ kbd{background:var(--panel3);border:1px solid var(--border);border-bottom-width:
   .layout{grid-template-columns:0 minmax(0,1fr) min(var(--panel-right-w),248px)}
   body.hide-right .layout{grid-template-columns:0 minmax(0,1fr) 0}
   .panel.left{display:none}
-  body.show-left-mobile .panel.left{display:flex;position:fixed;left:0;top:72px;bottom:24px;width:min(var(--panel-left-w),86vw);z-index:70;
+  body.show-left-mobile .panel.left{display:flex;position:fixed;left:0;top:var(--topbar-h);bottom:24px;width:min(var(--panel-left-w),86vw);z-index:70;
     box-shadow:8px 0 24px rgba(0,0,0,.45)}
   .title-file{max-width:26vw}
   .hud{display:none}
   .statusbar span:first-child{min-width:0}
-  .check{display:none}
 }
 
 /* ===== Notas de reparo (v12) ===== */
@@ -300,13 +312,12 @@ body[data-ui-theme="light"].classic .stage{background:#000}
 body[data-ui-theme="light"] .drop-card{background:rgba(255,255,255,.94)}
 body[data-ui-theme="light"] .hud,body[data-ui-theme="light"] .zoomctl button{background:rgba(255,255,255,.94)}
 body[data-ui-theme="light"] ::-webkit-scrollbar-thumb{background:#b8bfc9;border-color:var(--panel)}
-body.density-compact .tool{height:34px;min-width:42px}
-body.density-compact .toolbar{padding:2px 6px}
+body.density-compact{--topbar-h:38px}
+body.density-compact .tool{width:28px;height:28px}
 body.density-compact .item-list li{padding:2px 7px}
 body.density-compact .panel-scroll{gap:5px;padding:6px}
-body.density-compact .titlebar{height:28px}
-body.density-comfortable .tool{height:46px;min-width:52px}
-body.density-comfortable .toolbar{padding:6px 10px}
+body.density-comfortable{--topbar-h:50px}
+body.density-comfortable .tool{width:36px;height:36px}
 body.density-comfortable .item-list li{padding:7px 9px}
 body.density-comfortable .panel-scroll{gap:11px;padding:11px}
 body.density-comfortable .tab{padding:9px 2px}

@@ -2323,7 +2323,7 @@
     }
   });
 
-  // ===== v10: casca de aplicativo (menus, painéis recolhíveis, ajuda) =====
+  // ===== casca de aplicativo: barra única do topo (v20), menus, painéis, ajuda =====
   var openMenuBtn = null;
   function closeMenus() {
     document.querySelectorAll('.menu-drop').forEach(function (d) { d.hidden = true; });
@@ -2379,7 +2379,7 @@
     });
   });
   document.addEventListener('click', function (e) {
-    if (!e.target.closest('.menubar')) closeMenus();
+    if (!e.target.closest('.menubar,.topbar-more')) closeMenus();
   });
   document.querySelectorAll('[data-action]').forEach(function (item) {
     item.addEventListener('click', function () {
