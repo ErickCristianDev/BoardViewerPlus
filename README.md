@@ -14,6 +14,8 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
 ## ✨ Recursos
 
 - **Abrir arquivo** pelo botão ou **arrastando e soltando** na página
+- **ASC solto**: selecione/arraste `format.asc` + `pins.asc` (+ `nails.asc`)
+  juntos, da mesma pasta, que a placa abre como um arquivo só
 - **Placa de demonstração embutida** — abre já carregada, dá pra testar sem arquivo
 - Desenho em **canvas**: contorno da placa, componentes com rótulo, pinos e test points (nails)
 - **Zoom** com a roda do mouse (centrado no cursor), botões +/− e teclas
@@ -76,7 +78,7 @@ e implementamos no navegador todos os viáveis sem chave:
 | FZ / CAE criptografado | `.fz`, `.cae` | mesmo container, mas o arquivo inteiro é cifrado com **RC6** (ASUS/ASRock) | ✅ testado com chave sintética — exige a **sua** chave de 44 palavras (ver abaixo); nenhuma chave vem embutida |
 | XZZPCB | `.xzz`, `.pcb` | criptografado **DES**, exige a chave XZZ | ❌ sem a chave não abre |
 | Allegro binário | `.brd` | binário proprietário Cadence | ❌ nem o OpenBoardView suporta — use o Allegro FREE Physical Viewer ou exporte p/ GenCAD |
-| ASC solto | `.asc`, `.bom` | conjunto de arquivos (`format.asc`+`pins.asc`+`nails.asc`) na mesma pasta | ⚠️ abra a versão combinada `.bv` (BDV), que já suportamos |
+| ASC solto | `.asc` | conjunto de arquivos (`format.asc`+`pins.asc`, `nails.asc` opcional) selecionados/arrastados juntos; aceita a variante codificada igual à do BDV | ✅ testado |
 
 ### 🔑 Arquivo .fz/.cae criptografado e a chave
 
@@ -121,6 +123,40 @@ python3 -m http.server 8000
 **Opção 3 — GitHub Pages:** ative em *Settings → Pages → Deploy from a branch*
 (branch `main`, pasta raiz) e acesse a URL gerada.
 
+## 💻 Executável desktop
+
+Também tem versão **desktop** (Electron), com a mesma interface da web
+numa janela própria, menu **Arquivo → Abrir arquivo de placa** (Ctrl+O)
+e arrastar-e-soltar funcionando igual.
+
+**Baixar pronto:** na aba
+[**Releases**](https://github.com/ErickCristianDev/BoardViewerPlus/releases)
+do GitHub:
+
+- **Windows:** `BoardViewerPlus Setup … .exe` (instalador) ou o
+  `BoardViewerPlus … .exe` portátil (não instala, só abrir)
+- **Linux:** `BoardViewerPlus-… .AppImage` (dê permissão de execução e abra)
+- **macOS:** `BoardViewerPlus-… .dmg`
+
+> Os executáveis são gerados automaticamente pelo **GitHub Actions**
+> (`.github/workflows/release.yml`) quando uma tag `v*` é publicada
+> (ou ao rodar o workflow manualmente em *Actions → Executáveis
+> desktop → Run workflow*). Se ainda não houver Release, é porque
+> nenhuma tag foi publicada ainda — nesse caso, builde localmente:
+
+**Buildar localmente** (precisa de Node.js 20+):
+
+```bash
+cd desktop
+npm install
+npm start        # abre o app em modo desenvolvimento
+npm run dist     # gera o executável do seu sistema em desktop/dist/
+```
+
+Os comandos `dist:win`, `dist:linux` e `dist:mac` geram para um
+sistema específico (o build de cada sistema é feito, de preferência,
+rodando naquele sistema — é o que o Actions faz, um job por sistema).
+
 ## 🧪 Testes
 
 O parser tem testes automatizados (Node, sem dependências):
@@ -130,7 +166,8 @@ node test/parser.test.js
 ```
 
 Eles cobrem BRD2, BVR1, BVR3, BDV/ASC (texto e codificado), BRD clássico
-(texto e codificado), CAD, GenCAD, AD Protel/Altium ASCII, CST binário,
+(texto e codificado), CAD, GenCAD, AD Protel/Altium ASCII, CST binário, ASC solto (com/sem `nails.asc`, codificado e conjunto
+incompleto com erro guiando),
 FZ-zlib (com/sem seção de descrição), FZ e CAE criptografados com RC6
 (chave de teste gerada no próprio teste, com paridade válida — não é
 chave de fabricante), os erros de chave ausente/inválida e os erros
@@ -146,10 +183,35 @@ BoardViewerPlus/
 ├── js/parser.js        # parser dos formatos (também roda no Node)
 ├── js/app.js           # interface, canvas, busca, demo
 ├── examples/           # arquivos de exemplo .brd, .bvr e .cad
+├── desktop/            # executável desktop (Electron + electron-builder)
+│   ├── main.js         #   janela nativa que abre o index.html
+│   ├── package.json    #   scripts start/dist e config do builder
+│   └── build/icon.png  #   ícone do app (gerado por make-icon.py)
+├── .github/workflows/release.yml  # builda e publica os executáveis
 └── test/parser.test.js # testes do parser
 ```
 
 ## 📝 Changelog
+
+### v7 (ASC solto)
+- Novo formato: **ASC solto** — placas que vêm como `format.asc` +
+  `pins.asc` (+ `nails.asc` opcional) na mesma pasta agora abrem
+  selecionando ou arrastando os arquivos juntos (botão Abrir aceita
+  vários arquivos; a variante codificada igual à do BDV também abre).
+  Arquivos extras da pasta (ex.: `parts.asc`) são ignorados, e abrir
+  um `.asc` do conjunto sozinho mostra o erro explicando que é pra
+  selecionar juntos. Com isso, todos os formatos que o OpenBoardView
+  lê e que são viáveis sem chave estão cobertos
+
+### v6 (executável desktop)
+- Nova versão **desktop** em `desktop/` (Electron, código original):
+  janela nativa com a mesma interface web, menu Arquivo → Abrir
+  (Ctrl+O), sem `nodeIntegration` (página isolada, como no navegador)
+  e ícone próprio no estilo BoardViewer clássico
+- **GitHub Actions** (`.github/workflows/release.yml`): ao publicar
+  uma tag `v*` ou rodar manualmente, builda Windows (instalador NSIS
+  + portátil `.exe`), Linux (`.AppImage`) e macOS (`.dmg`) e anexa
+  os executáveis na Release do GitHub
 
 ### v5.1 (bolinhas menores)
 - Círculos dos pinos ~35% menores no estilo clássico, como no

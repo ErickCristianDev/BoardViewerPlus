@@ -257,6 +257,62 @@ assert.throws(() => P.parseBoard(new Uint8Array(allegro)), /Allegro/);
 console.log('Erros honestos (FZ/CAE/XZZ/Allegro) ok');
 console.log('Todos os testes v2 passaram ✔');
 
+// ---------- v7: ASC solto (format.asc + pins.asc [+ nails.asc]) ----------
+const ascFormat = [skip, '0 0', '10 0', '10 6', '0 6'].join('\n');
+const ascPins = [skip,
+  'Part U1 (T)',
+  '1 1 1.2 1.2 1 GND 0',
+  '2 2 2.8 2.8 1 VCC3V3 0',
+  'Part R1 (B)',
+  '3 1 4.1 1.7 2 VCC3V3 0'
+].join('\n');
+const ascNails = [Array(7).fill('linha ignorada').join('\n'),
+  '1 1.2 1.2 0 A1 (T) 0 GND',
+  '2 4.1 1.7 0 B2 (B) 0 VCC3V3'
+].join('\n');
+// nomes com caixa/pasta variados + arquivo extra ignorado
+b = P.parseASCSet([
+  { name: 'FORMAT.ASC', text: ascFormat },
+  { name: 'placa/pins.asc', text: ascPins },
+  { name: 'nails.asc', text: ascNails },
+  { name: 'parts.asc', text: 'não é necessário p/ desenhar' }
+]);
+assert.strictEqual(b.format, 'ASC solto (format+pins+nails)');
+assert.strictEqual(b.outline.length, 4);
+assert.strictEqual(b.parts.length, 2);
+assert.strictEqual(b.pins.length, 3);
+assert.strictEqual(b.pins[2].side, 'bottom');
+assert.strictEqual(b.nails.length, 2);
+assert.strictEqual(b.nails[0].net, 'GND');
+assert.strictEqual(b.nails[1].side, 'bottom');
+console.log('ASC solto (3 arquivos) ok');
+// sem nails.asc e na forma de mapa nome -> texto
+b = P.parseASCSet({ 'format.asc': ascFormat, 'pins.asc': ascPins });
+assert.strictEqual(b.format, 'ASC solto (format+pins)');
+assert.strictEqual(b.nails.length, 0);
+assert.strictEqual(b.pins.length, 3);
+console.log('ASC solto (sem nails) ok');
+// conjunto incompleto: erro claro nomeando o que faltou
+assert.throws(
+  () => P.parseASCSet([{ name: 'format.asc', text: ascFormat }]),
+  e => e.code === 'ASC_SET_INCOMPLETE' && /faltou pins\.asc/.test(e.message));
+// um .asc do conjunto sozinho orienta a selecionar juntos
+assert.throws(
+  () => P.parseBoard(ascPins, 'pins.asc'),
+  e => e.code === 'ASC_SET_INCOMPLETE' && /juntos/.test(e.message));
+console.log('ASC solto incompleto: erro guiando ok');
+// variante codificada (mesma codificação do BDV), arquivo a arquivo
+b = P.parseASCSet([
+  { name: 'format.asc', bytes: encodeBDV(ascFormat) },
+  { name: 'pins.asc', bytes: encodeBDV(ascPins) },
+  { name: 'nails.asc', bytes: encodeBDV(ascNails) }
+]);
+assert.strictEqual(b.parts.length, 2);
+assert.strictEqual(b.pins.length, 3);
+assert.strictEqual(b.nails.length, 2);
+console.log('ASC solto codificado ok');
+console.log('Todos os testes v7 (ASC solto) passaram ✔');
+
 // ---------- v3: FZ/CAE (zlib puro + RC6 com chave do usuário) ----------
 const zlib = require('zlib');
 const fzContent = [

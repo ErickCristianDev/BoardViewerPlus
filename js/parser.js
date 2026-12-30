@@ -6,6 +6,8 @@
  *   - BVR1  (BVRAW_FORMAT_1, <<Layout>>/<<Pin>>)      — .bvr
  *   - BVR3  (BVRAW_FORMAT_3, PART_NAME/PIN_...)       — .bvr
  *   - BDV/ASC (<<format.asc>>/<<pins.asc>>, c/ decode)— .bv / .bdv
+ *   - ASC solto (format.asc + pins.asc [+ nails.asc] juntos,
+ *     via parseASCSet)                               — .asc
  *   - BRD clássico (str_length:/var_data:/Format:/Parts:/Pins:/Nails:,
  *     incl. variante codificada)                       — .brd
  *   - CAD (###Panel Added, COMP/C_PIN/NET/N_VIA)       — .cad
@@ -261,6 +263,70 @@
       }
     });
     return board;
+  }
+
+  /* ---------------- ASC solto (conjunto de arquivos) ----------------
+   * Algumas placas vêm como arquivos separados na mesma pasta:
+   * format.asc (contorno) + pins.asc (componentes/pinos) e, quando
+   * existe, nails.asc (test points). É o mesmo conteúdo das seções do
+   * BDV combinado, só que em arquivos próprios — então juntamos as
+   * seções com os marcadores e reusamos o parseBDV.
+   * Aceita [{name, text|bytes}, ...] ou { 'format.asc': text, ... }.
+   * Arquivos com outros nomes são ignorados (parts.asc/nets.asc, por
+   * exemplo, não são necessários para desenhar a placa). */
+  var ASC_SET_NAMES = ['format.asc', 'pins.asc', 'nails.asc'];
+  function ascBaseName(name) {
+    return String(name || '').split(/[\\/]/).pop().toLowerCase();
+  }
+  function parseASCSet(files) {
+    var list = [];
+    if (Array.isArray(files)) list = files;
+    else if (files && typeof files === 'object')
+      list = Object.keys(files).map(function (k) { return { name: k, text: files[k] }; });
+    var byName = {};
+    list.forEach(function (f) {
+      var base = ascBaseName(f && f.name);
+      if (ASC_SET_NAMES.indexOf(base) === -1) return;
+      var raw = f.text != null ? f.text : f.bytes;
+      var bytes = typeof raw === 'string' ? null
+        : (raw instanceof Uint8Array ? raw : new Uint8Array(raw || []));
+      byName[base] = {
+        text: typeof raw === 'string' ? raw
+          : new TextDecoder('latin1').decode(bytes),
+        bytes: bytes
+      };
+    });
+    var missing = ['format.asc', 'pins.asc'].filter(function (n) { return !byName[n]; });
+    if (missing.length) {
+      var err = new Error('Conjunto ASC incompleto: faltou ' + missing.join(' e ') +
+        '. Selecione format.asc e pins.asc juntos (e nails.asc, se tiver) ' +
+        'na mesma pasta — um arquivo .asc sozinho não traz a placa inteira.');
+      err.code = 'ASC_SET_INCOMPLETE';
+      throw err;
+    }
+    // Variante codificada (mesma codificação do BDV): se o pins.asc não
+    // tem nenhum "Part", tenta decodificar cada arquivo e só aceita se
+    // o "Part" aparecer — sem fingir suporte ao que não decodificou.
+    if (!/^Part\b/m.test(byName['pins.asc'].text) && byName['pins.asc'].bytes) {
+      var decodedPins = new TextDecoder('latin1')
+        .decode(decodeBDV(byName['pins.asc'].bytes));
+      if (/^Part\b/m.test(decodedPins)) {
+        ASC_SET_NAMES.forEach(function (n) {
+          if (byName[n] && byName[n].bytes)
+            byName[n].text = new TextDecoder('latin1').decode(decodeBDV(byName[n].bytes));
+        });
+      }
+    }
+    var combined = ASC_SET_NAMES.filter(function (n) { return byName[n]; })
+      .map(function (n) {
+        // remove um marcador que já venha no arquivo, p/ não duplicar a seção
+        var body = byName[n].text.replace(new RegExp('^\\s*<<' +
+          n.replace('.', '\\.') + '>>\\s*$', 'm'), '');
+        return '<<' + n + '>>\n' + body;
+      }).join('\n');
+    var board = parseBDV(combined);
+    board.format = 'ASC solto (format+pins' + (byName['nails.asc'] ? '+nails' : '') + ')';
+    return finish(board);
   }
 
 
@@ -885,8 +951,17 @@
     else if (text.indexOf('GENCAD') !== -1 && text.indexOf('$HEADER') !== -1) board = parseGenCAD(text);
     else if (text.indexOf('|KIND=Protel_Advanced_PCB') !== -1 && text.indexOf('Binary') === -1) board = parseAD(text);
     else if (text.indexOf('###Panel Added') !== -1 && text.indexOf('C_PIN') !== -1) board = parseCAD(text);
+    if (!board && ASC_SET_NAMES.indexOf(ascBaseName(fileName)) !== -1) {
+      // um .asc do conjunto sozinho: orienta a selecionar os arquivos juntos
+      var ascErr = new Error('“' + ascBaseName(fileName) + '” é só uma parte do ' +
+        'conjunto ASC. Selecione format.asc e pins.asc juntos (e nails.asc, ' +
+        'se tiver) — com Ctrl/Cmd+clique, ou arrastando os três de uma vez.');
+      ascErr.code = 'ASC_SET_INCOMPLETE';
+      throw ascErr;
+    }
     if (!board) throw new Error('Formato não reconhecido. Suportados: BRD/BRD2 (.brd), ' +
-      'BVR1/BVR3 (.bvr), BDV/ASC (.bv), GenCAD e CAD (.cad), AD Protel/Altium ASCII (.pcb), ' +
+      'BVR1/BVR3 (.bvr), BDV/ASC (.bv) e ASC solto (format.asc+pins.asc juntos), ' +
+      'GenCAD e CAD (.cad), AD Protel/Altium ASCII (.pcb), ' +
       'CST (.cst) e FZ/CAE (.fz/.cae, criptografado exige a chave nas configurações).');
     return finish(board);
   }
@@ -931,6 +1006,7 @@
   var api = { parseBoard: parseBoard, parseBoardAsync: parseBoardAsync,
               parseBRD2: parseBRD2, parseBVR1: parseBVR1,
               parseBVR3: parseBVR3, parseBDV: parseBDV, decodeBDV: decodeBDV,
+              parseASCSet: parseASCSet,
               parseBRD: parseBRD, decodeBRD: decodeBRD, parseCAD: parseCAD,
               parseGenCAD: parseGenCAD, parseAD: parseAD, parseCST: parseCST,
               parseFZ: parseFZ, parseFZAsync: parseFZAsync, parseFZText: parseFZText,

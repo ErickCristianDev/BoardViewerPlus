@@ -159,7 +159,7 @@
   }
   function fmtDist(a, b) {
     var d = Math.hypot(a.x - b.x, a.y - b.y);
-    var scaled = /BVR|BDV|CAD|GenCAD/.test(state.board.format); // unidades ~µm
+    var scaled = /BVR|BDV|ASC|CAD|GenCAD/.test(state.board.format); // unidades ~µm
     if (scaled) return (d / 1000).toFixed(2) + ' mm (' + Math.round(d) + ' un.)';
     if (/^(FZ|CAE)$/.test(state.board.format)) // coordenadas em thou
       return (d * 0.0254).toFixed(2) + ' mm (' + Math.round(d) + ' thou)';
@@ -619,7 +619,7 @@
 
   function fmtCoord(v) {
     if (!state.board) return '—';
-    if (/BVR|BDV|CAD|GenCAD/.test(state.board.format)) return (v / 1000).toFixed(2) + ' mm';
+    if (/BVR|BDV|ASC|CAD|GenCAD/.test(state.board.format)) return (v / 1000).toFixed(2) + ' mm';
     if (/^(FZ|CAE)$/.test(state.board.format)) return (v * 0.0254).toFixed(2) + ' mm';
     return Math.round(v) + ' un.';
   }
@@ -936,6 +936,39 @@
     });
   }
 
+  // Vários arquivos de uma vez: o caso real é o conjunto ASC solto
+  // (format.asc + pins.asc [+ nails.asc] na mesma pasta). Sem nenhum
+  // .asc do conjunto, abre o primeiro e avisa que os outros ficaram.
+  var ASC_SET = ['format.asc', 'pins.asc', 'nails.asc'];
+  function openFiles(files) {
+    files = Array.prototype.slice.call(files || []);
+    if (!files.length) return;
+    var asc = files.filter(function (f) {
+      return ASC_SET.indexOf(f.name.toLowerCase()) !== -1;
+    });
+    if (!asc.length) {
+      if (files.length > 1)
+        toast('Você soltou ' + files.length + ' arquivos: abri o primeiro (' +
+          files[0].name + '). Para abrir vários juntos, só o conjunto ASC ' +
+          '(format.asc + pins.asc + nails.asc).', true);
+      openFile(files[0]);
+      return;
+    }
+    Promise.all(asc.map(function (f) {
+      return f.arrayBuffer().then(function (buf) {
+        return { name: f.name, bytes: new Uint8Array(buf) };
+      });
+    })).then(function (parts) {
+      var board = window.BoardParser.parseASCSet(parts);
+      var label = asc.map(function (f) { return f.name; }).join(' + ');
+      pendingFile = null;
+      loadBoard(board, label);
+      toast('Conjunto ASC aberto: ' + label + ' (' + board.format + ')', true);
+    }).catch(function (e) {
+      toast('Não consegui abrir o conjunto ASC: ' + e.message);
+    });
+  }
+
   function setSide(side) {
     state.side = side;
     $('sideLabel').textContent = side === 'top' ? 'Topo' : 'Baixo';
@@ -944,7 +977,7 @@
 
   /* ---------- eventos ---------- */
   $('fileInput').addEventListener('change', function (e) {
-    if (e.target.files[0]) openFile(e.target.files[0]);
+    openFiles(e.target.files);
     e.target.value = '';
   });
   $('demoBtn').addEventListener('click', function () {
@@ -1054,8 +1087,8 @@
     document.addEventListener(ev, function (e) { e.preventDefault(); document.body.classList.remove('dragover'); });
   });
   document.addEventListener('drop', function (e) {
-    var f = e.dataTransfer.files && e.dataTransfer.files[0];
-    if (f) openFile(f);
+    if (e.dataTransfer.files && e.dataTransfer.files.length)
+      openFiles(e.dataTransfer.files);
   });
 
   // pan / zoom / clique
