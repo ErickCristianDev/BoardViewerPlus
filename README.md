@@ -80,6 +80,16 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
   atrapalha clique, seleção nem medição. Liga/desliga na tecla `C`,
   no menu **Exibir → Mira do cursor** ou no checkbox **Mira** da toolbar
 - **Barra de status**: coordenadas do mouse em mm, zoom %, lado atual e seleção
+- **⚙ Configurações da interface (v14)**: painel profissional em
+  **Ferramentas → Configurações**, botão **Config.** ou `Ctrl+,` —
+  tema da interface (escuro, preto clássico ou claro), estilo da
+  placa, densidade e fonte (11/12/13), tamanho dos pinos
+  (pequeno/médio/grande + slider), espessura dos contornos,
+  mostrar/ocultar nomes, números, serigrafia, ratsnest, mira, outro
+  lado e notas, cores de seleção/rede/mira (presets + cor livre),
+  velocidade e direção do zoom, zoom no cursor e largura/visibilidade
+  dos painéis. Tudo aplica na hora, fica **salvo no navegador**
+  (`localStorage`) e tem **Restaurar padrões**
 - **Casca de aplicativo desktop (v10)**: barra de título com menus
   **Arquivo / Exibir / Ferramentas / Ajuda**, toolbar de ícones
   compacta, painéis acopláveis e recolhíveis (Navegador à esquerda,
@@ -235,6 +245,30 @@ BoardViewerPlus/
 ```
 
 ## 📝 Changelog
+
+### v14 (configurações e opções de interface)
+- **Painel de Configurações profissional** (Ferramentas →
+  Configurações, botão Config. na toolbar, `Ctrl+,` ou `,`): diálogo
+  em seções — Aparência, Desenho da placa, Cores de destaque e
+  Zoom e painéis — no mesmo visual de aplicativo desktop
+- **Aparência**: tema da interface escuro profissional, preto
+  clássico ou claro; estilo da placa integrado ao seletor existente
+  (clássico/verde/azul/preta/vermelha/roxa); densidade
+  compacta/normal/confortável e fonte 11/12/13
+- **Desenho**: slider de tamanho dos pinos com presets
+  pequeno/médio/grande, espessura dos contornos e
+  mostrar/ocultar nomes, números dos pinos, pinos, serigrafia,
+  ratsnest, caminho da alimentação, mira, outro lado e marcadores
+  de notas (sincronizado com toolbar e menu Exibir)
+- **Cores**: seleção, rede destacada e mira com presets e cor
+  personalizada, aplicadas de verdade no canvas clássico e colorido
+- **Zoom e painéis**: velocidade da roda, inverter zoom, zoom
+  centrado no cursor (ou no centro), mostrar/ocultar painéis e
+  largura ajustável dos dois lados
+- Preferências **persistidas em `localStorage`**
+  (`boardviewerplus.prefs`, com migração do estilo salvo antes),
+  validadas/limitadas ao carregar e com **Restaurar padrões**;
+  smoke test no Electron conferiu abrir, aplicar, salvar e resetar
 
 ### v13 (formato KiCad .kicad_pcb)
 - **Novo formato além dos do OpenBoardView**: placa do **KiCad**

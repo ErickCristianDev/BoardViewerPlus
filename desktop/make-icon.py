@@ -33,15 +33,61 @@ def save_icons(img):
           f"({', '.join(str(s[0]) for s in ICO_SIZES)}) gerados")
 
 
+def trim_white_border(img):
+    """Remove a borda/margem branca em volta do quadrado verde da logo,
+    deixando-a full-bleed (logo maior, ocupando todo o ícone).
+
+    1. Detecta o bbox do conteúdo não-branco e recorta.
+    2. Os cantos arredondados deixam triângulos brancos: preenche só o
+       branco conectado às bordas (flood fill) com o verde escuro da
+       borda do quadrado — o branco interno das letras não é tocado.
+    3. Recorta o maior quadrado central, sem distorcer.
+    """
+    import numpy as np
+    from scipy import ndimage
+
+    rgb = img.convert("RGB")
+    a = np.asarray(rgb).astype(int)
+    mask = a.min(axis=2) < 240  # conteúdo não-branco
+    ys, xs = np.where(mask)
+    x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
+    a = a[y0:y1, x0:x1]
+    mask = mask[y0:y1, x0:x1]
+
+    # verde escuro de referência: mediana dos pixels de conteúdo
+    # próximos às bordas do recorte
+    edge = np.zeros_like(mask)
+    edge[:8, :] = edge[-8:, :] = True
+    edge[:, :8] = edge[:, -8:] = True
+    ref = np.median(a[edge & mask], axis=0).astype(int)
+
+    # branco conectado às bordas -> verde de referência
+    white = ~mask
+    labels, _ = ndimage.label(white)
+    border_labels = set(np.unique(np.concatenate(
+        [labels[0, :], labels[-1, :], labels[:, 0], labels[:, -1]]))) - {0}
+    fill = np.isin(labels, list(border_labels))
+    a[fill] = ref
+
+    out = Image.fromarray(a.astype("uint8")).convert("RGBA")
+    w, h = out.size
+    m = min(w, h)
+    out = out.crop(((w - m) // 2, (h - m) // 2, (w + m) // 2, (h + m) // 2))
+    print(f"borda branca removida: recorte {x1-x0}x{y1-y0}, "
+          f"quadrado final {m}x{m}, verde de preenchimento {tuple(ref)}")
+    return out
+
+
 def from_logo():
     logo = os.path.join(HERE, "..", "assets", "logo.webp")
     if not os.path.exists(logo):
         return False
     img = Image.open(logo).convert("RGBA")
-    # recorta o maior quadrado central (logo já é 1600x1600)
-    w, h = img.size
-    m = min(w, h)
-    img = img.crop(((w - m) // 2, (h - m) // 2, (w + m) // 2, (h + m) // 2))
+    img = trim_white_border(img)
+    # salva a logo recortada full-bleed como fonte reutilizável
+    full = os.path.join(HERE, "..", "assets", "logo-full.png")
+    img.save(full)
+    print("assets/logo-full.png salvo (sem borda branca)")
     save_icons(img)
     print("ícones gerados da logo oficial")
     return True

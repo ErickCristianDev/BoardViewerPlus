@@ -22,6 +22,213 @@
     notes: {}, notesKey: '', pinByLabel: {} // anotações de reparo (v12)
   };
 
+
+  /* ---------- configurações / preferências (v14) ---------- */
+  var PREF_DEFAULTS = {
+    uiTheme: 'dark', boardTheme: 'classic', density: 'normal', fontSize: 13,
+    pinScale: 1, outlineWidth: 1,
+    showLabels: true, showPinNumbers: true, showPins: true, showSilk: true,
+    showRatsnest: true, showPowerPath: true, showCrosshair: true,
+    showOther: false, showNotes: true,
+    selColor: '#ff2020', netColor: '#ffd166', crossColor: '#ffffff',
+    zoomSpeed: 1, invertZoom: false, zoomCursor: true,
+    showLeft: true, showRight: true, panelLeftWidth: 264, panelRightWidth: 288
+  };
+  var prefs = {};
+  function clampNum(v, lo, hi, fallback) {
+    v = parseFloat(v);
+    return isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback;
+  }
+  function sanitizePrefs(raw) {
+    var out = {}, k;
+    for (k in PREF_DEFAULTS) out[k] = PREF_DEFAULTS[k];
+    if (raw && typeof raw === 'object') {
+      for (k in PREF_DEFAULTS)
+        if (Object.prototype.hasOwnProperty.call(raw, k)) out[k] = raw[k];
+    }
+    if (['dark', 'classic', 'light'].indexOf(out.uiTheme) < 0) out.uiTheme = 'dark';
+    if (['classic', 'green', 'blue', 'black', 'red', 'purple'].indexOf(out.boardTheme) < 0)
+      out.boardTheme = 'classic';
+    if (['compact', 'normal', 'comfortable'].indexOf(out.density) < 0) out.density = 'normal';
+    out.fontSize = [11, 12, 13].indexOf(parseInt(out.fontSize, 10)) >= 0
+      ? parseInt(out.fontSize, 10) : 13;
+    out.pinScale = clampNum(out.pinScale, 0.6, 1.8, 1);
+    out.outlineWidth = clampNum(out.outlineWidth, 0.5, 2.5, 1);
+    out.zoomSpeed = clampNum(out.zoomSpeed, 0.4, 2.5, 1);
+    out.panelLeftWidth = Math.round(clampNum(out.panelLeftWidth, 200, 380, 264));
+    out.panelRightWidth = Math.round(clampNum(out.panelRightWidth, 220, 420, 288));
+    ['showLabels', 'showPinNumbers', 'showPins', 'showSilk', 'showRatsnest',
+     'showPowerPath', 'showCrosshair', 'showOther', 'showNotes', 'invertZoom',
+     'zoomCursor', 'showLeft', 'showRight'].forEach(function (key) {
+      out[key] = !!out[key];
+    });
+    ['selColor', 'netColor', 'crossColor'].forEach(function (key) {
+      if (!/^#[0-9a-f]{6}$/i.test(String(out[key]))) out[key] = PREF_DEFAULTS[key];
+      out[key] = String(out[key]).toLowerCase();
+    });
+    return out;
+  }
+  function loadPrefs() {
+    var raw = null;
+    try { raw = JSON.parse(localStorage.getItem('boardviewerplus.prefs') || 'null'); }
+    catch (e) { raw = null; }
+    if (!raw) { // migra o estilo de placa salvo nas versões anteriores
+      try {
+        var old = localStorage.getItem('boardviewerplus.style');
+        if (old) raw = { boardTheme: old };
+      } catch (e) { /* sem localStorage */ }
+    }
+    prefs = sanitizePrefs(raw);
+  }
+  function savePrefs() {
+    try {
+      localStorage.setItem('boardviewerplus.prefs', JSON.stringify(prefs));
+      localStorage.setItem('boardviewerplus.style', prefs.boardTheme);
+    } catch (e) { /* vale só nesta sessão */ }
+    var saved = $('prefsSaved');
+    if (saved) saved.textContent = 'Salvo automaticamente ✓';
+  }
+  function hexA(hex, alpha) {
+    var n = parseInt(String(hex).slice(1), 16);
+    return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' +
+      (n & 255) + ',' + alpha + ')';
+  }
+  var CHECK_PREFS = {
+    showLabels: 'showLabels', showPins: 'showPins', showOther: 'showOther',
+    showRatsnest: 'showRatsnest', showPowerPath: 'showPowerPath',
+    showCrosshair: 'showCrosshair', showPinNumbers: 'showPinNumbers',
+    showSilk: 'showSilk', showNotes: 'showNotes'
+  };
+  function applyPrefs(redraw) {
+    prefs = sanitizePrefs(prefs);
+    state.theme = prefs.boardTheme;
+    document.body.dataset.uiTheme = prefs.uiTheme;
+    document.body.classList.toggle('classic', prefs.boardTheme === 'classic');
+    document.body.classList.toggle('density-compact', prefs.density === 'compact');
+    document.body.classList.toggle('density-comfortable', prefs.density === 'comfortable');
+    document.body.style.fontSize = prefs.fontSize + 'px';
+    document.documentElement.style.setProperty('--panel-left-w', prefs.panelLeftWidth + 'px');
+    document.documentElement.style.setProperty('--panel-right-w', prefs.panelRightWidth + 'px');
+    document.body.classList.toggle('hide-left', !prefs.showLeft);
+    document.body.classList.toggle('hide-right', !prefs.showRight);
+    Object.keys(CHECK_PREFS).forEach(function (id) {
+      var box = $(id);
+      if (box) box.checked = !!prefs[CHECK_PREFS[id]];
+    });
+    var themeSel = $('boardTheme');
+    if (themeSel) themeSel.value = prefs.boardTheme;
+    state.crosshair = !!prefs.showCrosshair;
+    canvas.classList.toggle('crosshair-on', state.crosshair);
+    syncPrefsUI();
+    if (typeof syncMenuChecks === 'function') syncMenuChecks();
+    if (redraw !== false) { resize(); drawCrosshair(); }
+  }
+  function setPref(key, value) {
+    prefs[key] = value;
+    if (key === 'showCrosshair') prefs.showCrosshair = !!value;
+    savePrefs();
+    applyPrefs(true);
+  }
+  function fmtPrefValue(key, v) {
+    if (key === 'panelLeftWidth' || key === 'panelRightWidth') return Math.round(v) + ' px';
+    return String(Math.round(v * 100) / 100).replace('.', ',') + '×';
+  }
+  function syncPrefsUI() {
+    document.querySelectorAll('[data-pref]').forEach(function (el) {
+      var key = el.getAttribute('data-pref');
+      if (el.type === 'checkbox') el.checked = !!prefs[key];
+      else el.value = prefs[key];
+    });
+    document.querySelectorAll('[data-output]').forEach(function (el) {
+      var key = el.getAttribute('data-output');
+      el.textContent = fmtPrefValue(key, prefs[key]);
+    });
+    document.querySelectorAll('[data-segment]').forEach(function (group) {
+      var key = group.getAttribute('data-segment');
+      group.querySelectorAll('button').forEach(function (btn) {
+        btn.classList.toggle('active', String(prefs[key]) === btn.getAttribute('data-value'));
+      });
+    });
+    document.querySelectorAll('[data-preset]').forEach(function (btn) {
+      btn.classList.toggle('active',
+        Math.abs(prefs[btn.getAttribute('data-preset')] -
+          parseFloat(btn.getAttribute('data-value'))) < 0.001);
+    });
+    document.querySelectorAll('[data-color-pref]').forEach(function (group) {
+      var key = group.getAttribute('data-color-pref');
+      group.querySelectorAll('.swatch').forEach(function (btn) {
+        btn.classList.toggle('active',
+          btn.getAttribute('data-value').toLowerCase() === prefs[key]);
+      });
+    });
+  }
+  var COLOR_PRESETS = ['#ff2020', '#ff7a00', '#ffd166', '#35c26a',
+                       '#00cfff', '#4daafc', '#c39bff', '#ffffff'];
+  function initPrefsUI() {
+    document.querySelectorAll('[data-color-pref]').forEach(function (group) {
+      var key = group.getAttribute('data-color-pref');
+      COLOR_PRESETS.forEach(function (color) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'swatch';
+        btn.style.background = color;
+        btn.setAttribute('data-value', color);
+        btn.title = color;
+        btn.setAttribute('aria-label', 'Usar cor ' + color);
+        btn.addEventListener('click', function () { setPref(key, color); });
+        group.appendChild(btn);
+      });
+    });
+    document.querySelectorAll('[data-pref]').forEach(function (el) {
+      var key = el.getAttribute('data-pref');
+      el.addEventListener(el.type === 'range' || el.type === 'color' ? 'input' : 'change',
+        function () {
+          var v = el.type === 'checkbox' ? el.checked
+            : el.type === 'range' ? parseFloat(el.value) : el.value;
+          setPref(key, v);
+        });
+    });
+    document.querySelectorAll('[data-segment]').forEach(function (group) {
+      var key = group.getAttribute('data-segment');
+      group.querySelectorAll('button').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var v = btn.getAttribute('data-value');
+          setPref(key, key === 'fontSize' ? parseInt(v, 10) : v);
+        });
+      });
+    });
+    document.querySelectorAll('[data-preset]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        setPref(btn.getAttribute('data-preset'), parseFloat(btn.getAttribute('data-value')));
+      });
+    });
+    function openPrefs() {
+      closeMenus();
+      syncPrefsUI();
+      $('prefsModal').hidden = false;
+      var first = $('prefsModal').querySelector('button,select,input');
+      if (first) first.focus();
+    }
+    function closePrefs() { $('prefsModal').hidden = true; }
+    window.__openPrefs = openPrefs;
+    $('prefsBtn').addEventListener('click', openPrefs);
+    document.querySelectorAll('[data-prefs]').forEach(function (item) {
+      item.addEventListener('click', openPrefs);
+    });
+    $('closePrefsBtn').addEventListener('click', closePrefs);
+    $('closePrefsTopBtn').addEventListener('click', closePrefs);
+    $('prefsModal').addEventListener('click', function (e) {
+      if (e.target === $('prefsModal')) closePrefs();
+    });
+    $('resetPrefsBtn').addEventListener('click', function () {
+      prefs = sanitizePrefs(null);
+      savePrefs();
+      applyPrefs(true);
+      toast('Configurações restauradas para o padrão.', true);
+    });
+  }
+  loadPrefs();
+
   /* ---------- placa de demonstração ---------- */
   function demoBoard() {
     var parts = [], pins = [];
@@ -332,7 +539,7 @@
     var x = Math.round(m.x) + 0.5, y = Math.round(m.y) + 0.5;
     crossCtx.save();
     // guias finas atravessando a área do canvas (alinhamento)
-    crossCtx.strokeStyle = 'rgba(235,235,235,.38)';
+    crossCtx.strokeStyle = hexA(prefs.crossColor, .38);
     crossCtx.lineWidth = 1;
     crossCtx.beginPath();
     crossCtx.moveTo(0, y); crossCtx.lineTo(r.width, y);
@@ -340,7 +547,7 @@
     crossCtx.stroke();
     // cruz central mais clara, como o + da imagem do BoardViewer
     var arm = 11;
-    crossCtx.strokeStyle = 'rgba(255,255,255,.92)';
+    crossCtx.strokeStyle = hexA(prefs.crossColor, .92);
     crossCtx.beginPath();
     crossCtx.moveTo(x - arm, y); crossCtx.lineTo(x + arm, y);
     crossCtx.moveTo(x, y - arm); crossCtx.lineTo(x, y + arm);
@@ -356,6 +563,7 @@
   }
   function setCrosshair(on) {
     state.crosshair = !!on;
+    prefs.showCrosshair = state.crosshair; savePrefs(); syncPrefsUI();
     var box = $('showCrosshair');
     if (box) box.checked = state.crosshair;
     canvas.classList.toggle('crosshair-on', state.crosshair);
@@ -482,7 +690,7 @@
         if (!visibleSide(pin.side)) return;
         var s = toScreen(pin);
         if (s.x < -30 || s.y < -30 || s.x > r.width + 30 || s.y > r.height + 30) return;
-        var rad = Math.max(2.5, Math.min(8, state.scale * 65));
+        var rad = Math.max(2.5, Math.min(8, state.scale * 65)) * prefs.pinScale;
         ctx.beginPath(); ctx.arc(s.x, s.y, rad, 0, 7);
         ctx.fillStyle = rail.color; ctx.globalAlpha = state.allPower ? 0.92 : 1;
         ctx.fill(); ctx.globalAlpha = 1;
@@ -521,13 +729,13 @@
     if (b.outline.length > 2) {
       outlinePath(b);
       ctx.fillStyle = '#000'; ctx.fill();
-      ctx.strokeStyle = '#555'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.strokeStyle = '#555'; ctx.lineWidth = prefs.outlineWidth; ctx.stroke();
     }
     // ratsnest fino (guia da rede, liga/desliga na toolbar)
     if ($('showRatsnest').checked && netList.length > 1 && netList.length <= 600) {
       var pts = netList.map(function (i) { return toScreen(b.pins[i]); });
       ctx.save();
-      ctx.strokeStyle = 'rgba(255,64,64,.35)'; ctx.lineWidth = 0.8;
+      ctx.strokeStyle = hexA(prefs.netColor, .45); ctx.lineWidth = 0.8 * prefs.outlineWidth;
       ctx.setLineDash([4, 4]); ctx.lineDashOffset = -state.pulse * 22;
       ctx.beginPath();
       var used = [0], left = pts.map(function (_, i) { return i; }).slice(1);
@@ -554,8 +762,8 @@
       var other = part.side !== 'both' && part.side !== state.side;
       var sel = i === state.selPart;
       ctx.fillStyle = '#000'; ctx.fillRect(x, y, w, h);
-      ctx.strokeStyle = sel ? '#ff2020' : other ? '#333' : '#6f6f6f';
-      ctx.lineWidth = sel ? 1.4 : 1;
+      ctx.strokeStyle = sel ? prefs.selColor : other ? '#333' : '#6f6f6f';
+      ctx.lineWidth = (sel ? 1.4 : 1) * prefs.outlineWidth;
       if (other && !sel) ctx.setLineDash([4, 4]);
       ctx.strokeRect(x, y, w, h);
       ctx.setLineDash([]);
@@ -592,9 +800,9 @@
         var ofSelPart = pin.part === state.selPart && state.selPart >= 0;
         // Tamanho em unidades da placa (escala com o zoom), teto pequeno:
         // afastado tudo encolhe junto, igual ao BoardViewer original (v9).
-        var rad = pin.radius ? Math.max(1, Math.min(8, pin.radius * state.scale * 0.8))
-                             : Math.max(1, Math.min(7, state.scale * 55));
-        if (ofSelPart) rad = Math.max(rad, Math.min(8.5, state.scale * 70));
+        var rad = (pin.radius ? Math.max(1, Math.min(8, pin.radius * state.scale * 0.8))
+                             : Math.max(1, Math.min(7, state.scale * 55))) * prefs.pinScale;
+        if (ofSelPart) rad = Math.max(rad, Math.min(8.5, state.scale * 70) * prefs.pinScale);
         if (simple && !sel && !inNet && !ofSelPart) {
           ctx.beginPath(); ctx.arc(s.x, s.y, Math.max(0.8, Math.min(1.8, rad)), 0, 7);
           ctx.strokeStyle = isGroundNet(pin.net) ? '#3a6b4c' : '#666';
@@ -604,22 +812,22 @@
         if (inNet && !sel) { // halo da rede
           var pr = rad * (1.6 + Math.sin(state.pulse * Math.PI * 2) * 0.25);
           ctx.beginPath(); ctx.arc(s.x, s.y, pr, 0, 7);
-          ctx.strokeStyle = 'rgba(255,209,102,.55)'; ctx.lineWidth = 1; ctx.stroke();
+          ctx.strokeStyle = hexA(prefs.netColor, .55); ctx.lineWidth = prefs.outlineWidth; ctx.stroke();
         }
         ctx.beginPath(); ctx.arc(s.x, s.y, rad, 0, 7);
         if (sel) {
-          ctx.fillStyle = '#ff0000'; ctx.fill();
-          ctx.strokeStyle = '#ff4040'; ctx.lineWidth = 1.4; ctx.stroke();
+          ctx.fillStyle = prefs.selColor; ctx.fill();
+          ctx.strokeStyle = prefs.selColor; ctx.lineWidth = 1.4 * prefs.outlineWidth; ctx.stroke();
         } else {
           ctx.fillStyle = '#000'; ctx.fill();
           // cores fortes só na seleção/rede; GND/alimentação bem discretos
-          ctx.strokeStyle = inNet ? '#ffd166'
+          ctx.strokeStyle = inNet ? prefs.netColor
             : isGroundNet(pin.net) ? '#4a7d5c'
             : isPowerNet(pin.net) ? '#8a4a4a' : '#9a9a9a';
-          ctx.lineWidth = inNet ? 1.4 : 0.9; ctx.stroke();
+          ctx.lineWidth = (inNet ? 1.4 : 0.9) * prefs.outlineWidth; ctx.stroke();
         }
         var num = String(pin.name == null ? '' : pin.name);
-        if (num && rad >= 6.5) { // LOD: número só quando cabe de verdade
+        if (prefs.showPinNumbers && num && rad >= 6.5) { // LOD: número só quando cabe de verdade
           var nfs = Math.min(rad * 1.15, (rad * 1.72) / Math.max(1, num.length * 0.62));
           if (nfs >= 7) {
             ctx.fillStyle = sel ? '#fff' : '#d8d8d8';
@@ -638,13 +846,13 @@
     b.nails.forEach(function (n) {
       if (!visibleSide(n.side)) return;
       var s = toScreen(n);
-      var rad = Math.max(1.2, Math.min(5, state.scale * 50));
+      var rad = Math.max(1.2, Math.min(5, state.scale * 50)) * prefs.pinScale;
       var inNet = state.selNet && n.net === state.selNet;
       ctx.beginPath(); ctx.arc(s.x, s.y, rad, 0, 7);
       ctx.fillStyle = '#000'; ctx.fill();
-      ctx.strokeStyle = inNet ? '#ffd166' : '#777'; ctx.lineWidth = 0.9; ctx.stroke();
+      ctx.strokeStyle = inNet ? prefs.netColor : '#777'; ctx.lineWidth = 0.9 * prefs.outlineWidth; ctx.stroke();
       ctx.beginPath(); ctx.arc(s.x, s.y, 1.2, 0, 7);
-      ctx.fillStyle = inNet ? '#ffd166' : '#5a7a68'; ctx.fill();
+      ctx.fillStyle = inNet ? prefs.netColor : '#5a7a68'; ctx.fill();
     });
     drawPowerOverlay(r);
     drawMeasure(b);
@@ -712,7 +920,7 @@
     return null;
   }
   function drawNotes() {
-    if (!state.board || !window.BoardNotes) return;
+    if (!prefs.showNotes || !state.board || !window.BoardNotes) return;
     window.BoardNotes.list(state.notes).forEach(function (note) {
       var pos = notePos(note);
       if (!pos || !visibleSide(pos.side)) return;
@@ -794,7 +1002,7 @@
       ctx.restore();
       outlinePath(b); ctx.fillStyle = boardTexture(); ctx.fill();
       outlinePath(b);
-      ctx.strokeStyle = th.edge; ctx.lineWidth = 2; ctx.stroke();
+      ctx.strokeStyle = th.edge; ctx.lineWidth = 2 * prefs.outlineWidth; ctx.stroke();
       ctx.save(); ctx.translate(0, 0); ctx.scale(1, 1);
       outlinePath(b);
       ctx.strokeStyle = 'rgba(255,255,255,.16)'; ctx.lineWidth = 5; ctx.stroke();
@@ -802,6 +1010,7 @@
       // serigrafia do lado
       var tl = toScreen(b.outline[0]);
       ctx.fillStyle = th.silk; ctx.font = '700 13px system-ui';
+      if (!prefs.showSilk) ctx.globalAlpha = 0;
       ctx.textAlign = 'left'; ctx.textBaseline = 'top';
       ctx.globalAlpha = 0.75;
       ctx.fillText(state.side === 'top' ? 'TOP' : 'BOT', tl.x + 14, tl.y + 12);
@@ -818,7 +1027,7 @@
     if ($('showRatsnest').checked && netList.length > 1 && netList.length <= 600) {
       var pts = netList.map(function (i) { return toScreen(b.pins[i]); });
       ctx.save();
-      ctx.strokeStyle = 'rgba(255,209,102,.5)'; ctx.lineWidth = 1;
+      ctx.strokeStyle = hexA(prefs.netColor, .5); ctx.lineWidth = prefs.outlineWidth;
       ctx.setLineDash([7, 5]); ctx.lineDashOffset = -state.pulse * 24;
       ctx.beginPath();
       // cadeia pelo vizinho mais próximo (sem inventar trilha: é só guia visual)
@@ -849,11 +1058,12 @@
       var other = part.side !== 'both' && part.side !== state.side;
       var sel = i === state.selPart;
       // serigrafia (silkscreen) um pouco maior que o corpo
-      ctx.strokeStyle = sel ? '#ffd166' : other ? th.other : th.silk;
-      ctx.lineWidth = sel ? 2 : 1.2;
+      ctx.strokeStyle = sel ? prefs.selColor : other ? th.other : th.silk;
+      ctx.lineWidth = (sel ? 2 : 1.2) * prefs.outlineWidth;
+      if (!prefs.showSilk && !sel) ctx.globalAlpha = 0;
       ctx.beginPath();
       if (ctx.roundRect) ctx.roundRect(x - 3, y - 3, w + 6, h + 6, 6); else ctx.rect(x - 3, y - 3, w + 6, h + 6);
-      ctx.stroke();
+      ctx.stroke(); ctx.globalAlpha = 1;
       // corpo do componente
       var bg = ctx.createLinearGradient(x, y, x, y + h);
       if (sel) { bg.addColorStop(0, 'rgba(120,84,20,.92)'); bg.addColorStop(1, 'rgba(74,50,10,.92)'); }
@@ -863,16 +1073,16 @@
       ctx.beginPath();
       if (ctx.roundRect) ctx.roundRect(x, y, w, h, 4); else ctx.rect(x, y, w, h);
       ctx.fill();
-      ctx.strokeStyle = sel ? '#ffd166' : 'rgba(255,255,255,.22)';
-      ctx.lineWidth = sel ? 2 : 1; ctx.stroke();
+      ctx.strokeStyle = sel ? prefs.selColor : 'rgba(255,255,255,.22)';
+      ctx.lineWidth = (sel ? 2 : 1) * prefs.outlineWidth; ctx.stroke();
       // marca do pino 1 (canto superior esquerdo do corpo)
-      if (w > 16 && h > 16 && !other) {
+      if (prefs.showSilk && w > 16 && h > 16 && !other) {
         ctx.beginPath(); ctx.arc(x + 7, y + 7, 3, 0, 7);
-        ctx.fillStyle = sel ? '#ffd166' : th.silk; ctx.fill();
+        ctx.fillStyle = sel ? prefs.selColor : th.silk; ctx.fill();
       }
       // LOD: rótulo só quando cabe e o zoom ajuda
       if (showLabels && w > 42 && h > 20 && zoomPct > 0.95) {
-        ctx.fillStyle = sel ? '#ffd166' : '#eef4fb';
+        ctx.fillStyle = sel ? prefs.selColor : '#eef4fb';
         ctx.font = '700 ' + Math.max(10, Math.min(15, w / 4)) + 'px system-ui';
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.shadowColor = 'rgba(0,0,0,.7)'; ctx.shadowBlur = 3;
@@ -890,16 +1100,16 @@
         var s = toScreen(pin);
         if (s.x < -30 || s.y < -30 || s.x > r.width + 30 || s.y > r.height + 30) return;
         var inNet = !!netPins[i], sel = i === state.selPin;
-        var rad = pin.radius ? Math.max(1, Math.min(8, pin.radius * state.scale * 0.65))
-                             : Math.max(1, Math.min(5, state.scale * 45));
+        var rad = (pin.radius ? Math.max(1, Math.min(8, pin.radius * state.scale * 0.65))
+                             : Math.max(1, Math.min(5, state.scale * 45))) * prefs.pinScale;
         if (inNet || sel) { // halo pulsante
           var pr = rad * (1.8 + Math.sin(state.pulse * Math.PI * 2) * 0.35);
           ctx.beginPath(); ctx.arc(s.x, s.y, pr, 0, 7);
-          ctx.fillStyle = sel ? 'rgba(239,71,111,.32)' : 'rgba(255,209,102,.28)';
+          ctx.fillStyle = sel ? hexA(prefs.selColor, .32) : hexA(prefs.netColor, .28);
           ctx.fill();
           ctx.beginPath(); ctx.arc(s.x, s.y, pr, 0, 7);
-          ctx.strokeStyle = sel ? 'rgba(239,71,111,.8)' : 'rgba(255,209,102,.75)';
-          ctx.lineWidth = 1.4; ctx.stroke();
+          ctx.strokeStyle = sel ? hexA(prefs.selColor, .8) : hexA(prefs.netColor, .75);
+          ctx.lineWidth = 1.4 * prefs.outlineWidth; ctx.stroke();
         }
         var kind = sel ? 'sel' : inNet ? 'net'
           : isGroundNet(pin.net) ? 'gnd'
@@ -936,16 +1146,16 @@
       if (!visibleSide(n.side)) return;
       var s = toScreen(n);
       var big = n.radius && n.radius * state.scale > 7;
-      var rad = big ? Math.min(18, n.radius * state.scale * 0.8)
-                    : Math.max(1.2, Math.min(4.5, state.scale * 50));
+      var rad = (big ? Math.min(18, n.radius * state.scale * 0.8)
+                    : Math.max(1.2, Math.min(4.5, state.scale * 50))) * prefs.pinScale;
       var inNet = state.selNet && n.net === state.selNet;
       ctx.beginPath(); ctx.arc(s.x, s.y, rad + 2.5, 0, 7);
-      ctx.strokeStyle = inNet ? '#ffd166' : 'rgba(220,235,245,.75)';
+      ctx.strokeStyle = inNet ? prefs.netColor : 'rgba(220,235,245,.75)';
       ctx.lineWidth = big ? 3 : 1.8; ctx.stroke();
       ctx.beginPath(); ctx.arc(s.x, s.y, rad, 0, 7);
       ctx.fillStyle = big ? '#0a0e13' : 'rgba(10,14,19,.65)'; ctx.fill();
       ctx.beginPath(); ctx.arc(s.x, s.y, Math.max(1.6, rad * 0.32), 0, 7);
-      ctx.fillStyle = inNet ? '#ffd166' : '#2ee6a8'; ctx.fill();
+      ctx.fillStyle = inNet ? prefs.netColor : '#2ee6a8'; ctx.fill();
     });
 
     drawPowerOverlay(r);
@@ -1599,25 +1809,17 @@
     downloadCSV('redes.csv', rows);
     toast('Lista de redes exportada (redes.csv).', true);
   });
-  ['showLabels', 'showPins', 'showOther', 'showRatsnest', 'showPowerPath'].forEach(function (id) {
-    $(id).addEventListener('change', draw);
+  ['showLabels', 'showPins', 'showOther', 'showRatsnest', 'showPowerPath',
+   'showPinNumbers', 'showSilk', 'showNotes'].forEach(function (id) {
+    $(id).addEventListener('change', function () {
+      prefs[CHECK_PREFS[id]] = this.checked; savePrefs(); syncPrefsUI(); draw();
+    });
   });
   $('showCrosshair').addEventListener('change', function () { setCrosshair(this.checked); });
-  setCrosshair(true);
-  function applyTheme() {
-    document.body.classList.toggle('classic', state.theme === 'classic');
-    $('boardTheme').value = state.theme;
-  }
-  try {
-    var savedTheme = localStorage.getItem('boardviewerplus.style');
-    if (savedTheme && (savedTheme === 'classic' || THEMES[savedTheme])) state.theme = savedTheme;
-  } catch (e) { /* sem localStorage */ }
-  applyTheme();
+  initPrefsUI();
+  applyPrefs(false);
   $('boardTheme').addEventListener('change', function () {
-    state.theme = this.value;
-    applyTheme();
-    try { localStorage.setItem('boardviewerplus.style', state.theme); } catch (e) { /* idem */ }
-    draw();
+    setPref('boardTheme', this.value);
   });
   $('tabParts').addEventListener('click', function () { setTab('parts'); });
   $('tabNets').addEventListener('click', function () { setTab('nets'); });
@@ -1748,7 +1950,11 @@
     e.preventDefault();
     var r = canvas.getBoundingClientRect();
     state.mouseScreen = { x: e.clientX - r.left, y: e.clientY - r.top };
-    zoomAt(state.mouseScreen.x, state.mouseScreen.y, e.deltaY < 0 ? 1.15 : 1 / 1.15);
+    var zoomIn = (e.deltaY < 0) !== prefs.invertZoom;
+    var step = Math.pow(1.15, prefs.zoomSpeed);
+    var zx = prefs.zoomCursor ? state.mouseScreen.x : r.width / 2;
+    var zy = prefs.zoomCursor ? state.mouseScreen.y : r.height / 2;
+    zoomAt(zx, zy, zoomIn ? step : 1 / step);
     if (state.board && state.bounds) {
       state.mouse = screenToWorld(state.mouseScreen.x, state.mouseScreen.y);
       updateStatus();
@@ -1774,6 +1980,7 @@
       case 'p': setAllPower(!state.allPower); break;
       case 'c': setCrosshair(!state.crosshair); break;
       case 'n': focusNoteEditor(); break;
+      case ',': if (window.__openPrefs) window.__openPrefs(); break;
       case 'x': fit(); break;
       case '/': e.preventDefault(); $('search').focus(); break;
       case 'escape': state.measurePins = []; clearSelection(); break;
@@ -1816,6 +2023,9 @@
       document.body.classList.toggle('show-left-mobile');
     } else {
       document.body.classList.toggle('hide-' + side);
+      prefs[side === 'left' ? 'showLeft' : 'showRight'] =
+        !document.body.classList.contains('hide-' + side);
+      savePrefs(); syncPrefsUI();
     }
     syncMenuChecks();
     resize();
@@ -1897,9 +2107,14 @@
       e.preventDefault();
       $('fileInput').click();
     }
+    if ((e.ctrlKey || e.metaKey) && e.key === ',') {
+      e.preventDefault();
+      if (window.__openPrefs) window.__openPrefs();
+    }
     if (e.key === 'Escape') {
       closeMenus();
       $('helpModal').hidden = true;
+      $('prefsModal').hidden = true;
     }
   });
   syncMenuChecks();

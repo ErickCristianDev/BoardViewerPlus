@@ -37,6 +37,9 @@
         <button class="menu-item check-item" type="button" data-toggle="showRatsnest" role="menuitemcheckbox"><span class="tick"></span>Ratsnest</button>
         <button class="menu-item check-item" type="button" data-toggle="showPowerPath" role="menuitemcheckbox"><span class="tick"></span>Caminho da alimentação</button>
         <button class="menu-item check-item" type="button" data-toggle="showCrosshair" role="menuitemcheckbox"><span class="tick"></span>Mira do cursor<span class="menu-key">C</span></button>
+        <button class="menu-item check-item" type="button" data-toggle="showPinNumbers" role="menuitemcheckbox"><span class="tick"></span>Números dos pinos</button>
+        <button class="menu-item check-item" type="button" data-toggle="showSilk" role="menuitemcheckbox"><span class="tick"></span>Serigrafia (silkscreen)</button>
+        <button class="menu-item check-item" type="button" data-toggle="showNotes" role="menuitemcheckbox"><span class="tick"></span>Marcadores de notas</button>
         <div class="menu-sep"></div>
         <button class="menu-item check-item" type="button" data-panel="left" role="menuitemcheckbox"><span class="tick"></span>Painel esquerdo</button>
         <button class="menu-item check-item" type="button" data-panel="right" role="menuitemcheckbox"><span class="tick"></span>Painel direito</button>
@@ -56,6 +59,8 @@
         <button class="menu-item" type="button" data-note-action="list" role="menuitem">Ver notas desta placa</button>
         <div class="menu-sep"></div>
         <button class="menu-item" type="button" data-action="settingsBtn" role="menuitem">Chave FZ / CAE…</button>
+        <div class="menu-sep"></div>
+        <button class="menu-item" type="button" data-prefs role="menuitem">Configurações…<span class="menu-key">Ctrl+,</span></button>
       </div>
     </div>
     <div class="menu">
@@ -85,6 +90,10 @@
   <button class="tool" id="csvNetsBtn" type="button" title="Exportar lista de redes em CSV"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 11l5 5 5-5M4 21h16"/></svg><span class="tool-label">Redes CSV</span></button>
   <span class="sep"></span>
   <button class="tool" id="settingsBtn" type="button" title="Chave FZ/CAE para arquivos criptografados"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12 20 3M16 7l3 3M13.5 9.5l2 2"/></svg><span class="tool-label">Chave FZ</span></button>
+  <button class="tool" id="prefsBtn" type="button" title="Configurações da interface (Ctrl+,)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.51 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.24.6.86 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/></svg><span class="tool-label">Config.</span></button>
+  <input type="checkbox" id="showPinNumbers" checked hidden>
+  <input type="checkbox" id="showSilk" checked hidden>
+  <input type="checkbox" id="showNotes" checked hidden>
   <span class="toolbar-spacer"></span>
   <label class="check" title="Mostrar rótulos dos componentes"><input type="checkbox" id="showLabels" checked> Rótulos</label>
   <label class="check" title="Mostrar pinos"><input type="checkbox" id="showPins" checked> Pinos</label>
@@ -179,6 +188,7 @@
           <li><kbd>P</kbd> alimentações principais (todos os rails coloridos)</li>
       <li><kbd>C</kbd> mira em cruz do cursor (liga/desliga)</li>
           <li><kbd>N</kbd> anotar seleção (nota de reparo salva por placa)</li>
+          <li><kbd>Ctrl+,</kbd> configurações da interface</li>
           <li>Pinos com contorno esverdeado discreto = GND · avermelhado = alimentação; cor forte só na seleção/rede/rail ativo</li>
           <li>Arrastar move a placa · clique seleciona</li>
         </ul>
@@ -235,6 +245,7 @@
       <li><kbd>P</kbd> alimentações principais (todos os rails coloridos)</li>
       <li><kbd>C</kbd> mira em cruz do cursor (liga/desliga)</li>
       <li><kbd>N</kbd> anotar seleção (nota de reparo) · aba ◆ Notas lista tudo</li>
+      <li><kbd>Ctrl+,</kbd> ou <kbd>,</kbd> configurações da interface</li>
       <li>Arrastar move a placa · clique seleciona componente/pino</li>
     </ul>
     <ul class="legend">
@@ -250,6 +261,102 @@
     <div class="modal-actions">
       <span class="spacer"></span>
       <button class="btn primary" id="closeHelpBtn" type="button">Fechar</button>
+    </div>
+  </div>
+</div>
+
+
+<div id="prefsModal" class="modal-backdrop" hidden>
+  <div class="modal prefs-modal" role="dialog" aria-modal="true" aria-labelledby="prefsTitle">
+    <div class="prefs-head">
+      <div><h2 id="prefsTitle">Configurações</h2>
+      <p>Preferências da interface e do desenho da placa. Aplicam na hora e ficam salvas neste navegador.</p></div>
+      <button class="icon-btn" id="closePrefsTopBtn" type="button" aria-label="Fechar configurações">×</button>
+    </div>
+    <div class="prefs-grid">
+      <section class="prefs-section">
+        <h3>Aparência</h3>
+        <div class="pref-row"><span>Tema da interface</span>
+          <div class="segmented" data-segment="uiTheme">
+            <button type="button" data-value="dark">Escuro</button>
+            <button type="button" data-value="classic">Preto clássico</button>
+            <button type="button" data-value="light">Claro</button>
+          </div></div>
+        <label class="pref-row"><span>Estilo da placa</span>
+          <select data-pref="boardTheme">
+            <option value="classic">BoardViewer clássico</option><option value="green">PCB verde</option>
+            <option value="blue">PCB azul</option><option value="black">PCB preta</option>
+            <option value="red">PCB vermelha</option><option value="purple">PCB roxa</option>
+          </select></label>
+        <div class="pref-row"><span>Densidade</span>
+          <div class="segmented" data-segment="density">
+            <button type="button" data-value="compact">Compacta</button>
+            <button type="button" data-value="normal">Normal</button>
+            <button type="button" data-value="comfortable">Confortável</button>
+          </div></div>
+        <div class="pref-row"><span>Tamanho da fonte</span>
+          <div class="segmented" data-segment="fontSize">
+            <button type="button" data-value="11">11</button>
+            <button type="button" data-value="12">12</button>
+            <button type="button" data-value="13">13</button>
+          </div></div>
+      </section>
+
+      <section class="prefs-section">
+        <h3>Desenho da placa</h3>
+        <label class="pref-slider"><span>Tamanho dos pinos <output data-output="pinScale"></output></span>
+          <input type="range" min="0.6" max="1.8" step="0.1" data-pref="pinScale"></label>
+        <div class="pref-presets"><span></span>
+          <button type="button" data-preset="pinScale" data-value="0.75">Pequeno</button>
+          <button type="button" data-preset="pinScale" data-value="1">Médio</button>
+          <button type="button" data-preset="pinScale" data-value="1.45">Grande</button></div>
+        <label class="pref-slider"><span>Espessura dos contornos <output data-output="outlineWidth"></output></span>
+          <input type="range" min="0.5" max="2.5" step="0.25" data-pref="outlineWidth"></label>
+        <div class="pref-checks">
+          <label><input type="checkbox" data-pref="showLabels"> Nomes dos componentes</label>
+          <label><input type="checkbox" data-pref="showPinNumbers"> Números dos pinos</label>
+          <label><input type="checkbox" data-pref="showPins"> Pinos</label>
+          <label><input type="checkbox" data-pref="showSilk"> Serigrafia</label>
+          <label><input type="checkbox" data-pref="showRatsnest"> Ratsnest</label>
+          <label><input type="checkbox" data-pref="showPowerPath"> Caminho da alimentação</label>
+          <label><input type="checkbox" data-pref="showCrosshair"> Mira do cursor</label>
+          <label><input type="checkbox" data-pref="showOther"> Outro lado da placa</label>
+          <label><input type="checkbox" data-pref="showNotes"> Marcadores de notas</label>
+        </div>
+      </section>
+
+      <section class="prefs-section">
+        <h3>Cores de destaque</h3>
+        <div class="pref-color"><span>Seleção</span><div class="swatches" data-color-pref="selColor"></div>
+          <input type="color" data-pref="selColor" aria-label="Cor personalizada da seleção"></div>
+        <div class="pref-color"><span>Rede destacada</span><div class="swatches" data-color-pref="netColor"></div>
+          <input type="color" data-pref="netColor" aria-label="Cor personalizada da rede"></div>
+        <div class="pref-color"><span>Mira do cursor</span><div class="swatches" data-color-pref="crossColor"></div>
+          <input type="color" data-pref="crossColor" aria-label="Cor personalizada da mira"></div>
+        <p class="prefs-note">As cores valem para componente/pino selecionado, halo e ratsnest da rede e cruz do mouse.</p>
+      </section>
+
+      <section class="prefs-section">
+        <h3>Zoom e painéis</h3>
+        <label class="pref-slider"><span>Velocidade da roda <output data-output="zoomSpeed"></output></span>
+          <input type="range" min="0.4" max="2.5" step="0.1" data-pref="zoomSpeed"></label>
+        <div class="pref-checks">
+          <label><input type="checkbox" data-pref="invertZoom"> Inverter direção do zoom</label>
+          <label><input type="checkbox" data-pref="zoomCursor"> Zoom centrado no cursor</label>
+          <label><input type="checkbox" data-pref="showLeft"> Painel esquerdo (Navegador)</label>
+          <label><input type="checkbox" data-pref="showRight"> Painel direito (Inspetor)</label>
+        </div>
+        <label class="pref-slider"><span>Largura do painel esquerdo <output data-output="panelLeftWidth"></output></span>
+          <input type="range" min="200" max="380" step="4" data-pref="panelLeftWidth"></label>
+        <label class="pref-slider"><span>Largura do painel direito <output data-output="panelRightWidth"></output></span>
+          <input type="range" min="220" max="420" step="4" data-pref="panelRightWidth"></label>
+      </section>
+    </div>
+    <div class="modal-actions prefs-actions">
+      <button class="btn" id="resetPrefsBtn" type="button">Restaurar padrões</button>
+      <span class="spacer"></span>
+      <span class="prefs-saved" id="prefsSaved">Salvo automaticamente</span>
+      <button class="btn primary" id="closePrefsBtn" type="button">Fechar</button>
     </div>
   </div>
 </div>
