@@ -12,8 +12,13 @@
  *   - GenCAD ($HEADER/$BOARD/$SHAPES/$COMPONENTS/$SIGNALS) — .cad/.gencad
  *   - AD Protel/Altium ASCII (|KIND=Protel_Advanced_PCB) — .pcb/.ad
  *   - CST binário (seções de peças/redes/CPad)         — .cst
- * Não suportados (exigem chave ou nem o upstream lê): .fz/.cae (RC6+chave),
- * XZZPCB (DES+chave) e Allegro binário.
+ *   - FZ/CAE (A!schema/S!dados separados por '!'): variante zlib pura
+ *     (4 bytes LE + zlib) e variante RC6 criptografada (ASUS/ASRock),
+ *     que exige a chave de 44 palavras do usuário — nenhuma chave é
+ *     embutida neste código. Use parseBoardAsync (inflate é assíncrono
+ *     no navegador) ou parseBoard no Node.
+ * Não suportados (exigem chave ou nem o upstream lê): XZZPCB (DES+chave)
+ * e Allegro binário.
  * Modelo retornado:
  *   { format, outline:[{x,y}], parts:[{name,side,type,p1,p2}],
  *     pins:[{x,y,net,side,name,part,radius?}], nails:[{x,y,net,side,probe}] }
@@ -556,14 +561,286 @@
     return board;
   }
 
+  /* ---------------- FZ / CAE ----------------
+   * Container: [4 bytes LE][zlib do conteúdo][4 bytes LE][zlib da
+   * descrição][4 bytes LE = tamanho do bloco de descrição]. O conteúdo
+   * é texto colunar separado por '!': linhas "A!COLUNA!COLUNA..." abrem
+   * um bloco (REFDES, NET_NAME, TESTVIA, ...) e linhas "S!valor!..."
+   * são os dados. Na variante criptografada (ASUS .fz, ASRock .cae) o
+   * arquivo inteiro passa por um fluxo RC6 (ver artigo do RC6) cuja
+   * chave de 44 palavras de 32 bits NÃO vem no OpenBoardView nem aqui:
+   * quem abre fornece a própria chave (opts.fzKey / opts.caeKey).
+   * Estrutura conferida no FZFile.cpp do OpenBoardView (MIT). */
+  var FZ_PARITY = [0,1,1,0,1,0,1,0,0,0,1,0,0,1,1,0,1,1,0,1,0,0,
+                   0,1,1,1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,1,1,0,1];
+  var CAE_PARITY = [1,0,1,0,0,1,0,1,1,1,1,1,1,0,0,0,0,1,1,1,0,1,
+                    0,1,1,0,0,0,1,0,0,0,1,0,1,0,1,1,0,1,1,1,0,0];
+
+  function fzError(code, msg) { var e = new Error(msg); e.code = code; return e; }
+
+  // Aceita texto colado (0x........, separados por espaço/vírgula/linha)
+  // ou array de números. Retorna Uint32Array(44) ou null se vazio.
+  function parseFZKey(input) {
+    if (input == null || input === '') return null;
+    var words;
+    if (Array.isArray(input) || input instanceof Uint32Array) {
+      words = Array.prototype.map.call(input, function (v) { return v >>> 0; });
+    } else {
+      var found = String(input).match(/0x[0-9a-fA-F]+|\b[0-9a-fA-F]{8}\b/g) || [];
+      words = found.map(function (t) { return parseInt(t, 16) >>> 0; });
+    }
+    if (!words.length) return null;
+    if (words.length !== 44)
+      throw fzError('FZ_KEY_INVALID', 'Chave FZ inválida: são 44 valores hexadecimais ' +
+        'de 32 bits, mas foram encontrados ' + words.length + '.');
+    return new Uint32Array(words);
+  }
+
+  // Paridade de cada palavra, como no OpenBoardView: serve para detectar
+  // chave digitada/colada errada antes de tentar descriptografar.
+  function checkFZKey(key, kind) {
+    var parity = kind === 'cae' ? CAE_PARITY : FZ_PARITY;
+    if (!key || key.length !== 44) return false;
+    for (var i = 0; i < 44; i++) {
+      var t = key[i] >>> 0;
+      t ^= t >>> 16; t ^= t >>> 8; t ^= t >>> 4; t ^= t >>> 2; t ^= t >>> 1;
+      if (((~t) & 1) !== parity[i]) return false;
+    }
+    return true;
+  }
+
+  function rotl32(a, b) {
+    b &= 31;
+    return ((a << b) | (a >>> (32 - b))) >>> 0;
+  }
+
+  // Fluxo RC6 do formato FZ: a cada byte, o estado (A,B,C,D) passa por
+  // 20 rodadas e o byte de saída é entrada XOR (A & 0xFF); o histórico
+  // de 16 bytes que alimenta o próximo estado é o texto CIFRADO.
+  // feedOutput=false descriptografa (histórico = entrada, que é o
+  // cifrado); feedOutput=true criptografa (histórico = saída) e só é
+  // usado nos testes para gerar amostras sintéticas.
+  function fzRc6Crypt(bytes, key, feedOutput) {
+    var out = new Uint8Array(bytes.length);
+    var ibuf = new Uint8Array(16);
+    var A = 0, B = 0, C = 0, D = 0;
+    for (var pos = 0; pos < bytes.length; pos++) {
+      B = (B + key[0]) >>> 0;
+      D = (D + key[1]) >>> 0;
+      for (var i = 1; i <= 20; i++) {
+        var t = rotl32(Math.imul(B, (2 * B + 1) | 0), 5);
+        var u = rotl32(Math.imul(D, (2 * D + 1) | 0), 5);
+        A = (rotl32((A ^ t) >>> 0, u) + key[2 * i]) >>> 0;
+        C = (rotl32((C ^ u) >>> 0, t) + key[2 * i + 1]) >>> 0;
+        var tmp = A; A = B; B = C; C = D; D = tmp;
+      }
+      A = (A + key[42]) >>> 0;
+      C = (C + key[43]) >>> 0;
+      var inByte = bytes[pos];
+      var outByte = (inByte ^ (A & 0xff)) & 0xff;
+      out[pos] = outByte;
+      ibuf.copyWithin(0, 1);
+      ibuf[15] = feedOutput ? outByte : inByte;
+      A = (ibuf[0] | (ibuf[1] << 8) | (ibuf[2] << 16) | (ibuf[3] << 24)) >>> 0;
+      B = (ibuf[4] | (ibuf[5] << 8) | (ibuf[6] << 16) | (ibuf[7] << 24)) >>> 0;
+      C = (ibuf[8] | (ibuf[9] << 8) | (ibuf[10] << 16) | (ibuf[11] << 24)) >>> 0;
+      D = (ibuf[12] | (ibuf[13] << 8) | (ibuf[14] << 16) | (ibuf[15] << 24)) >>> 0;
+    }
+    return out;
+  }
+
+  function isZlibAt(bytes, off) {
+    return off >= 0 && off + 1 < bytes.length && bytes[off] === 0x78 &&
+      (((bytes[off] << 8) | bytes[off + 1]) % 31) === 0;
+  }
+
+  // Devolve {content:[ini,fim], descr:[ini,fim]|null} já descriptografado,
+  // ou lança erro com .code FZ_KEY_MISSING / FZ_KEY_INVALID / FZ_DECRYPT_FAILED.
+  function fzPlainSections(bytes, kind, keyInput) {
+    var ext = kind === 'cae' ? 'cae' : 'fz';
+    var plain = bytes;
+    if (!isZlibAt(bytes, 4) && !isZlibAt(bytes, 0)) {
+      var key = parseFZKey(keyInput);
+      if (!key)
+        throw fzError('FZ_KEY_MISSING', 'arquivo .' + ext + ' criptografado: cole a chave ' +
+          ext.toUpperCase() + ' nas configurações (44 valores hexadecimais). ' +
+          'Sem a chave do fabricante ele não abre.');
+      if (!checkFZKey(key, kind))
+        throw fzError('FZ_KEY_INVALID', 'Chave ' + ext.toUpperCase() + ' inválida: a paridade ' +
+          'das 44 palavras não confere — confira se colou a chave inteira e certa ' +
+          'nas configurações.');
+      plain = fzRc6Crypt(bytes, key, false);
+      if (!isZlibAt(plain, 4) && !isZlibAt(plain, 0))
+        throw fzError('FZ_DECRYPT_FAILED', 'Não consegui descriptografar o .' + ext +
+          ' com a chave salva (paridade ok, mas o conteúdo não abriu). ' +
+          'Confira se a chave é mesmo a deste arquivo nas configurações.');
+    }
+    var contentStart = isZlibAt(plain, 4) ? 4 : 0;
+    var descr = null, contentEnd = plain.length;
+    if (plain.length > 12) {
+      var dv = new DataView(plain.buffer, plain.byteOffset, plain.byteLength);
+      var descrBlock = dv.getUint32(plain.length - 4, true);
+      // candidatos p/ início do zlib da descrição (o 1º é o do OpenBoardView)
+      var cands = [plain.length - descrBlock + 4, plain.length - descrBlock,
+                   plain.length - 4 - descrBlock];
+      for (var i = 0; i < cands.length; i++) {
+        if (cands[i] > contentStart + 2 && isZlibAt(plain, cands[i])) {
+          descr = [cands[i], plain.length - 4];
+          contentEnd = Math.max(contentStart + 2, cands[i] - 4);
+          break;
+        }
+      }
+    }
+    return { plain: plain, content: [contentStart, contentEnd], descr: descr };
+  }
+
+  function inflateSyncNode(bytes) {
+    if (typeof require !== 'function') return null;
+    try {
+      var zlib = require('zlib');
+      return new Uint8Array(zlib.inflateSync(Buffer.from(bytes)));
+    } catch (e) {
+      if (e && e.code === 'MODULE_NOT_FOUND') return null;
+      throw e;
+    }
+  }
+
+  async function inflateZlib(bytes) {
+    var sync = null;
+    try { sync = inflateSyncNode(bytes); } catch (e) { sync = null; }
+    if (sync) return sync;
+    if (typeof DecompressionStream === 'undefined')
+      throw new Error('Este navegador não tem DecompressionStream para abrir o .fz.');
+    async function attempt(slice) {
+      var stream = new Blob([slice]).stream()
+        .pipeThrough(new DecompressionStream('deflate'));
+      return new Uint8Array(await new Response(stream).arrayBuffer());
+    }
+    try {
+      return await attempt(bytes);
+    } catch (e) {
+      // alguns navegadores reclamam de bytes depois do fim do stream zlib:
+      // tenta aparar o rabo (prefixos de seção / tamanho no fim do arquivo)
+      var trims = [4, 8, 12];
+      for (var i = 0; i < trims.length; i++) {
+        if (bytes.length > trims[i] + 2) {
+          try { return await attempt(bytes.subarray(0, bytes.length - trims[i])); }
+          catch (e2) { /* tenta o próximo */ }
+        }
+      }
+      throw e;
+    }
+  }
+
+  function parseFZText(contentText, descrText, kind) {
+    var board = emptyBoard(kind === 'cae' ? 'CAE' : 'FZ');
+    var multiplier = 1; // coordenadas em thou (0.001"); mm vira thou x25.4
+    var block = '', partId = {};
+    function ensurePart(name, side) {
+      if (partId[name] === undefined) {
+        partId[name] = board.parts.length;
+        board.parts.push({ name: name, side: side || 'top', type: 'SMD', p1: null, p2: null });
+      }
+      return partId[name];
+    }
+    contentText.replace(/,/g, '.').split(/\r?\n/).forEach(function (raw) {
+      var line = raw.trim();
+      if (!line) return;
+      if (line === 'UNIT:millimeters') { multiplier = 25.4; return; }
+      if (line.charAt(0) === 'A' && line.charAt(1) === '!') {
+        block = line.split('!')[1] || '';
+        return;
+      }
+      if (line.charAt(0) !== 'S' || line.charAt(1) !== '!') return;
+      var f = line.split('!'); // f[0]='S', dados a partir de f[1]
+      if (block === 'REFDES' && f.length >= 6) {
+        // REFDES!CIC!SNAME!MIRROR!ROTATE!...
+        var idx = ensurePart(f[1]);
+        board.parts[idx].side = f[4] === 'YES' ? 'bottom' : 'top';
+      } else if (block === 'NET_NAME' && f.length >= 9) {
+        // NET_NAME!REFDES!PIN_NUMBER!PIN_NAME!PIN_X!PIN_Y!TEST_POINT!RADIUS!
+        var ci = ensurePart(f[2]);
+        var pinName = (f[3] === '' || f[3] === '0') ? f[4] : f[3];
+        var radius = num(f[8]) / 100;
+        if (radius < 0.5) radius = 0.5;
+        board.pins.push({
+          x: num(f[5]) * multiplier, y: num(f[6]) * multiplier,
+          net: f[1] || '', side: board.parts[ci].side, name: pinName,
+          probe: f[7] || '', radius: radius * multiplier, part: ci
+        });
+      } else if (block === 'TESTVIA' && f.length >= 10) {
+        // S!Y!NET!REFDES!PIN_NUMBER!PIN_NAME!X!Y!LOC(T/B)!RADIUS!
+        board.nails.push({
+          probe: f[4] || '', net: f[2] || '',
+          x: num(f[6]) * multiplier, y: num(f[7]) * multiplier,
+          side: f[8] === 'T' ? 'top' : 'bottom'
+        });
+      }
+    });
+    if (descrText) {
+      // descrição/BOM: 2 linhas de cabeçalho, depois campos por TAB:
+      // partnumber, descrição, quantidade, locais (REFDES...), partnumber2
+      descrText.split(/\r?\n/).slice(2).forEach(function (raw) {
+        var line = raw.replace(/\r$/, '');
+        if (!line.trim() || line.charAt(0) === 's') return;
+        var f = line.split('\t');
+        if (f.length < 4 || !f[1]) return;
+        f[3].trim().split(/\s+/).forEach(function (loc) {
+          if (partId[loc] !== undefined && !board.parts[partId[loc]].value)
+            board.parts[partId[loc]].value = f[1].trim();
+        });
+      });
+    }
+    outlineFromPins(board, 20);
+    return board;
+  }
+
+  function fzBoardFromTexts(contentBytes, descrBytes, kind) {
+    var contentText = new TextDecoder('latin1').decode(contentBytes);
+    if (contentText.indexOf('A!') === -1)
+      throw fzError('FZ_DECRYPT_FAILED', 'O conteúdo do .' + kind +
+        ' não parece boardview (sem blocos A!/S!). A chave pode estar errada.');
+    var descrText = descrBytes ? new TextDecoder('latin1').decode(descrBytes) : '';
+    return finish(parseFZText(contentText, descrText, kind));
+  }
+
+  // Síncrono: só onde há zlib síncrono (Node). No navegador use o async.
+  function parseFZ(bytes, kind, keyInput) {
+    var sec = fzPlainSections(bytes, kind, keyInput);
+    var content = inflateSyncNode(sec.plain.subarray(sec.content[0], sec.content[1]));
+    if (!content)
+      throw new Error('Formato .' + kind + ' precisa de descompressão assíncrona ' +
+        'neste ambiente — use parseBoardAsync.');
+    var descr = null;
+    if (sec.descr) {
+      try { descr = inflateSyncNode(sec.plain.subarray(sec.descr[0], sec.descr[1])); }
+      catch (e) { descr = null; } // descrição é opcional
+    }
+    return fzBoardFromTexts(content, descr, kind);
+  }
+
+  async function parseFZAsync(bytes, kind, keyInput) {
+    var sec = fzPlainSections(bytes, kind, keyInput);
+    var content = await inflateZlib(sec.plain.subarray(sec.content[0], sec.content[1]));
+    var descr = null;
+    if (sec.descr) {
+      try { descr = await inflateZlib(sec.plain.subarray(sec.descr[0], sec.descr[1])); }
+      catch (e) { descr = null; }
+    }
+    return fzBoardFromTexts(content, descr, kind);
+  }
+
   /* ---------------- detecção ---------------- */
-  function parseBoard(bytes, fileName) {
+  function parseBoard(bytes, fileName, opts) {
     // bytes: Uint8Array | ArrayBuffer | string; fileName opcional (.fz/.cst…)
+    // opts opcional: { fzKey, caeKey } — chave de 44 palavras (texto ou array)
+    opts = opts || {};
     var ext = (fileName || '').toLowerCase().match(/\.([a-z0-9]+)$/);
     ext = ext ? ext[1] : '';
-    if (ext === 'fz' || ext === 'cae')
-      throw new Error('Formato .' + ext + ' é criptografado (RC6) e exige a chave do ' +
-        'fabricante — sem a chave nem o OpenBoardView abre. Peça a versão .brd/.bvr da placa.');
+    if ((ext === 'fz' || ext === 'cae') && typeof bytes !== 'string') {
+      var fzBytes = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+      return parseFZ(fzBytes, ext, ext === 'cae' ? opts.caeKey : opts.fzKey);
+    }
     var u8 = null, text;
     if (typeof bytes === 'string') {
       text = bytes;
@@ -579,6 +856,14 @@
             'Use o Allegro FREE Physical Viewer ou exporte para GenCAD/.brd.');
       }
       if (ext === 'cst') return finish(parseCST(u8));
+      // FZ-zlib reconhecido pelo conteúdo (zlib logo após os 4 bytes de tamanho)
+      if (isZlibAt(u8, 4)) {
+        try { return parseFZ(u8, 'fz', opts.fzKey); }
+        catch (e) {
+          if (/parseBoardAsync/.test(e.message)) throw e;
+          /* não era FZ de verdade: segue a detecção normal */
+        }
+      }
       // BRD clássico codificado
       if (u8.length > 4 && u8[0] === 0x23 && u8[1] === 0xe2 && u8[2] === 0x63 && u8[3] === 0x28)
         text = new TextDecoder('latin1').decode(decodeBRD(u8));
@@ -601,8 +886,30 @@
     else if (text.indexOf('|KIND=Protel_Advanced_PCB') !== -1 && text.indexOf('Binary') === -1) board = parseAD(text);
     else if (text.indexOf('###Panel Added') !== -1 && text.indexOf('C_PIN') !== -1) board = parseCAD(text);
     if (!board) throw new Error('Formato não reconhecido. Suportados: BRD/BRD2 (.brd), ' +
-      'BVR1/BVR3 (.bvr), BDV/ASC (.bv), GenCAD e CAD (.cad), AD Protel/Altium ASCII (.pcb) e CST (.cst).');
+      'BVR1/BVR3 (.bvr), BDV/ASC (.bv), GenCAD e CAD (.cad), AD Protel/Altium ASCII (.pcb), ' +
+      'CST (.cst) e FZ/CAE (.fz/.cae, criptografado exige a chave nas configurações).');
     return finish(board);
+  }
+
+  // Versão assíncrona: necessária no navegador p/ .fz/.cae (DecompressionStream).
+  // Os demais formatos caem no parseBoard síncrono.
+  async function parseBoardAsync(bytes, fileName, opts) {
+    opts = opts || {};
+    var ext = (fileName || '').toLowerCase().match(/\.([a-z0-9]+)$/);
+    ext = ext ? ext[1] : '';
+    if (typeof bytes !== 'string') {
+      var u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+      if (ext === 'fz' || ext === 'cae')
+        return parseFZAsync(u8, ext, ext === 'cae' ? opts.caeKey : opts.fzKey);
+      if (isZlibAt(u8, 4)) {
+        try { return await parseFZAsync(u8, 'fz', opts.fzKey); }
+        catch (e) {
+          if (e.code) throw e; // erro de chave/conteúdo FZ: mostra p/ o usuário
+          /* não era FZ: segue p/ detecção normal */
+        }
+      }
+    }
+    return parseBoard(bytes, fileName, opts);
   }
 
   function finish(board) {
@@ -621,10 +928,14 @@
     return board;
   }
 
-  var api = { parseBoard: parseBoard, parseBRD2: parseBRD2, parseBVR1: parseBVR1,
+  var api = { parseBoard: parseBoard, parseBoardAsync: parseBoardAsync,
+              parseBRD2: parseBRD2, parseBVR1: parseBVR1,
               parseBVR3: parseBVR3, parseBDV: parseBDV, decodeBDV: decodeBDV,
               parseBRD: parseBRD, decodeBRD: decodeBRD, parseCAD: parseCAD,
-              parseGenCAD: parseGenCAD, parseAD: parseAD, parseCST: parseCST };
+              parseGenCAD: parseGenCAD, parseAD: parseAD, parseCST: parseCST,
+              parseFZ: parseFZ, parseFZAsync: parseFZAsync, parseFZText: parseFZText,
+              parseFZKey: parseFZKey, checkFZKey: checkFZKey,
+              fzRc6Crypt: fzRc6Crypt };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.BoardParser = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -256,3 +256,129 @@ const allegro = Buffer.alloc(0x100); allegro.write('all', 0xf8, 'latin1');
 assert.throws(() => P.parseBoard(new Uint8Array(allegro)), /Allegro/);
 console.log('Erros honestos (FZ/CAE/XZZ/Allegro) ok');
 console.log('Todos os testes v2 passaram ✔');
+
+// ---------- v3: FZ/CAE (zlib puro + RC6 com chave do usuário) ----------
+const zlib = require('zlib');
+const fzContent = [
+  'A!REFDES!CIC!SNAME!MIRROR!ROTATE!',
+  'S!U1!IC1!CHIP!NO!0!',
+  'S!R1!RES!0402!YES!90!',
+  'A!NET_NAME!REFDES!PIN_NUMBER!PIN_NAME!PIN_X!PIN_Y!TEST_POINT!RADIUS!',
+  'S!GND!U1!1!VSS!1200!1200!0!50!',
+  'S!VCC3V3!U1!0!VDD!2800!2800!7!60!',   // PIN_NUMBER 0 -> usa PIN_NAME
+  'S!VCC3V3!R1!1!!4100!1700!!40!',
+  'S!SDA!R1!2!!4700!1700!!40!',
+  'A!TESTVIA!NET_NAME!REFDES!PIN_NUMBER!PIN_NAME!X!Y!LOC!RADIUS!',
+  'S!Y!GND!U1!1!VSS!500!500!T!30!'
+].join('\r\n');
+const fzDescr = [
+  'ASUS H81M-E (sintetico)', 'PARTNUMBER\tDESCRIPTION\tQTY\tLOCATIONS\tPARTNUMBER2',
+  'PN1\tSTM32F103\t1\tU1\tPN1',
+  'PN2\t10k\t1\tR1\tPN2'
+].join('\r\n');
+function buildFZ(content, descr) {
+  const c = zlib.deflateSync(Buffer.from(content, 'latin1'));
+  if (!descr) { // variante de seção única: 4 bytes de tamanho + zlib
+    const head = Buffer.alloc(4); head.writeUInt32LE(c.length);
+    return Buffer.concat([head, c]);
+  }
+  const d = zlib.deflateSync(Buffer.from(descr, 'latin1'));
+  const head = Buffer.alloc(4); head.writeUInt32LE(c.length);
+  const mid = Buffer.alloc(4); mid.writeUInt32LE(d.length);
+  const tail = Buffer.alloc(4); tail.writeUInt32LE(d.length + 8);
+  return Buffer.concat([head, c, mid, d, tail]);
+}
+function checkFZBoard(b, format) {
+  assert.strictEqual(b.format, format);
+  assert.strictEqual(b.parts.length, 2);
+  assert.strictEqual(b.pins.length, 4);
+  assert.strictEqual(b.parts[0].side, 'top');
+  assert.strictEqual(b.parts[1].side, 'bottom'); // MIRROR=YES
+  assert.strictEqual(b.pins[0].net, 'GND');
+  assert.strictEqual(b.pins[0].name, '1');
+  assert.strictEqual(b.pins[1].name, 'VDD');      // variante PIN_NAME
+  assert.strictEqual(b.pins[1].probe, '7');
+  assert.strictEqual(b.pins[2].part, 1);
+  assert.strictEqual(b.pins[2].side, 'bottom');
+  assert.strictEqual(b.nails.length, 1);
+  assert.strictEqual(b.nails[0].net, 'GND');
+  assert.ok(b.outline.length >= 4);
+}
+// chave de teste gerada aqui (NÃO é chave real de fabricante):
+// palavras pseudoaleatórias com o bit 0 ajustado p/ a paridade conferir
+function makeTestKey(kind) {
+  const words = [];
+  let seed = 0x12345678;
+  for (let i = 0; i < 44; i++) {
+    seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+    words.push(seed);
+  }
+  // ajuste palavra a palavra: virar o bit 0 inverte a paridade da palavra
+  const parityOf = w => {
+    let t = w >>> 0;
+    t ^= t >>> 16; t ^= t >>> 8; t ^= t >>> 4; t ^= t >>> 2; t ^= t >>> 1;
+    return (~t) & 1;
+  };
+  // paridades públicas do formato (conferidas no OpenBoardView)
+  const FZ_P = [0,1,1,0,1,0,1,0,0,0,1,0,0,1,1,0,1,1,0,1,0,0,0,1,1,1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,1,1,0,1];
+  const CAE_P = [1,0,1,0,0,1,0,1,1,1,1,1,1,0,0,0,0,1,1,1,0,1,0,1,1,0,0,0,1,0,0,0,1,0,1,0,1,1,0,1,1,1,0,0];
+  const parity = kind === 'cae' ? CAE_P : FZ_P;
+  for (let i = 0; i < 44; i++)
+    if (parityOf(words[i]) !== parity[i]) words[i] = (words[i] ^ 1) >>> 0;
+  assert.ok(P.checkFZKey(words, kind), 'chave de teste com paridade válida');
+  return words;
+}
+const keyToText = words =>
+  words.map(w => '0x' + w.toString(16).padStart(8, '0')).join(' ');
+
+(async () => {
+  // 1) FZ-zlib puro (dominante em campo), sem chave nenhuma
+  const plainFZ = buildFZ(fzContent, fzDescr);
+  b = await P.parseBoardAsync(new Uint8Array(plainFZ), 'ASUS H81M-E_DP_1.01 (BDV).fz');
+  checkFZBoard(b, 'FZ');
+  assert.strictEqual(b.parts[0].value, 'STM32F103'); // descrição/BOM
+  assert.strictEqual(b.parts[1].value, '10k');
+  console.log('FZ-zlib (com descrição) ok');
+
+  // 2) FZ-zlib de seção única + detecção pelo conteúdo (sem extensão)
+  b = await P.parseBoardAsync(new Uint8Array(buildFZ(fzContent)), 'placa-sem-extensao');
+  checkFZBoard(b, 'FZ');
+  console.log('FZ-zlib seção única / sniff ok');
+
+  // 3) FZ RC6 criptografado com chave de teste (paridade válida)
+  const fzKey = makeTestKey('fz');
+  const encrypted = P.fzRc6Crypt(new Uint8Array(plainFZ), fzKey, true);
+  assert.notDeepStrictEqual([...encrypted.subarray(4, 6)], [0x78, 0x9c]);
+  // sem chave: erro honesto pedindo a chave nas configurações
+  await assert.rejects(
+    P.parseBoardAsync(encrypted, 'placa.fz'),
+    e => e.code === 'FZ_KEY_MISSING' && /criptografado: cole a chave FZ nas configurações/.test(e.message));
+  // chave com paridade errada
+  const badKey = fzKey.slice(); badKey[0] = (badKey[0] ^ 1) >>> 0;
+  await assert.rejects(
+    P.parseBoardAsync(encrypted, 'placa.fz', { fzKey: keyToText(badKey) }),
+    e => e.code === 'FZ_KEY_INVALID');
+  // chave certa, colada como texto hex
+  b = await P.parseBoardAsync(encrypted, 'placa.fz', { fzKey: keyToText(fzKey) });
+  checkFZBoard(b, 'FZ');
+  assert.strictEqual(b.parts[0].value, 'STM32F103');
+  // e também pelo caminho síncrono (Node)
+  b = P.parseBoard(encrypted, 'placa.fz', { fzKey });
+  checkFZBoard(b, 'FZ');
+  console.log('FZ RC6 com chave do usuário ok');
+
+  // 4) CAE: mesmo container, paridade/chave próprias
+  const caeKey = makeTestKey('cae');
+  const encCae = P.fzRc6Crypt(new Uint8Array(plainFZ), caeKey, true);
+  b = await P.parseBoardAsync(encCae, 'placa.cae', { caeKey: keyToText(caeKey) });
+  checkFZBoard(b, 'CAE');
+  console.log('CAE RC6 ok');
+
+  // 5) UNIT:millimeters escala p/ thou
+  const mmContent = 'UNIT:millimeters\r\n' + fzContent.replace('1200!1200', '30.48!30.48');
+  b = await P.parseBoardAsync(new Uint8Array(buildFZ(mmContent)), 'mm.fz');
+  assert.ok(Math.abs(b.pins[0].x - 30.48 * 25.4) < 0.01);
+  console.log('FZ UNIT:millimeters ok');
+
+  console.log('Todos os testes v3 (FZ/CAE) passaram ✔');
+})().catch(e => { console.error(e); process.exit(1); });

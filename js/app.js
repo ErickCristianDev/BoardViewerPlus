@@ -63,10 +63,17 @@
   }
 
   /* ---------- utilidades ---------- */
-  function toast(msg, ok) {
+  function toast(msg, ok, actionLabel, actionFn) {
     var t = $('toast');
     t.textContent = msg; t.className = 'toast' + (ok ? ' ok' : ''); t.hidden = false;
-    clearTimeout(t._h); t._h = setTimeout(function () { t.hidden = true; }, 4500);
+    if (actionLabel && actionFn) {
+      var btn = document.createElement('button');
+      btn.type = 'button'; btn.textContent = actionLabel;
+      btn.addEventListener('click', function () { t.hidden = true; actionFn(); });
+      t.appendChild(btn);
+    }
+    clearTimeout(t._h);
+    t._h = setTimeout(function () { t.hidden = true; }, actionLabel ? 12000 : 4500);
   }
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -152,8 +159,10 @@
   function fmtDist(a, b) {
     var d = Math.hypot(a.x - b.x, a.y - b.y);
     var scaled = /BVR|BDV|CAD|GenCAD/.test(state.board.format); // unidades ~µm
-    return scaled ? (d / 1000).toFixed(2) + ' mm (' + Math.round(d) + ' un.)'
-                  : Math.round(d) + ' un. do arquivo';
+    if (scaled) return (d / 1000).toFixed(2) + ' mm (' + Math.round(d) + ' un.)';
+    if (/^(FZ|CAE)$/.test(state.board.format)) // coordenadas em thou
+      return (d * 0.0254).toFixed(2) + ' mm (' + Math.round(d) + ' thou)';
+    return Math.round(d) + ' un. do arquivo';
   }
 
   /* ---------- desenho ---------- */
@@ -439,13 +448,89 @@
       board.parts.length + ' componentes · ' + board.pins.length + ' pinos';
     renderDetails(); renderList(); fit();
   }
+  /* ---------- chave FZ/CAE (fica só neste navegador) ---------- */
+  var pendingFile = null; // arquivo .fz esperando a chave ser salva
+  function storedKey(name) {
+    try { return localStorage.getItem('boardviewerplus.' + name) || ''; }
+    catch (e) { return ''; }
+  }
+  function keyStatus(inputId, statusId, kind) {
+    var el = $(statusId), raw = $(inputId).value.trim();
+    if (!raw) { el.textContent = ''; el.className = 'key-status'; return true; }
+    try {
+      var key = window.BoardParser.parseFZKey(raw);
+      var ok = window.BoardParser.checkFZKey(key, kind);
+      el.textContent = ok ? '✔ 44 valores, paridade confere.'
+        : '✖ 44 valores, mas a paridade não confere — chave errada ou incompleta.';
+      el.className = 'key-status ' + (ok ? 'ok' : 'bad');
+      return ok;
+    } catch (e) {
+      el.textContent = '✖ ' + e.message;
+      el.className = 'key-status bad';
+      return false;
+    }
+  }
+  function openSettings() {
+    $('fzKeyInput').value = storedKey('fzKey');
+    $('caeKeyInput').value = storedKey('caeKey');
+    keyStatus('fzKeyInput', 'fzKeyStatus', 'fz');
+    keyStatus('caeKeyInput', 'caeKeyStatus', 'cae');
+    $('settings').hidden = false;
+    $('fzKeyInput').focus();
+  }
+  function closeSettings() { $('settings').hidden = true; }
+  $('settingsBtn').addEventListener('click', openSettings);
+  $('closeSettingsBtn').addEventListener('click', closeSettings);
+  $('settings').addEventListener('click', function (e) {
+    if (e.target === $('settings')) closeSettings();
+  });
+  $('fzKeyInput').addEventListener('input', function () {
+    keyStatus('fzKeyInput', 'fzKeyStatus', 'fz');
+  });
+  $('caeKeyInput').addEventListener('input', function () {
+    keyStatus('caeKeyInput', 'caeKeyStatus', 'cae');
+  });
+  $('saveKeysBtn').addEventListener('click', function () {
+    var okFz = keyStatus('fzKeyInput', 'fzKeyStatus', 'fz');
+    var okCae = keyStatus('caeKeyInput', 'caeKeyStatus', 'cae');
+    if (!okFz || !okCae) {
+      toast('Chave não salva: confira os valores marcados em vermelho.');
+      return;
+    }
+    try {
+      localStorage.setItem('boardviewerplus.fzKey', $('fzKeyInput').value.trim());
+      localStorage.setItem('boardviewerplus.caeKey', $('caeKeyInput').value.trim());
+    } catch (e) { /* navegador sem localStorage: vale só nesta sessão */ }
+    closeSettings();
+    toast('Chave salva neste navegador.', true);
+    if (pendingFile) { var f = pendingFile; pendingFile = null; openFile(f); }
+  });
+  $('clearKeysBtn').addEventListener('click', function () {
+    try {
+      localStorage.removeItem('boardviewerplus.fzKey');
+      localStorage.removeItem('boardviewerplus.caeKey');
+    } catch (e) { /* idem */ }
+    $('fzKeyInput').value = ''; $('caeKeyInput').value = '';
+    keyStatus('fzKeyInput', 'fzKeyStatus', 'fz');
+    keyStatus('caeKeyInput', 'caeKeyStatus', 'cae');
+    toast('Chaves apagadas deste navegador.', true);
+  });
+
   function openFile(file) {
     file.arrayBuffer().then(function (buf) {
-      try {
-        var board = window.BoardParser.parseBoard(new Uint8Array(buf), file.name);
-        loadBoard(board, file.name);
-        toast('Arquivo aberto: ' + file.name + ' (' + board.format + ')', true);
-      } catch (e) {
+      return window.BoardParser.parseBoardAsync(new Uint8Array(buf), file.name, {
+        fzKey: storedKey('fzKey'), caeKey: storedKey('caeKey')
+      });
+    }).then(function (board) {
+      pendingFile = null;
+      loadBoard(board, file.name);
+      toast('Arquivo aberto: ' + file.name + ' (' + board.format + ')', true);
+    }).catch(function (e) {
+      if (e && /^FZ_KEY_|^FZ_DECRYPT/.test(e.code || '')) {
+        pendingFile = file;
+        toast('Não consegui abrir “' + file.name + '”: ' + e.message,
+          false, 'Colar a chave', openSettings);
+      } else {
         toast('Não consegui abrir “' + file.name + '”: ' + e.message);
       }
     });

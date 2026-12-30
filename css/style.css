@@ -85,3 +85,17 @@ kbd{background:var(--panel2);border:1px solid var(--border);border-bottom-width:
   .stage{min-height:62vh}
 }
 .btn.active{color:#fff;border-color:#f472b6;background:#4a1430}
+.toast button{margin-left:12px;background:#fff;color:#3b1220;border:0;border-radius:8px;padding:5px 12px;font-weight:700;cursor:pointer}
+.modal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.62);z-index:60;display:flex;align-items:center;justify-content:center;padding:18px}
+.modal-backdrop[hidden]{display:none}
+.modal{background:var(--panel);border:1px solid var(--border);border-radius:16px;max-width:620px;width:100%;max-height:92vh;overflow-y:auto;padding:22px 24px;box-shadow:0 24px 60px rgba(0,0,0,.55)}
+.modal h2{margin:0 0 10px;font-size:19px}
+.modal p{color:var(--muted);font-size:13.5px;line-height:1.55}
+.modal .field{display:block;margin-top:14px;font-size:13.5px;font-weight:600}
+.modal textarea{width:100%;margin-top:6px;background:var(--panel2);border:1px solid var(--border);border-radius:9px;color:var(--text);padding:10px 11px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;resize:vertical;outline:none}
+.modal textarea:focus{border-color:var(--accent)}
+.key-status{margin:4px 0 0;font-size:12.5px;min-height:16px}
+.key-status.ok{color:var(--accent)}
+.key-status.bad{color:var(--danger)}
+.modal-actions{display:flex;align-items:center;gap:8px;margin-top:18px}
+.modal-actions .spacer{flex:1}

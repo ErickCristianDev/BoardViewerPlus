@@ -32,6 +32,8 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
   formato traz essa informação
 - **Medir distância** entre dois pinos (botão 📏 ou tecla `M`)
 - **Exportar CSV** da lista de componentes e da lista de redes
+- **⚙ Chave FZ**: campo para colar a sua chave FZ/CAE e abrir `.fz`
+  criptografado (ASUS/ASRock); a chave fica só no seu navegador
 - **Modo escuro** bonito, responsivo (funciona no celular)
 - Atalhos de teclado no estilo do OpenBoardView
 
@@ -52,15 +54,34 @@ e implementamos no navegador todos os viáveis sem chave:
 | CAD | `.cad` | `###Panel Added` com `COMP`/`C_PIN`/`NET`/`N_VIA` | ✅ testado |
 | AD (Protel/Altium ASCII) | `.pcb`, `.ad` | `\|KIND=Protel_Advanced_PCB` com `RECORD=Net/Component/Pad/Track` | ✅ testado |
 | CST binário | `.cst` | seções binárias de peças/redes/`CPad` | ✅ testado |
-| FZ / CAE | `.fz`, `.cae` | criptografado **RC6**, exige a chave de 44 palavras do fabricante | ❌ sem a chave não abre (nem no OpenBoardView sem configurar a chave) |
+| FZ-zlib | `.fz` | 4 bytes LE de tamanho + zlib + texto colunar `A!schema`/`S!dados` (variante dominante em Quanta/ASRock) | ✅ testado — abre direto, sem chave |
+| FZ / CAE criptografado | `.fz`, `.cae` | mesmo container, mas o arquivo inteiro é cifrado com **RC6** (ASUS/ASRock) | ✅ testado com chave sintética — exige a **sua** chave de 44 palavras (ver abaixo); nenhuma chave vem embutida |
 | XZZPCB | `.xzz`, `.pcb` | criptografado **DES**, exige a chave XZZ | ❌ sem a chave não abre |
 | Allegro binário | `.brd` | binário proprietário Cadence | ❌ nem o OpenBoardView suporta — use o Allegro FREE Physical Viewer ou exporte p/ GenCAD |
 | ASC solto | `.asc`, `.bom` | conjunto de arquivos (`format.asc`+`pins.asc`+`nails.asc`) na mesma pasta | ⚠️ abra a versão combinada `.bv` (BDV), que já suportamos |
 
-Nos formatos criptografados o visualizador mostra um erro explicando o
-motivo, em vez de fingir que abriu. Se você tiver a chave FZ/XZZ da sua
-placa, abra uma issue — dá para implementar a descriptografia no navegador
-numa próxima rodada.
+### 🔑 Arquivo .fz/.cae criptografado e a chave
+
+Existem duas variantes de `.fz`:
+
+1. **FZ-zlib** (comum em Quanta e ASRock): só comprimido. Abre direto.
+2. **FZ criptografado** (comum em ASUS; `.cae` é o equivalente ASRock):
+   o arquivo inteiro é cifrado com RC6 e só abre com a chave de
+   **44 valores hexadecimais de 32 bits** do fabricante — a mesma que se
+   configura no OpenBoardView. Essa chave **não** vem no OpenBoardView
+   nem neste projeto, e não temos como fornecê-la: ela circula junto das
+   ferramentas de reparo da marca / com quem te passou o boardview.
+
+Se você tem a chave, clique em **⚙ Chave FZ** no topo da página, cole os
+44 valores (ex.: `0x........ 0x........ ...`) e salve. A página confere a
+paridade de cada palavra (igual ao OpenBoardView) para avisar se a chave
+foi colada errada/incompleta, guarda a chave **só no seu navegador**
+(localStorage, nunca é enviada para servidor nenhum) e já reabre o arquivo
+que estava esperando. Sem a chave, o visualizador mostra o erro explicando
+e oferece o botão para colar a chave, em vez de fingir que abriu.
+
+Nos demais formatos criptografados (XZZ) vale o mesmo: erro honesto
+explicando o motivo.
 
 Exemplos para testar estão na pasta [`examples/`](examples/):
 `exemplo.brd` (BRD2), `exemplo.bvr` (BVR3) e `exemplo.cad` (GenCAD).
@@ -91,9 +112,12 @@ node test/parser.test.js
 ```
 
 Eles cobrem BRD2, BVR1, BVR3, BDV/ASC (texto e codificado), BRD clássico
-(texto e codificado), CAD, GenCAD, AD Protel/Altium ASCII, CST binário e
-os erros honestos de FZ/CAE/XZZ/Allegro, usando os arquivos de
-`examples/` e amostras sintéticas geradas no próprio teste.
+(texto e codificado), CAD, GenCAD, AD Protel/Altium ASCII, CST binário,
+FZ-zlib (com/sem seção de descrição), FZ e CAE criptografados com RC6
+(chave de teste gerada no próprio teste, com paridade válida — não é
+chave de fabricante), os erros de chave ausente/inválida e os erros
+honestos de XZZ/Allegro, usando os arquivos de `examples/` e amostras
+sintéticas geradas no próprio teste.
 
 ## 🗂️ Estrutura
 
@@ -108,6 +132,17 @@ BoardViewerPlus/
 ```
 
 ## 📝 Changelog
+
+### v3
+- **Suporte a `.fz`/`.cae`**: variante zlib pura abre direto; variante
+  criptografada (RC6) abre com a chave de 44 palavras do próprio usuário,
+  colada em **⚙ Chave FZ**, validada por paridade e salva só no navegador
+  (localStorage) — nenhuma chave embutida
+- Parser assíncrono (`parseBoardAsync`) com `DecompressionStream` no
+  navegador; descrição/BOM do FZ vira valor do componente; `UNIT:millimeters`
+  e distância em mm para FZ/CAE
+- Erro claro em pt-BR quando falta a chave, com botão para abrir as
+  configurações e reabertura automática do arquivo após salvar a chave
 
 ### v2
 - Novos formatos: **BRD clássico** (incl. codificado), **GenCAD**, **CAD**,
