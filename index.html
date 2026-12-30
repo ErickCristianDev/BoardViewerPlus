@@ -52,6 +52,7 @@
         <div class="menu-sep"></div>
         <button class="menu-item check-item" type="button" data-panel="left" role="menuitemcheckbox"><span class="tick"></span>Painel esquerdo</button>
         <button class="menu-item check-item" type="button" data-panel="right" role="menuitemcheckbox"><span class="tick"></span>Painel direito</button>
+        <button class="menu-item" type="button" data-reset-layout role="menuitem">Restaurar layout dos painéis</button>
         <div class="menu-sep"></div>
         <button class="menu-item" type="button" data-action="fitBtn" role="menuitem">Enquadrar placa<span class="menu-key">X / Home / 0</span></button>
         <button class="menu-item" type="button" data-action="flipBtn" role="menuitem">Virar lado (topo/baixo)<span class="menu-key">Espaço / F</span></button>
@@ -95,8 +96,8 @@
   <span class="sep topbar-sep"></span>
   <div class="toolbar" role="toolbar" aria-label="Ferramentas">
   <label class="tool primary" for="fileInput" title="Abrir arquivo de placa"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="tool-label">Abrir</span></label>
-  <input type="file" id="fileInput" accept=".brd,.bvr,.bv,.bdv,.asc,.cad,.gencad,.pcb,.ad,.cst,.fz,.cae,.kicad_pcb,.ipc,.d356,.pos,.csv,.gbr,.ger,.gtl,.gbl,.gts,.gbs,.gto,.gbo,.gtp,.gbp,.gm1,.drl,.xln,.exc" multiple hidden>
-  <input type="file" id="compareInput" accept=".brd,.bvr,.bv,.bdv,.cad,.gencad,.pcb,.ad,.cst,.fz,.cae,.kicad_pcb,.ipc,.d356,.pos,.csv,.gbr,.ger,.gtl,.gbl,.gts,.gbs,.gto,.gbo,.gtp,.gbp,.gm1,.drl,.xln,.exc" hidden>
+  <input type="file" id="fileInput" accept=".brd,.bvr,.bv,.bdv,.asc,.cad,.gencad,.pcb,.ad,.cst,.fz,.cae,.f2b,.kicad_pcb,.ipc,.d356,.356,.pos,.csv,.txt,.gbr,.ger,.pho,.art,.gtl,.gbl,.gts,.gbs,.gto,.gbo,.gtp,.gbp,.gm1,.gko,.oln,.gml,.gpi,.gpb,.gpt,.top,.bot,.smt,.smb,.sst,.ssb,.cmp,.sol,.stc,.sts,.plc,.pls,.drl,.xln,.exc,.nc,.ncd,.tap,.drd" multiple hidden>
+  <input type="file" id="compareInput" accept=".brd,.bvr,.bv,.bdv,.asc,.cad,.gencad,.pcb,.ad,.cst,.fz,.cae,.f2b,.kicad_pcb,.ipc,.d356,.356,.pos,.csv,.txt,.gbr,.ger,.pho,.art,.gtl,.gbl,.gts,.gbs,.gto,.gbo,.gtp,.gbp,.gm1,.gko,.oln,.gml,.gpi,.gpb,.gpt,.top,.bot,.smt,.smb,.sst,.ssb,.cmp,.sol,.stc,.sts,.plc,.pls,.drl,.xln,.exc,.nc,.ncd,.tap,.drd" hidden>
   <button class="tool tool-tiny-hide" id="fileSearchBtn" type="button" data-file-search title="Procurar arquivo boardview pelo modelo da placa (Ctrl+K)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><span class="tool-label">Procurar</span></button>
   <button class="tool tool-secondary" id="demoBtn" type="button" title="Placa de demonstração"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 4 20 12 6 20" fill="currentColor" stroke="none"/></svg><span class="tool-label">Demo</span></button>
   <span class="sep"></span>
@@ -167,7 +168,12 @@
       <input type="search" id="listFilter" class="list-filter" placeholder="Filtrar lista…">
       <ul id="itemList" class="item-list"></ul>
     </div>
+    <div class="panel-resizer resizer-left" id="resizerLeft" role="separator" tabindex="0"
+      aria-orientation="vertical" aria-label="Redimensionar painel Navegador"
+      title="Arraste p/ ajustar a largura do Navegador (duplo clique = padrão; ←/→ ajusta)"></div>
   </aside>
+  <button class="panel-expand expand-left" id="expandLeft" type="button"
+    title="Mostrar painel Navegador" aria-label="Mostrar painel Navegador">›</button>
 
   <section class="stage" id="stage">
     <canvas id="board"></canvas>
@@ -241,7 +247,12 @@
       </details>
       <p class="credit">Inspirado no <a href="https://github.com/OpenBoardView/OpenBoardView" target="_blank" rel="noopener">OpenBoardView</a> (MIT). Código web original.</p>
     </div>
+    <div class="panel-resizer resizer-right" id="resizerRight" role="separator" tabindex="0"
+      aria-orientation="vertical" aria-label="Redimensionar painel Inspetor"
+      title="Arraste p/ ajustar a largura do Inspetor (duplo clique = padrão; ←/→ ajusta)"></div>
   </aside>
+  <button class="panel-expand expand-right" id="expandRight" type="button"
+    title="Mostrar painel Inspetor" aria-label="Mostrar painel Inspetor">‹</button>
 </main>
 
 <footer class="statusbar" id="statusbar" aria-live="off">
@@ -396,9 +407,12 @@
           <label><input type="checkbox" data-pref="showRight"> Painel direito (Inspetor)</label>
         </div>
         <label class="pref-slider"><span>Largura do painel esquerdo <output data-output="panelLeftWidth"></output></span>
-          <input type="range" min="200" max="380" step="4" data-pref="panelLeftWidth"></label>
+          <input type="range" min="180" max="520" step="4" data-pref="panelLeftWidth"></label>
         <label class="pref-slider"><span>Largura do painel direito <output data-output="panelRightWidth"></output></span>
-          <input type="range" min="220" max="420" step="4" data-pref="panelRightWidth"></label>
+          <input type="range" min="200" max="560" step="4" data-pref="panelRightWidth"></label>
+        <p class="prefs-note">Também dá p/ arrastar a borda dos painéis (Navegador/Inspetor)
+          direto na janela, estilo navegador — duplo clique na borda volta ao padrão.
+          Tamanho e painéis abertos ficam salvos entre sessões.</p>
       </section>
     </div>
     <div class="modal-actions prefs-actions">
@@ -483,6 +497,7 @@
 <script src="js/audit.js"></script>
 <script src="js/convert.js"></script>
 <script src="js/view.js"></script>
+<script src="js/layout.js"></script>
 <script src="js/app.js"></script>
 <script src="js/file-search.js"></script>
 </body>

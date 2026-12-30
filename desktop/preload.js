@@ -4,6 +4,19 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('bvDesktop', {
+  // Diálogo nativo + abrir por argumento/duplo clique (main.js lê os
+  // bytes; a página recebe nome+conteúdo e usa o mesmo openFiles).
+  openDialog: () => ipcRenderer.invoke('bv:open-dialog'),
+  onOpenFiles: (cb) => {
+    const listener = (_event, files) => cb(files);
+    ipcRenderer.on('bv:open-files', listener);
+    return () => ipcRenderer.removeListener('bv:open-files', listener);
+  },
+  onOpenDialogRequest: (cb) => {
+    const listener = () => cb();
+    ipcRenderer.on('bv:open-dialog-request', listener);
+    return () => ipcRenderer.removeListener('bv:open-dialog-request', listener);
+  },
   fetch: (url) => ipcRenderer.invoke('bv:fetch', String(url)),
   // Download do AcervoFS pelo fluxo do navegador (a fonte exige a
   // verificação anti-bot que um fetch comum não passa).

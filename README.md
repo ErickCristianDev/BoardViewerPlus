@@ -15,6 +15,19 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
 
 ## ✨ Recursos
 
+- **🏷️ Nomes visíveis + todos os formatos no desktop/AppImage (v26)**:
+  o nome do componente agora segue o **eixo comprido do corpo** —
+  resistor/capacitor estreito e comprido mostra o nome girado ao
+  longo dele (vertical quando o corpo é vertical), com fonte mínima
+  legível, nome ao lado quando o corpo é fino demais e sumindo só
+  quando afastado demais (a opção **Nomes dos componentes** continua
+  mandando). No app desktop (Windows e **AppImage/Linux iguais**):
+  **diálogo nativo** de abrir com todas as extensões suportadas +
+  "Todos os arquivos", **abrir por argumento/duplo clique** com
+  associação de arquivo e instância única, arrastar e soltar, e
+  **detecção por conteúdo** p/ extensão maiúscula, desconhecida ou
+  arquivo renomeado (inclusive CST farejado pela seção CPad)
+
 - **⌨️ Atalhos do BoardViewer + rotação livre (v25)**: teclado no
   padrão BoardViewer/OpenBoardView — **`Ctrl+F`** (ou `/`) buscar
   componente/rede, `Ctrl+O` abrir, `Espaço`/`F` virar lado,
@@ -420,6 +433,29 @@ BoardViewerPlus/
 ```
 
 ## 📝 Changelog
+
+### v26 (nomes dos componentes + formatos/desktop/AppImage)
+- **Nome do componente pelo eixo comprido** (clássico e temas PCB):
+  a regra antiga exigia largura E altura grandes (e zoom > 110%), o
+  que apagava o nome de componente estreito e comprido. Agora o nome
+  gira junto do corpo (vertical no corpo vertical), fonte mínima
+  legível de ~9px, nome ao lado se o corpo é fino demais, some só
+  com o eixo comprido < 30px na tela (afastado) e o selecionado
+  sempre aparece; decisão pura em `BoardViewMath.labelLayout`
+  (`js/view.js`) + testes em `test/view.test.js`
+- **Todos os formatos no abrir**: filtro do diálogo/`accept`
+  completo (incl. `.356`, `.pho/.art/.gko/.oln` e demais Gerber,
+  `.nc/.ncd/.tap/.drd` Excellon, `.f2b`, `.txt` centroid), detecção
+  por conteúdo p/ extensão maiúscula/desconhecida/renomeada
+  (`.kicad_pcb` com underscore corrigido, CST farejado pela seção
+  CPad) e lista única `BoardParser.SUPPORTED_EXTENSIONS`
+- **Desktop/AppImage igual ao Windows**: diálogo nativo de abrir
+  (filtro completo + Todos os arquivos), abrir por
+  argumento/duplo clique (`fileAssociations` + MimeType no Linux),
+  instância única (segundo arquivo reaproveita a janela), arrastar
+  e soltar e ícone — testado no Electron/Linux abrindo um exemplo
+  de cada formato
+- Versão desktop 26.0.0
 
 ### v25 (atalhos do BoardViewer + rotação livre 0–360°)
 - **Atalhos estilo BoardViewer/OpenBoardView**: `Ctrl+F` buscar

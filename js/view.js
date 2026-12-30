@@ -92,9 +92,35 @@
     return d;
   }
 
+  /* Nome do componente (v26): decide pelo EIXO COMPRIDO da caixa na
+   * tela, não exigindo largura E altura grandes ao mesmo tempo — era
+   * isso que apagava o nome de resistor/capacitor estreito e comprido
+   * (ex.: 16×80px) no clássico. O texto gira junto do eixo comprido;
+   * se o eixo curto é fino demais p/ fonte legível dentro, o nome vai
+   * ao lado do corpo. Longe demais (eixo comprido curto na tela) some
+   * p/ não poluir; o selecionado sempre aparece. bw/bh em px de tela. */
+  function labelLayout(name, bw, bh, selected) {
+    name = String(name == null ? '' : name);
+    if (!name || !(bw > 0) || !(bh > 0)) return null;
+    var vertical = bh > bw;
+    var long = Math.max(bw, bh), short = Math.min(bw, bh);
+    var fit = long / Math.max(1, name.length * 0.60); // fonte p/ caber no eixo comprido
+    if (selected) {
+      var sfs = Math.min(64, Math.max(13, Math.min(short * 0.62, fit)));
+      return { vertical: vertical, fontSize: sfs, beside: sfs > short * 0.92, offset: short / 2 + sfs * 0.72 };
+    }
+    if (long < 30) return null; // afastado: nome viraria borrão/poluição
+    var inside = Math.min(17, short * 0.62, fit);
+    if (inside >= 9) return { vertical: vertical, fontSize: inside, beside: false, offset: 0 };
+    // corpo fino demais p/ 9px dentro: nome ao lado, fonte mínima legível,
+    // só quando o eixo comprido comporta o texto nesse tamanho
+    if (fit >= 9.5) return { vertical: vertical, fontSize: 10, beside: true, offset: short / 2 + 7.5 };
+    return null;
+  }
+
   return {
     normalizeAngle: normalizeAngle, orient: orient, unorient: unorient,
     partBox: partBox, boxCorners: boxCorners, pointInBox: pointInBox,
-    dragAngleDelta: dragAngleDelta
+    dragAngleDelta: dragAngleDelta, labelLayout: labelLayout
   };
 });

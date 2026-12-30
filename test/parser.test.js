@@ -619,3 +619,21 @@ console.log('Pick&Place ok: .pos KiCad, CSV centroid, unidades e rotação');
   assert.strictEqual(d.outline.length, 4);
   console.log('Excellon ok');
 }
+
+// v26: extensão maiúscula/desconhecida/renomeada — conteúdo manda
+{
+  assert.strictEqual(P.parseBoard(read('exemplo.brd'), 'PLACA.BRD').format, 'BRD2');
+  assert.strictEqual(P.parseBoard(read('exemplo.bvr'), 'placa.bin').format, 'BVR3');
+  assert.strictEqual(P.parseBoard(read('exemplo.kicad_pcb'), 'PLACA.KICAD_PCB').format, 'KiCad');
+  assert.strictEqual(P.parseBoard(read('exemplo-eagle.brd'), 'placa.xml').format, 'EAGLE');
+  assert.strictEqual(P.parseBoard(read('exemplo.ipc'), 'placa.356').format, 'IPC-D-356');
+  assert.strictEqual(P.parseBoard(read('exemplo.pos'), 'centroid.txt').format, 'Pick&Place');
+  assert.strictEqual(P.parseBoard(read('exemplo.gtl'), 'camada.top').format, 'Gerber');
+  assert.strictEqual(P.parseBoard(read('exemplo.drl'), 'furos.nc').format, 'Excellon');
+  assert.strictEqual(P.parseBoard(new Uint8Array(buildCST()), 'placa-sem-extensao').format, 'CST');
+  assert.strictEqual(P.parseBoard(new Uint8Array(buildCST()), 'PLACA.CST').format, 'CST');
+  assert.ok(P.SUPPORTED_EXTENSIONS.includes('kicad_pcb'));
+  assert.ok(P.SUPPORTED_EXTENSIONS.includes('356'));
+  assert.ok(P.SUPPORTED_EXTENSIONS.includes('pho'));
+  console.log('extensão maiúscula/desconhecida: detecção por conteúdo ok');
+}

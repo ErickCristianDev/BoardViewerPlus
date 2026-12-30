@@ -61,8 +61,12 @@
     out.pinScale = clampNum(out.pinScale, 0.6, 1.8, 1);
     out.outlineWidth = clampNum(out.outlineWidth, 0.5, 2.5, 1);
     out.zoomSpeed = clampNum(out.zoomSpeed, 0.4, 2.5, 1);
-    out.panelLeftWidth = Math.round(clampNum(out.panelLeftWidth, 200, 380, 264));
-    out.panelRightWidth = Math.round(clampNum(out.panelRightWidth, 220, 420, 288));
+    out.panelLeftWidth = window.BoardLayout
+      ? window.BoardLayout.sanitizePanelWidth('left', out.panelLeftWidth)
+      : Math.round(clampNum(out.panelLeftWidth, 180, 520, 264));
+    out.panelRightWidth = window.BoardLayout
+      ? window.BoardLayout.sanitizePanelWidth('right', out.panelRightWidth)
+      : Math.round(clampNum(out.panelRightWidth, 200, 560, 288));
     ['showLabels', 'showPinNumbers', 'showPins', 'showSilk', 'showRatsnest',
      'showPowerPath', 'showCrosshair', 'showOther', 'showNotes', 'invertZoom',
      'zoomCursor', 'showLeft', 'showRight'].forEach(function (key) {
@@ -105,6 +109,26 @@
     showCrosshair: 'showCrosshair', showPinNumbers: 'showPinNumbers',
     showSilk: 'showSilk', showNotes: 'showNotes'
   };
+  /* Largura efetiva dos painéis (v27): a desejada/salva, limitada p/
+   * a placa nunca sumir em janela pequena (js/layout.js). Só a
+   * variável CSS muda — a preferência salva fica intacta. */
+  function applyPanelLayout() {
+    var L = window.BoardLayout, vw = window.innerWidth || 1400;
+    var left = prefs.panelLeftWidth, right = prefs.panelRightWidth;
+    if (L) {
+      var rightDocked = prefs.showRight && L.panelMode('right', vw) === 'docked';
+      var leftDocked = prefs.showLeft && L.panelMode('left', vw) === 'docked';
+      right = L.effectivePanelWidth('right', right, vw, 0);
+      left = L.effectivePanelWidth('left', left, vw, rightDocked ? right : 0);
+      right = L.effectivePanelWidth('right', prefs.panelRightWidth, vw,
+        leftDocked ? left : 0);
+    }
+    document.documentElement.style.setProperty('--panel-left-w', left + 'px');
+    document.documentElement.style.setProperty('--panel-right-w', right + 'px');
+    var rl = $('resizerLeft'), rr = $('resizerRight');
+    if (rl) rl.setAttribute('aria-valuenow', String(prefs.panelLeftWidth));
+    if (rr) rr.setAttribute('aria-valuenow', String(prefs.panelRightWidth));
+  }
   function applyPrefs(redraw) {
     prefs = sanitizePrefs(prefs);
     state.theme = prefs.boardTheme;
@@ -113,8 +137,7 @@
     document.body.classList.toggle('density-compact', prefs.density === 'compact');
     document.body.classList.toggle('density-comfortable', prefs.density === 'comfortable');
     document.body.style.fontSize = prefs.fontSize + 'px';
-    document.documentElement.style.setProperty('--panel-left-w', prefs.panelLeftWidth + 'px');
-    document.documentElement.style.setProperty('--panel-right-w', prefs.panelRightWidth + 'px');
+    applyPanelLayout();
     document.body.classList.toggle('hide-left', !prefs.showLeft);
     document.body.classList.toggle('hide-right', !prefs.showRight);
     Object.keys(CHECK_PREFS).forEach(function (id) {
@@ -758,6 +781,35 @@
     });
     ctx.closePath();
   }
+  /* Nome do componente girando junto do eixo comprido do corpo (v26):
+   * resistor/capacitor estreito e comprido ganha o nome deitado ao longo
+   * dele (vertical quando o corpo é vertical), como no BoardViewer;
+   * corpo fino demais recebe o nome ao lado. Quem decide tamanho/posição
+   * é BoardViewMath.labelLayout (testado); aqui só desenha. */
+  function drawPartName(part, rc, sel, color) {
+    var lay = window.BoardViewMath.labelLayout(part.name, rc.bw, rc.bh, sel);
+    if (!lay) return;
+    var a = rc.pts[0];
+    var c = lay.vertical ? rc.pts[3] : rc.pts[1];
+    var vx = c.x - a.x, vy = c.y - a.y, len = Math.hypot(vx, vy) || 1;
+    vx /= len; vy /= len;
+    var ang = Math.atan2(vy, vx);
+    if (ang > Math.PI / 2) ang -= Math.PI;       // nunca de cabeça p/ baixo
+    if (ang < -Math.PI / 2) ang += Math.PI;
+    var px = rc.cx, py = rc.cy;
+    if (lay.beside) { // desloca p/ cima do corpo na tela
+      var nx = -vy, ny = vx;
+      if (ny > 0) { nx = -nx; ny = -ny; }
+      px += nx * lay.offset; py += ny * lay.offset;
+    }
+    ctx.save();
+    ctx.translate(px, py); ctx.rotate(ang);
+    ctx.fillStyle = color;
+    ctx.font = '600 ' + lay.fontSize + 'px Arial, system-ui, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(part.name, 0, 0);
+    ctx.restore();
+  }
   function drawClassic(r, b, netPins, netList, zoomPct) {
     ctx.fillStyle = '#000'; ctx.fillRect(0, 0, r.width, r.height);
     if (b.outline.length > 2) {
@@ -801,19 +853,12 @@
       if (other && !sel) ctx.setLineDash([4, 4]);
       ctx.stroke();
       ctx.setLineDash([]);
-      // LOD igual ao BoardViewer: nome só com zoom/corpo suficientes;
-      // afastado, o nome some em vez de virar borrão grande na tela.
-      if (showLabels && w > (sel ? 30 : 46) && h > (sel ? 16 : 22) && (sel || zoomPct > 1.1)) {
-        var name = part.name || '';
-        var fs = Math.min(h * (sel ? 0.42 : 0.34), w / Math.max(1, name.length * 0.60));
-        fs = Math.min(sel ? 64 : 18, fs);
-        if (fs >= 8) {
-          ctx.fillStyle = sel ? '#a8a8a8' : other ? '#4a4a4a' : '#7d7d7d';
-          ctx.font = '600 ' + fs + 'px Arial, system-ui, sans-serif';
-          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-          ctx.fillText(name, rc.cx, rc.cy);
-        }
-      }
+      // Nome pelo eixo comprido do corpo (v26): componente estreito e
+      // comprido mostra o nome girado ao longo dele; afastado demais o
+      // labelLayout esconde p/ não poluir. Sem portão de zoomPct: o
+      // tamanho na tela já diz se cabe legível.
+      if (showLabels) drawPartName(part, rc, sel,
+        sel ? '#b5b5b5' : other ? '#555' : '#8f8f8f');
       if (sel) { // cruz de mira no centro
         var cx = rc.cx, cy = rc.cy, arm = Math.max(5, Math.min(14, Math.min(w, h) * 0.09));
         ctx.strokeStyle = '#c9a0a0'; ctx.lineWidth = 1.2;
@@ -1112,13 +1157,11 @@
         ctx.arc(c0.x + (rc.cx - c0.x) * 0.18, c0.y + (rc.cy - c0.y) * 0.18, 3, 0, 7);
         ctx.fillStyle = sel ? prefs.selColor : th.silk; ctx.fill();
       }
-      // LOD: rótulo só quando cabe e o zoom ajuda (texto sempre legível)
-      if (showLabels && rc.bw > 42 && rc.bh > 20 && zoomPct > 0.95) {
-        ctx.fillStyle = sel ? prefs.selColor : '#eef4fb';
-        ctx.font = '700 ' + Math.max(10, Math.min(15, rc.bw / 4)) + 'px system-ui';
-        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      // Nome pelo eixo comprido (v26, igual ao clássico): gira junto do
+      // corpo estreito/comprido e some só quando afastado demais.
+      if (showLabels) {
         ctx.shadowColor = 'rgba(0,0,0,.7)'; ctx.shadowBlur = 3;
-        ctx.fillText(part.name, rc.cx, rc.cy);
+        drawPartName(part, rc, sel, sel ? prefs.selColor : '#eef4fb');
         ctx.shadowBlur = 0;
       }
     });
@@ -2511,6 +2554,27 @@
     openFiles(e.target.files);
     e.target.value = '';
   });
+  // Desktop (Windows e AppImage/Linux iguais): diálogo nativo com
+  // todas as extensões + abrir por argumento/duplo clique, caindo no
+  // mesmo openFiles do arrastar e soltar.
+  function desktopFiles(list) {
+    return (list || []).map(function (f) { return new File([f.body], f.name); });
+  }
+  function openNativeDialog() {
+    if (!window.bvDesktop || !window.bvDesktop.openDialog) { $('fileInput').click(); return; }
+    window.bvDesktop.openDialog().then(function (files) {
+      if (files && files.length) openFiles(desktopFiles(files));
+    }).catch(function () { $('fileInput').click(); });
+  }
+  if (window.bvDesktop && window.bvDesktop.openDialog) {
+    document.querySelectorAll('label[for="fileInput"]').forEach(function (label) {
+      label.addEventListener('click', function (e) { e.preventDefault(); openNativeDialog(); });
+    });
+    if (window.bvDesktop.onOpenFiles)
+      window.bvDesktop.onOpenFiles(function (files) { openFiles(desktopFiles(files)); });
+    if (window.bvDesktop.onOpenDialogRequest)
+      window.bvDesktop.onOpenDialogRequest(openNativeDialog);
+  }
   $('demoBtn').addEventListener('click', function () {
     loadBoard(demoBoard(), 'placa-demo (embutida)');
     toast('Placa de demonstração carregada. Busque por U1 ou GND!', true);
@@ -2995,7 +3059,7 @@
     if (e.ctrlKey || e.metaKey) {
       switch (key) {
         case 'f': e.preventDefault(); focusSearch(); break;   // BoardViewer: buscar
-        case 'o': e.preventDefault(); $('fileInput').click(); break;
+        case 'o': e.preventDefault(); openNativeDialog(); break;
         case 'e': e.preventDefault(); openExport(); break;
         case ',': e.preventDefault(); if (window.__openPrefs) window.__openPrefs(); break;
         case 'q': e.preventDefault(); window.close(); break;  // desktop: fechar

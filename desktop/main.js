@@ -1,11 +1,47 @@
 // BoardViewer Plus — wrapper desktop (Electron), código original.
 // Abre a mesma interface web do projeto (../index.html) numa janela
 // nativa. Sem nodeIntegration: a página roda isolada, como no navegador.
-const { app, BrowserWindow, Menu, shell, ipcMain } = require('electron');
+const { app, BrowserWindow, Menu, shell, ipcMain, dialog } = require('electron');
+const fs = require('fs');
 const path = require('path');
 const { downloadAcervo } = require('./acervo-download');
 
 let mainWindow = null;
+let rendererReady = false;
+let pendingOpenFiles = [];
+
+// Todas as extensões que o parser reconhece (mesma lista do accept da
+// página e de BoardParser.SUPPORTED_EXTENSIONS): diálogo nativo,
+// associação de arquivo e abrir por argumento/duplo clique.
+const BOARD_EXTENSIONS = ['brd', 'bvr', 'bv', 'bdv', 'asc', 'cad', 'gencad',
+  'pcb', 'ad', 'cst', 'fz', 'cae', 'f2b', 'kicad_pcb', 'ipc', 'd356', '356',
+  'pos', 'csv', 'txt', 'gbr', 'ger', 'pho', 'art', 'gtl', 'gbl', 'gts',
+  'gbs', 'gto', 'gbo', 'gtp', 'gbp', 'gm1', 'gko', 'oln', 'gml', 'gpi',
+  'gpb', 'gpt', 'top', 'bot', 'smt', 'smb', 'sst', 'ssb', 'cmp', 'sol',
+  'stc', 'sts', 'plc', 'pls', 'drl', 'xln', 'exc', 'nc', 'ncd', 'tap', 'drd'];
+
+function readBoardFile(filePath) {
+  const body = fs.readFileSync(filePath);
+  return { name: path.basename(filePath),
+    body: body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength) };
+}
+function sendOpenFiles(filePaths) {
+  const files = [];
+  for (const fp of filePaths || []) {
+    try { if (fs.statSync(fp).isFile()) files.push(readBoardFile(fp)); }
+    catch (e) { /* caminho inválido no argumento: ignora */ }
+  }
+  if (!files.length) return;
+  if (mainWindow && rendererReady && !mainWindow.webContents.isDestroyed())
+    mainWindow.webContents.send('bv:open-files', files);
+  else pendingOpenFiles.push(...files);
+}
+function filesFromArgv(argv) {
+  // Ignora flags e o próprio executável/script; o resto que existir em
+  // disco é arquivo p/ abrir (duplo clique no Windows/Linux, terminal).
+  return (argv || []).slice(app.isPackaged ? 1 : 2)
+    .filter((a) => a && !a.startsWith('-') && fs.existsSync(a));
+}
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -20,6 +56,7 @@ function createWindow() {
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true,
+      backgroundThrottling: false,
       preload: path.join(__dirname, 'preload.js'),
     },
   });
@@ -27,7 +64,6 @@ function createWindow() {
   // Em desenvolvimento o index.html fica um nível acima (raiz do repo);
   // no app empacotado ele é copiado para a raiz do pacote (ver "files"
   // no package.json). Tentamos os dois lugares.
-  const fs = require('fs');
   const candidates = [
     path.join(__dirname, '..', 'index.html'),
     path.join(__dirname, 'index.html'),
@@ -47,7 +83,14 @@ function createWindow() {
     }
   });
 
-  mainWindow.on('closed', () => { mainWindow = null; });
+  mainWindow.webContents.once('did-finish-load', () => {
+    rendererReady = true;
+    if (pendingOpenFiles.length) {
+      mainWindow.webContents.send('bv:open-files', pendingOpenFiles);
+      pendingOpenFiles = [];
+    }
+  });
+  mainWindow.on('closed', () => { mainWindow = null; rendererReady = false; });
 }
 
 function buildMenu() {
@@ -63,11 +106,7 @@ function buildMenu() {
           // Dispara o input de arquivo da própria página: o diálogo
           // nativo de seleção e o parser continuam sendo os da web.
           click: () => {
-            if (mainWindow) {
-              mainWindow.webContents.executeJavaScript(
-                "document.getElementById('fileInput').click()"
-              ).catch(() => {});
-            }
+            if (mainWindow) mainWindow.webContents.send('bv:open-dialog-request');
           },
         },
         { type: 'separator' },
@@ -170,13 +209,48 @@ ipcMain.handle('bv:download-acervo', async (event, downloadUrl, pageUrl) => {
   };
 });
 
-app.whenReady().then(() => {
-  buildMenu();
-  createWindow();
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+// Diálogo nativo de abrir (Windows/Linux/macOS iguais): filtro com
+// todas as extensões suportadas + "Todos os arquivos" p/ renomeado —
+// a detecção por conteúdo do parser decide. Devolve nome+bytes.
+ipcMain.handle('bv:open-dialog', async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: 'Abrir arquivo de placa',
+    properties: ['openFile', 'multiSelections'],
+    filters: [
+      { name: 'Arquivos de placa (boardview)', extensions: BOARD_EXTENSIONS },
+      { name: 'Todos os arquivos', extensions: ['*'] },
+    ],
   });
+  if (result.canceled) return [];
+  return result.filePaths.map(readBoardFile);
 });
+
+// Instância única: duplo clique num segundo arquivo reaproveita a
+// janela aberta (Windows e Linux/AppImage) em vez de abrir outra.
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', (_event, argv) => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+    sendOpenFiles(filesFromArgv(argv));
+  });
+  app.on('open-file', (event, filePath) => { // macOS
+    event.preventDefault();
+    sendOpenFiles([filePath]);
+  });
+  app.whenReady().then(() => {
+    buildMenu();
+    createWindow();
+    sendOpenFiles(filesFromArgv(process.argv));
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+  });
+}
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();

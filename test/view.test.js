@@ -62,4 +62,26 @@ assert.ok(near(V.dragAngleDelta(0, 0, 0, 10, 10, 0), 90));
 assert.ok(near(V.dragAngleDelta(0, 0, 10, 0, -10, 0), 180) ||
           near(V.dragAngleDelta(0, 0, 10, 0, -10, 0), -180));
 
+// nome do componente (v26): eixo comprido manda — o caso da foto do
+// Erick (corpo estreito e comprido, ~16×80px) tem que mostrar o nome
+let lay = V.labelLayout('R123', 16, 80, false);
+assert.ok(lay && lay.vertical && !lay.beside && lay.fontSize >= 9,
+  'vertical estreito: ' + JSON.stringify(lay));
+lay = V.labelLayout('C45', 80, 16, false);
+assert.ok(lay && !lay.vertical && !lay.beside && lay.fontSize >= 9,
+  'horizontal estreito: ' + JSON.stringify(lay));
+lay = V.labelLayout('PU7', 90, 60, false);
+assert.ok(lay && !lay.beside && lay.fontSize >= 9 && lay.fontSize <= 17, 'CI largo');
+// corpo fino demais p/ fonte legível dentro -> nome ao lado
+lay = V.labelLayout('R9', 70, 9, false);
+assert.ok(lay && lay.beside && lay.fontSize >= 9.5, 'fino vai p/ lado: ' + JSON.stringify(lay));
+// afastado demais: sem nome (não poluir), mas selecionado sempre aparece
+assert.strictEqual(V.labelLayout('R123', 8, 24, false), null);
+assert.strictEqual(V.labelLayout('R123', 20, 12, false), null);
+lay = V.labelLayout('R123', 8, 24, true);
+assert.ok(lay && lay.fontSize >= 13, 'selecionado sempre: ' + JSON.stringify(lay));
+// nome comprido em corpo curto não cabe legível -> some
+assert.strictEqual(V.labelLayout('CONN123456', 34, 30, false), null);
+assert.strictEqual(V.labelLayout('', 80, 80, false), null);
+
 console.log('view.test.js: OK');

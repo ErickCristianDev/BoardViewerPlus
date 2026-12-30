@@ -1309,7 +1309,9 @@
     return board;
   }
   var GERBER_EXTS = ['gbr', 'ger', 'pho', 'art', 'gtl', 'gbl', 'gts', 'gbs',
-    'gto', 'gbo', 'gtp', 'gbp', 'gm1', 'gko', 'oln'];
+    'gto', 'gbo', 'gtp', 'gbp', 'gm1', 'gko', 'oln', 'gml', 'gpi', 'gpb',
+    'gpt', 'top', 'bot', 'smt', 'smb', 'sst', 'ssb', 'cmp', 'sol', 'stc',
+    'sts', 'plc', 'pls'];
   function looksLikeGerber(text, ext) {
     if (/%FS[LT][AI]X\d\dY\d\d/.test(text) || /%MO(MM|IN)\*/.test(text)) return true;
     return GERBER_EXTS.indexOf(ext) !== -1 && /%AD|G04|D0[123]\*/.test(text);
@@ -1390,7 +1392,7 @@
     return board;
   }
   function looksLikeExcellon(text, ext) {
-    if (ext === 'drl' || ext === 'xln' || ext === 'exc')
+    if (['drl', 'xln', 'exc', 'nc', 'ncd', 'tap', 'drd'].indexOf(ext) !== -1)
       return /M48|METRIC|INCH|T\d+C/.test(text);
     return /^M48/m.test(text) && /^(METRIC|INCH)/m.test(text) && /T\d+C[\d.]+/.test(text);
   }
@@ -1718,7 +1720,7 @@
     // bytes: Uint8Array | ArrayBuffer | string; fileName opcional (.fz/.cst…)
     // opts opcional: { fzKey, caeKey } — chave de 44 palavras (texto ou array)
     opts = opts || {};
-    var ext = (fileName || '').toLowerCase().match(/\.([a-z0-9]+)$/);
+    var ext = (fileName || '').toLowerCase().match(/\.([a-z0-9_]+)$/);
     ext = ext ? ext[1] : '';
     if ((ext === 'fz' || ext === 'cae') && typeof bytes !== 'string') {
       var fzBytes = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
@@ -1739,6 +1741,12 @@
             'Use o Allegro FREE Physical Viewer ou exporte para GenCAD/.brd.');
       }
       if (ext === 'cst') return finish(parseCST(u8));
+      // CST sem extensão/renomeado: fareja a seção CPad e só aceita se
+      // o parse fechar com pinos (binário qualquer não vira CST)
+      if (new TextDecoder('latin1').decode(u8).indexOf('CPad') !== -1) {
+        try { var cst = parseCST(u8); if (cst.pins.length) return finish(cst); }
+        catch (e) { /* não era CST: segue a detecção */ }
+      }
       // EAGLE antigo (pré-6) é binário: registro inicial 0x10 + era + 0x00
       if ((ext === 'brd' || ext === 'sch') && u8.length > 4 && u8[0] === 0x10 &&
           (u8[1] === 0x80 || u8[1] === 0x00) && u8[3] === 0x00)
@@ -1800,7 +1808,7 @@
   // Os demais formatos caem no parseBoard síncrono.
   async function parseBoardAsync(bytes, fileName, opts) {
     opts = opts || {};
-    var ext = (fileName || '').toLowerCase().match(/\.([a-z0-9]+)$/);
+    var ext = (fileName || '').toLowerCase().match(/\.([a-z0-9_]+)$/);
     ext = ext ? ext[1] : '';
     if (typeof bytes !== 'string') {
       var u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
@@ -1833,7 +1841,12 @@
     return board;
   }
 
-  var api = { parseBoard: parseBoard, parseBoardAsync: parseBoardAsync,
+  var SUPPORTED_EXTENSIONS = ['brd', 'bvr', 'bv', 'bdv', 'asc', 'cad',
+    'gencad', 'pcb', 'ad', 'cst', 'fz', 'cae', 'f2b', 'kicad_pcb', 'ipc',
+    'd356', '356', 'pos', 'csv', 'txt'].concat(GERBER_EXTS,
+    ['drl', 'xln', 'exc', 'nc', 'ncd', 'tap', 'drd']);
+  var api = { SUPPORTED_EXTENSIONS: SUPPORTED_EXTENSIONS,
+              parseBoard: parseBoard, parseBoardAsync: parseBoardAsync,
               parseBRD2: parseBRD2, parseBVR1: parseBVR1,
               parseBVR3: parseBVR3, parseBDV: parseBDV, decodeBDV: decodeBDV,
               parseASCSet: parseASCSet,

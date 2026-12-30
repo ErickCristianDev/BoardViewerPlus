@@ -89,7 +89,28 @@ button{font:inherit;color:inherit}
 body.hide-left .layout{grid-template-columns:0 minmax(0,1fr) var(--panel-right-w)}
 body.hide-right .layout{grid-template-columns:var(--panel-left-w) minmax(0,1fr) 0}
 body.hide-left.hide-right .layout{grid-template-columns:0 minmax(0,1fr) 0}
-.panel{background:var(--panel);display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden}
+.panel{position:relative;background:var(--panel);display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden}
+/* borda arrastável estilo navegador (v27): faixa fina sobre a divisa
+   do painel; acende no hover/arrasto, duplo clique = largura padrão */
+.panel-resizer{position:absolute;top:0;bottom:0;width:7px;z-index:40;cursor:col-resize;
+  touch-action:none;outline:none}
+.resizer-left{right:-3px}
+.resizer-right{left:-3px}
+.panel-resizer::after{content:"";position:absolute;top:0;bottom:0;left:3px;width:1px;
+  background:transparent;transition:background .12s}
+.panel-resizer:hover::after,.panel-resizer:focus-visible::after,
+.panel-resizer.dragging::after{background:var(--sel-border);width:2px;left:2px}
+body.resizing-panel{cursor:col-resize;user-select:none}
+body.resizing-panel *{cursor:col-resize!important}
+/* botão de reabrir painel recolhido, colado na borda da janela */
+.panel-expand{position:fixed;top:calc(var(--topbar-h) + 8px);z-index:65;display:none;
+  width:20px;height:44px;padding:0;background:var(--panel2);color:var(--muted);
+  border:1px solid var(--border-soft);cursor:pointer;font-size:15px;line-height:1}
+.panel-expand:hover{background:var(--panel3);color:var(--text-strong)}
+.expand-left{left:0;border-left:0;border-radius:0 var(--radius) var(--radius) 0}
+.expand-right{right:0;border-right:0;border-radius:var(--radius) 0 0 var(--radius)}
+body.hide-left .expand-left{display:block}
+body.hide-right .expand-right{display:block}
 .panel.left{border-right:1px solid var(--border-soft)}
 .panel.right{border-left:1px solid var(--border-soft)}
 body.hide-left .panel.left,body.hide-right .panel.right{display:none}
@@ -255,16 +276,32 @@ kbd{background:var(--panel3);border:1px solid var(--border);border-bottom-width:
 .toast button{margin-left:12px;background:#fff;color:#5a1d1d;border:0;border-radius:2px;
   padding:3px 10px;font-weight:700;cursor:pointer}
 
-/* ===== Telas estreitas: mantém usável sem virar site ===== */
+/* ===== Telas estreitas: painel vira gaveta sobre a placa (v27) =====
+   A largura efetiva (com teto) vem do JS em --panel-*-w; a desejada
+   salva não muda, então ao alargar a janela o painel volta ao tamanho
+   escolhido. Gaveta fechada mostra o botão de borda p/ reabrir. */
 @media (max-width:980px){
-  .layout{grid-template-columns:0 minmax(0,1fr) min(var(--panel-right-w),248px)}
-  body.hide-right .layout{grid-template-columns:0 minmax(0,1fr) 0}
+  .layout,body.hide-left .layout{grid-template-columns:0 minmax(0,1fr) var(--panel-right-w)}
+  body.hide-right .layout,body.hide-left.hide-right .layout{grid-template-columns:0 minmax(0,1fr) 0}
   .panel.left{display:none}
-  body.show-left-mobile .panel.left{display:flex;position:fixed;left:0;top:var(--topbar-h);bottom:24px;width:min(var(--panel-left-w),86vw);z-index:70;
+  body.show-left-mobile .panel.left{display:flex;position:fixed;left:0;top:var(--topbar-h);bottom:24px;width:var(--panel-left-w);z-index:70;
     box-shadow:8px 0 24px rgba(0,0,0,.45)}
+  .expand-left{display:block}
+  body.show-left-mobile .expand-left{display:none}
   .title-file{max-width:26vw}
   .hud{display:none}
   .statusbar span:first-child{min-width:0}
+}
+@media (max-width:680px){
+  .layout,body.hide-left .layout,body.hide-right .layout,
+  body.hide-left.hide-right .layout{grid-template-columns:0 minmax(0,1fr) 0}
+  .panel.right{display:none}
+  body.show-right-mobile .panel.right{display:flex;position:fixed;right:0;top:var(--topbar-h);bottom:24px;width:var(--panel-right-w);z-index:70;
+    box-shadow:-8px 0 24px rgba(0,0,0,.45)}
+  .expand-right{display:block}
+  body.show-right-mobile .expand-right{display:none}
+  .statusbar{gap:10px;padding:0 8px}
+  #sbSel{display:none}
 }
 
 /* ===== Notas de reparo (v12) ===== */
