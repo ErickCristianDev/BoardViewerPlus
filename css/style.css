@@ -466,3 +466,14 @@ body.density-comfortable input[type=search]{padding:8px 10px}
   color:var(--text);padding:1px 8px;cursor:pointer;font-size:11px;display:inline-flex;align-items:center}
 .diag-chip:hover{border-color:#ffb300;color:#fff}
 .diag-chip .rail-dot{margin-right:5px;width:7px;height:7px}
+
+/* exportação de bancada (v21) */
+.export-modal{max-width:680px;padding:0;overflow:hidden;display:flex;flex-direction:column}
+.export-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:14px 18px 6px;overflow-y:auto}
+.export-card{display:flex;flex-direction:column;gap:3px;text-align:left;cursor:pointer;
+  background:var(--panel2);border:1px solid var(--border-soft);border-radius:var(--radius);
+  color:var(--text);padding:11px 13px;font:inherit}
+.export-card:hover{border-color:var(--accent,#35c26a);background:var(--panel3)}
+.export-card strong{color:var(--text-strong);font-size:13px}
+.export-card span{color:var(--muted);font-size:11.5px;line-height:1.45}
+@media (max-width:620px){.export-grid{grid-template-columns:1fr}}

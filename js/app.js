@@ -2090,47 +2090,204 @@
     draw();
   }
   $('measureBtn').addEventListener('click', function () { setMeasure(!state.measure); });
-  function downloadCSV(name, rows) {
-    var csv = rows.map(function (r) {
-      return r.map(function (c) {
-        c = String(c == null ? '' : c);
-        return /[",;\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c;
-      }).join(';');
-    }).join('\r\n');
+  /* ---------- exportação de bancada (v21) ----------
+     PNG da vista/placa inteira, PDF (imagem + relatório), HTML
+     imprimível, relatório TXT e CSVs (componentes/redes/pinos/BOM).
+     A lógica pura fica em js/export.js (window.BoardExport). */
+  function downloadBlob(name, blob) {
     var a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
+    a.href = URL.createObjectURL(blob);
     a.download = name; a.click();
-    setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
   }
-  $('csvPartsBtn').addEventListener('click', function () {
-    if (!state.board) return;
-    var rows = [['componente', 'valor', 'lado', 'tipo', 'pinos', 'redes']];
-    state.board.parts.forEach(function (part, i) {
-      var idxs = partPins(i);
-      var nets = {};
-      idxs.forEach(function (j) { if (state.board.pins[j].net) nets[state.board.pins[j].net] = 1; });
-      rows.push([part.name, part.value || '', part.side, part.type || 'SMD',
-                 idxs.length, Object.keys(nets).sort().join(', ')]);
-    });
-    downloadCSV('componentes.csv', rows);
-    toast('Lista de componentes exportada (componentes.csv).', true);
-  });
-  $('csvNetsBtn').addEventListener('click', function () {
-    if (!state.board) return;
-    var rows = [['rede', 'tipo', 'pinos', 'componentes']];
-    state.nets.forEach(function (n) {
-      var comps = {};
-      n.pins.forEach(function (j) {
-        var pin = state.board.pins[j];
-        if (pin.part >= 0 && state.board.parts[pin.part])
-          comps[state.board.parts[pin.part].name + '.' + (pin.name || '')] = 1;
+  function exportBase() {
+    return window.BoardExport.fileBase(state.fileName);
+  }
+  function downloadText(name, text, type) {
+    downloadBlob(name, new Blob(['\ufeff' + text],
+      { type: (type || 'text/plain') + ';charset=utf-8' }));
+  }
+  function selectionLines() {
+    var b = state.board, out = [];
+    if (state.selPart >= 0 && b.parts[state.selPart]) {
+      var part = b.parts[state.selPart];
+      out.push('Componente ' + part.name +
+        (part.value ? ' (' + part.value + ')' : '') + ' — lado ' +
+        window.BoardExport.sideLabel(part.side) + ', ' +
+        partPins(state.selPart).length + ' pinos');
+      partPins(state.selPart).forEach(function (j) {
+        var pin = b.pins[j];
+        out.push('  ' + part.name + '.' + (pin.name || '?') + ' = ' +
+          (pin.net || '(sem rede)'));
       });
-      rows.push([n.name, isGroundNet(n.name) ? 'GND' : isPowerNet(n.name) ? 'alimentação' : '',
-                 n.pins.length, Object.keys(comps).sort().join(', ')]);
+    }
+    if (state.selPin >= 0 && b.pins[state.selPin])
+      out.push('Pino ' + pinLabel(state.selPin) + ' = ' +
+        (b.pins[state.selPin].net || '(sem rede)'));
+    if (state.selNet) {
+      var net = state.nets.filter(function (n) {
+        return n.name === state.selNet;
+      })[0];
+      out.push('Rede ' + state.selNet + (net
+        ? ' — ' + net.pins.length + ' pinos: ' +
+          net.pins.map(pinLabel).join(', ') : ''));
+    }
+    if (state.selRail) out.push('Rail destacado: ' + state.selRail);
+    return out;
+  }
+  function reportData() {
+    var b = state.board;
+    return {
+      fileName: state.fileName, format: b.format,
+      when: new Date().toLocaleString('pt-BR'),
+      side: state.side, rotation: state.rotation,
+      counts: { parts: b.parts.length, pins: b.pins.length,
+        nets: state.nets.length, nails: (b.nails || []).length },
+      selection: selectionLines(),
+      rails: state.rails.map(function (rail) {
+        var chk = state.powerChecks[rail.name] || {};
+        return { name: rail.name, group: rail.group,
+          expected: rail.expected || '', pins: rail.pins.length,
+          status: chk.status || '', measured: chk.measured || '' };
+      }),
+      notes: window.BoardNotes.list(state.notes).map(function (n) {
+        return { kind: n.kind, kindLabel: window.BoardNotes.kindLabel(n.kind),
+          label: n.label, text: n.text };
+      })
+    };
+  }
+  /* Compõe a imagem da placa: fundo, desenho atual e faixa de título
+     (arquivo, lado, seleção, data) — pronta p/ mandar p/ cliente. */
+  function composeBoardImage() {
+    var headH = 44, out = document.createElement('canvas');
+    out.width = canvas.width;
+    out.height = canvas.height + headH;
+    var c = out.getContext('2d');
+    c.fillStyle = state.theme === 'classic' ? '#000' : '#101418';
+    c.fillRect(0, 0, out.width, out.height);
+    c.drawImage(canvas, 0, headH);
+    c.fillStyle = '#f2f2f2';
+    c.font = '700 17px system-ui, sans-serif';
+    c.textBaseline = 'middle';
+    var title = state.fileName + ' · lado ' +
+      window.BoardExport.sideLabel(state.side) +
+      (state.selNet ? ' · rede ' + state.selNet : '') +
+      (state.selPart >= 0 && state.board.parts[state.selPart]
+        ? ' · ' + state.board.parts[state.selPart].name : '');
+    c.fillText(title, 14, headH / 2, Math.max(80, out.width - 230));
+    c.fillStyle = '#9aa4ae';
+    c.font = '13px system-ui, sans-serif';
+    c.textAlign = 'right';
+    c.fillText(new Date().toLocaleString('pt-BR'), out.width - 14, headH / 2);
+    return out;
+  }
+  function withFullBoard(fn) {
+    var saved = { scale: state.scale, ox: state.ox, oy: state.oy,
+      fitScale: state.fitScale };
+    fit(); // redesenha enquadrado
+    try { fn(); } finally {
+      state.scale = saved.scale; state.ox = saved.ox; state.oy = saved.oy;
+      state.fitScale = saved.fitScale;
+      draw();
+    }
+  }
+  function exportPng(full) {
+    var shot = function () {
+      composeBoardImage().toBlob(function (blob) {
+        if (!blob) { toast('Não consegui gerar o PNG.'); return; }
+        downloadBlob(exportBase() + (full ? '-placa-inteira' : '-vista') +
+          '-' + state.side + '.png', blob);
+        toast('PNG exportado (' + (full ? 'placa inteira' : 'vista atual') +
+          ', lado ' + window.BoardExport.sideLabel(state.side) + ').', true);
+      }, 'image/png');
+    };
+    if (full) withFullBoard(shot); else shot();
+  }
+  function exportPdf() {
+    withFullBoard(function () {
+      var img = composeBoardImage();
+      var dataUrl = img.toDataURL('image/jpeg', 0.88);
+      var bin = atob(dataUrl.split(',')[1]);
+      var jpeg = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) jpeg[i] = bin.charCodeAt(i);
+      var pdf = window.BoardExport.buildPdf({
+        lines: window.BoardExport.reportLines(reportData()),
+        jpegBytes: jpeg, imageWidth: img.width, imageHeight: img.height
+      });
+      downloadBlob(exportBase() + '-relatorio.pdf',
+        new Blob([pdf], { type: 'application/pdf' }));
+      toast('PDF exportado: imagem da placa + relatório de reparo.', true);
     });
-    downloadCSV('redes.csv', rows);
-    toast('Lista de redes exportada (redes.csv).', true);
+  }
+  function exportHtml() {
+    withFullBoard(function () {
+      var html = window.BoardExport.reportHtml(reportData(),
+        composeBoardImage().toDataURL('image/png'));
+      downloadText(exportBase() + '-relatorio.html', html, 'text/html');
+      toast('Relatório HTML exportado (abre no navegador, dá p/ imprimir).', true);
+    });
+  }
+  var EXPORT_ACTIONS = {
+    pngView: function () { exportPng(false); },
+    pngFull: function () { exportPng(true); },
+    pdf: exportPdf,
+    html: exportHtml,
+    txt: function () {
+      downloadText(exportBase() + '-relatorio.txt',
+        window.BoardExport.reportText(reportData()));
+      toast('Relatório de reparo (.txt) exportado.', true);
+    },
+    csvParts: function () {
+      downloadText(exportBase() + '-componentes.csv',
+        window.BoardExport.partsCsv(state.board), 'text/csv');
+      toast('Lista de componentes exportada (CSV).', true);
+    },
+    csvNets: function () {
+      downloadText(exportBase() + '-redes.csv',
+        window.BoardExport.netsCsv(state.board, state.nets), 'text/csv');
+      toast('Lista de redes exportada (CSV).', true);
+    },
+    csvPins: function () {
+      downloadText(exportBase() + '-pinos.csv',
+        window.BoardExport.pinsCsv(state.board), 'text/csv');
+      toast(state.board.pins.length + ' pinos exportados (CSV).', true);
+    },
+    csvBom: function () {
+      downloadText(exportBase() + '-bom.csv',
+        window.BoardExport.bomCsv(state.board), 'text/csv');
+      toast('BOM agrupada por valor exportada (CSV).', true);
+    },
+    notes: exportNotes
+  };
+  function runExport(kind) {
+    if (!state.board) { toast('Abra uma placa primeiro.'); return; }
+    if (EXPORT_ACTIONS[kind]) EXPORT_ACTIONS[kind]();
+  }
+  function openExport() {
+    if (!state.board) { toast('Abra uma placa primeiro.'); return; }
+    var info = $('exportInfo');
+    if (info) info.textContent = state.fileName + ' · ' +
+      state.board.parts.length + ' componentes · ' +
+      state.board.pins.length + ' pinos · ' + state.nets.length +
+      ' redes · lado ' + window.BoardExport.sideLabel(state.side) +
+      (state.selNet ? ' · rede ' + state.selNet + ' destacada' : '');
+    $('exportModal').hidden = false;
+  }
+  function closeExport() { $('exportModal').hidden = true; }
+  $('exportBtn').addEventListener('click', openExport);
+  $('closeExportBtn').addEventListener('click', closeExport);
+  $('closeExportTopBtn').addEventListener('click', closeExport);
+  $('exportModal').addEventListener('click', function (e) {
+    if (e.target === $('exportModal')) closeExport();
   });
+  document.querySelectorAll('[data-export]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      closeMenus(); closeExport();
+      runExport(btn.getAttribute('data-export'));
+    });
+  });
+  $('csvPartsBtn').addEventListener('click', function () { runExport('csvParts'); });
+  $('csvNetsBtn').addEventListener('click', function () { runExport('csvNets'); });
   ['showLabels', 'showPins', 'showOther', 'showRatsnest', 'showPowerPath',
    'showPinNumbers', 'showSilk', 'showNotes'].forEach(function (id) {
     $(id).addEventListener('change', function () {
@@ -2444,6 +2601,10 @@
       e.preventDefault();
       $('fileInput').click();
     }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'e') {
+      e.preventDefault();
+      openExport();
+    }
     if ((e.ctrlKey || e.metaKey) && e.key === ',') {
       e.preventDefault();
       if (window.__openPrefs) window.__openPrefs();
@@ -2452,6 +2613,7 @@
       closeMenus();
       $('helpModal').hidden = true;
       $('prefsModal').hidden = true;
+      $('exportModal').hidden = true;
     }
   });
   syncMenuChecks();

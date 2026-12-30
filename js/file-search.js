@@ -203,6 +203,230 @@
     });
   }
 
+  /* ===== Fontes públicas de boardview/esquemático =====
+     AcervoFS: HTML público por marca + download direto /baixar/<id>.
+     Enginerys: API JSON pública com CORS, mas o arquivo fica no Telegram.
+     Archive.org: API pública + download direto. GitHub: fonte secundária. */
+  var BRANDS = ['acer', 'dell', 'hp', 'lenovo', 'asus', 'apple', 'samsung',
+    'msi', 'gigabyte', 'asrock', 'compal', 'quanta', 'wistron', 'lg',
+    'toshiba', 'sony', 'positivo', 'microsoft', 'ibm', 'biostar', 'pegatron',
+    'inventec', 'foxconn', 'clevo', 'fujitsu', 'gateway', 'emachines'];
+  function detectBrand(model) {
+    var words = cleanModel(model).toLowerCase().split(/[^a-z]+/);
+    for (var i = 0; i < words.length; i++)
+      if (BRANDS.indexOf(words[i]) !== -1) return words[i];
+    return null;
+  }
+  function stripTags(s) {
+    return String(s || '').replace(/<[^>]+>/g, ' ')
+      .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'")
+      .replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+  function parseSizeText(t) {
+    var m = /([\d.,]+)\s*(KB|MB|GB|B)\b/i.exec(t || '');
+    if (!m) return null;
+    var v = parseFloat(m[1].replace(/\./g, '').replace(',', '.'));
+    if (!isFinite(v)) v = parseFloat(m[1].replace(',', '.'));
+    var mult = { b: 1, kb: 1024, mb: 1048576, gb: 1073741824 }[m[2].toLowerCase()];
+    return Math.round(v * mult);
+  }
+  /* Extrai os cartões da listagem do AcervoFS: código, descrição,
+     extensão, tamanho, página do arquivo e URL direta de download. */
+  function parseAcervoHtml(html, brand) {
+    var out = [], seen = {};
+    var re = /href="(\/boardview\/[^"]+)"[^>]*>([\s\S]*?)<\/a>([\s\S]{0,2500}?)href="(\/baixar\/\d+)"/g;
+    var m;
+    while ((m = re.exec(String(html || ''))) !== null) {
+      var code = stripTags(m[2]);
+      var mid = stripTags(m[3]);
+      if (!code) { // primeiro link do cartão é a imagem; código vem depois
+        var alt = /alt="[^"]*?\b([A-Z0-9][A-Z0-9\-]{2,})\b[^"]*"/i.exec(m[2]);
+        var inner = />\s*([^<]{2,60}?)\s*<\/a>/.exec(m[3]);
+        code = (inner && stripTags(inner[1])) || (alt && alt[1]) || '';
+      }
+      if (!code || code.length > 80 || seen[m[4]]) continue;
+      var em = /\.([a-z0-9]{2,5})\b/i.exec(mid);
+      var ext = em ? em[1].toLowerCase() : '';
+      var desc = mid.replace(/Boardview/i, '').trim();
+      seen[m[4]] = true;
+      out.push({
+        name: code.replace(/[\\/:*?"<>|]/g, ' ').trim() + (ext ? '.' + ext : ''),
+        title: code, path: desc, repo: 'AcervoFS' + (brand ? ' · ' + brand : ''),
+        size: parseSizeText(mid), ext: ext, pdf: ext === 'pdf',
+        source: 'acervofs', direct: true,
+        downloadUrl: 'https://acervofs.com.br' + m[4],
+        htmlUrl: 'https://acervofs.com.br' + m[1]
+      });
+    }
+    return out;
+  }
+  function fetchText(fetchFn, url) {
+    return fetchFn(url).then(function (res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.text();
+    });
+  }
+  /* Busca no AcervoFS pela marca; termos extras (código/modelo) filtram
+     varrendo mais páginas da listagem (24 arquivos por página). */
+  function searchAcervo(model, fetchFn, brandOverride) {
+    var brand = brandOverride || detectBrand(model);
+    if (!brand) return Promise.resolve({ results: [], warnings: [] });
+    var rest = cleanModel(model).toLowerCase()
+      .replace(new RegExp('\\b' + brand + '\\b', 'i'), '').trim();
+    var maxPages = rest ? 12 : 2;
+    var pages = [];
+    for (var p = 1; p <= maxPages; p++) pages.push(p);
+    return Promise.all(pages.map(function (p) {
+      var url = 'https://acervofs.com.br/boardview?marca=' + brand +
+        (p > 1 ? '&pagina=' + p : '');
+      return fetchText(fetchFn, url)
+        .then(function (html) { return parseAcervoHtml(html, brand); })
+        .catch(function () { return null; });
+    })).then(function (lists) {
+      if (lists.every(function (l) { return l === null; }))
+        return { results: [], warnings: ['AcervoFS inacessível (rede/CORS). ' +
+          'No app desktop a busca usa a ponte interna e funciona.'] };
+      var all = [], seen = {};
+      lists.forEach(function (l) { (l || []).forEach(function (r) {
+        if (!seen[r.downloadUrl]) { seen[r.downloadUrl] = 1; all.push(r); }
+      }); });
+      var results = rest ? all.filter(function (r) {
+        return scorePath(rest, r.title + ' ' + r.path) >= 40 ||
+          norm(r.title + r.path).indexOf(norm(rest)) !== -1;
+      }) : all;
+      results.forEach(function (r) {
+        r.score = 200 + scorePath(model, r.title + ' ' + r.path);
+      });
+      return { results: results.slice(0, MAX_RESULTS), warnings: [],
+        total: all.length, brand: brand };
+    });
+  }
+  function parseEnginerys(json) {
+    return ((json && json.results) || []).map(function (it) {
+      var ext = String(it.format || extOf(it.file_name || '')).toLowerCase();
+      return {
+        name: it.file_name || it.title || 'arquivo', title: it.title || '',
+        path: (it.brand || '') + (it.boards && it.boards.length
+          ? ' · placa ' + it.boards.join(', ') : '') +
+          (it.type === 'schematic' ? ' · esquemático' : ' · boardview'),
+        repo: 'Enginerys (arquivo no Telegram)', brand: it.brand || null,
+        size: typeof it.size_bytes === 'number' ? it.size_bytes : null,
+        ext: ext, pdf: ext === 'pdf', source: 'enginerys', direct: false,
+        downloadUrl: null, externalUrl: it.telegram_post || it.page,
+        htmlUrl: it.page || it.telegram_post
+      };
+    }).filter(function (r) { return r.externalUrl; });
+  }
+  function searchEnginerys(model, fetchFn) {
+    var q = encodeURIComponent(cleanModel(model));
+    function one(type) {
+      return fetchFn('https://enginerys.com/api/search.json?q=' + q +
+        '&type=' + type + '&limit=25').then(function (res) {
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          return res.json();
+        }).then(parseEnginerys).catch(function () { return null; });
+    }
+    return Promise.all([one('boardview'), one('schematic')]).then(function (lists) {
+      if (lists.every(function (l) { return l === null; }))
+        return { results: [], warnings: ['Enginerys inacessível (rede).'] };
+      var all = [], seen = {};
+      lists.forEach(function (l) { (l || []).forEach(function (r) {
+        var k = r.externalUrl + r.name;
+        if (!seen[k]) { seen[k] = 1; r.score = 100 + scorePath(model, r.name); all.push(r); }
+      }); });
+      all.sort(function (a, b) { return b.score - a.score; });
+      return { results: all.slice(0, MAX_RESULTS), warnings: [] };
+    });
+  }
+  function parseArchiveMetadata(id, json) {
+    return ((json && json.files) || []).filter(function (f) {
+      return f && f.name && (isBoardFile(f.name) || isPdf(f.name));
+    }).map(function (f) {
+      return {
+        name: baseName(f.name), title: f.name, path: 'archive.org/details/' + id,
+        repo: 'Archive.org', size: f.size ? Number(f.size) : null,
+        ext: extOf(f.name), pdf: isPdf(f.name), source: 'archiveorg',
+        direct: true,
+        downloadUrl: 'https://archive.org/download/' + encodeURIComponent(id) +
+          '/' + String(f.name).split('/').map(encodeURIComponent).join('/'),
+        htmlUrl: 'https://archive.org/details/' + encodeURIComponent(id)
+      };
+    });
+  }
+  function searchArchive(model, fetchFn) {
+    var q = encodeURIComponent('(boardview OR schematic) AND (' +
+      cleanModel(model) + ')');
+    var url = 'https://archive.org/advancedsearch.php?q=' + q +
+      '&fl[]=identifier,title&rows=8&output=json';
+    return fetchFn(url).then(function (res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.json();
+    }).then(function (json) {
+      var docs = (json && json.response && json.response.docs) || [];
+      return Promise.all(docs.slice(0, 8).map(function (d) {
+        return fetchFn('https://archive.org/metadata/' +
+          encodeURIComponent(d.identifier)).then(function (res) {
+            return res.ok ? res.json() : null;
+          }).then(function (meta) {
+            return meta ? parseArchiveMetadata(d.identifier, meta) : [];
+          }).catch(function () { return []; });
+      }));
+    }).then(function (lists) {
+      var all = [];
+      lists.forEach(function (l) { all = all.concat(l); });
+      all.forEach(function (r) { r.score = 150 + scorePath(model, r.name); });
+      return { results: all.slice(0, 20), warnings: [] };
+    }).catch(function () {
+      return { results: [], warnings: ['Archive.org inacessível (rede).'] };
+    });
+  }
+  /* Busca em TODAS as fontes; AcervoFS primeiro (download direto),
+     depois Archive.org, Enginerys (Telegram) e GitHub. */
+  function searchAll(model, fetchFn) {
+    var brand = detectBrand(model);
+    return Promise.all([
+      searchAcervo(model, fetchFn),
+      searchEnginerys(model, fetchFn),
+      searchArchive(model, fetchFn),
+      searchGitHub(model, fetchFn)
+    ]).then(function (parts) {
+      var acervo = parts[0], eng = parts[1];
+      // Sem marca na busca: a marca que o Enginerys achou destrava o AcervoFS.
+      if (!brand && !acervo.results.length && eng.results.length) {
+        var b = null;
+        eng.results.forEach(function (r) { if (!b && r.brand) b = r.brand.toLowerCase(); });
+        if (b && BRANDS.indexOf(b) !== -1) {
+          return searchAcervo(model, fetchFn, b).then(function (a2) {
+            parts[0] = a2; return merge(parts);
+          });
+        }
+      }
+      return merge(parts);
+    });
+    function merge(parts) {
+      var results = [], warnings = [], seen = {};
+      parts.forEach(function (p) {
+        warnings = warnings.concat(p.warnings || []);
+        (p.results || []).forEach(function (r) {
+          var k = (r.downloadUrl || r.externalUrl || r.htmlUrl) + '|' + r.name;
+          if (seen[k]) return;
+          seen[k] = 1;
+          if (r.direct == null) r.direct = !!r.downloadUrl;
+          if (!r.source) r.source = 'github';
+          results.push(r);
+        });
+      });
+      var rank = { acervofs: 0, archiveorg: 1, enginerys: 2, github: 3,
+        code: 3, tree: 3, archive: 3 };
+      results.sort(function (a, b) {
+        return ((rank[a.source] || 9) - (rank[b.source] || 9)) ||
+          ((b.score || 0) - (a.score || 0));
+      });
+      return { results: results.slice(0, 60), warnings: warnings };
+    }
+  }
+
   /* Baixa o arquivo bruto com progresso. Devolve {name, bytes:Uint8Array}. */
   function downloadFile(result, fetchFn, onProgress, maxBytes) {
     var limit = maxBytes || MAX_DOWNLOAD;
@@ -266,6 +490,10 @@
     scorePath: scorePath, formatSize: formatSize, rawUrl: rawUrl,
     parseCodeSearch: parseCodeSearch, parseRepoSearch: parseRepoSearch,
     parseTree: parseTree, searchGitHub: searchGitHub, downloadFile: downloadFile,
+    detectBrand: detectBrand, parseAcervoHtml: parseAcervoHtml,
+    parseEnginerys: parseEnginerys, parseArchiveMetadata: parseArchiveMetadata,
+    searchAcervo: searchAcervo, searchEnginerys: searchEnginerys,
+    searchArchive: searchArchive, searchAll: searchAll,
     apiError: apiError
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
@@ -285,6 +513,25 @@
   try { history = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]'); } catch (e) { history = []; }
   if (!Array.isArray(history)) history = [];
   var searching = false;
+  /* No app desktop a ponte interna busca sem esbarrar em CORS;
+     no navegador usa fetch normal (Enginerys/Archive/GitHub têm CORS). */
+  function appFetch(url, opts) {
+    if (global.bvDesktop && global.bvDesktop.fetch) {
+      return global.bvDesktop.fetch(url).then(function (r) {
+        var bytes = new Uint8Array(r.body);
+        return {
+          ok: r.status >= 200 && r.status < 300, status: r.status,
+          headers: { get: function (k) {
+            return (r.headers || {})[String(k).toLowerCase()] || null; } },
+          text: function () { return Promise.resolve(new TextDecoder().decode(bytes)); },
+          json: function () { return Promise.resolve(JSON.parse(new TextDecoder().decode(bytes))); },
+          arrayBuffer: function () { return Promise.resolve(bytes.buffer); },
+          body: null
+        };
+      });
+    }
+    return fetch(url, opts);
+  }
 
   function setStatus(text, isError) {
     if (!statusBox) return;
@@ -351,7 +598,7 @@
       var strong = document.createElement('strong');
       strong.textContent = r.name;
       var small = document.createElement('small');
-      small.textContent = r.repo + ' · ' + r.path +
+      small.textContent = r.repo + (r.path ? ' · ' + r.path : '') +
         (r.size != null ? ' · ' + formatSize(r.size) : '') +
         (r.pdf ? ' · esquemático PDF' : ' · .' + r.ext);
       info.appendChild(strong); info.appendChild(small);
@@ -359,17 +606,27 @@
       actions.className = 'fs-file-actions';
       var btn = document.createElement('button');
       btn.type = 'button'; btn.className = 'btn primary fs-download';
-      btn.textContent = r.pdf ? 'Baixar e abrir PDF' : 'Baixar e abrir';
+      var directLabel = r.pdf ? 'Baixar e abrir PDF' : 'Baixar e abrir';
+      btn.textContent = r.direct === false ? 'Abrir no Telegram' : directLabel;
+      btn.title = r.direct === false
+        ? 'Esta fonte não hospeda o arquivo: ele baixa no post do Telegram'
+        : 'Baixa e abre direto aqui no app';
       btn.addEventListener('click', function () {
+        if (r.direct === false) {
+          window.open(r.externalUrl, '_blank', 'noopener');
+          setStatus('O Enginerys só indexa: o arquivo baixa no post do Telegram ' +
+            'que abriu. Baixou, arrasta pra janela que abre aqui.');
+          return;
+        }
         btn.disabled = true;
         btn.textContent = 'Baixando…';
-        downloadFile(r, fetch.bind(global), function (got, total) {
+        downloadFile(r, appFetch, function (got, total) {
           btn.textContent = total
             ? 'Baixando ' + Math.min(100, Math.round(got / total * 100)) + '%'
             : 'Baixando ' + formatSize(got) + '…';
         }).then(function (dl) {
           btn.disabled = false;
-          btn.textContent = r.pdf ? 'Baixar e abrir PDF' : 'Baixar e abrir';
+          btn.textContent = directLabel;
           openDownloaded(r, dl.bytes);
         }).catch(function (e) {
           btn.disabled = false;
@@ -380,7 +637,7 @@
       var link = document.createElement('a');
       link.className = 'fs-gh-link';
       link.href = r.htmlUrl; link.target = '_blank'; link.rel = 'noopener noreferrer';
-      link.textContent = 'abrir no GitHub';
+      link.textContent = 'ver na fonte';
       actions.appendChild(btn); actions.appendChild(link);
       row.appendChild(info); row.appendChild(actions);
       resultsBox.appendChild(row);
@@ -393,14 +650,15 @@
     searching = true;
     if (searchBtn) searchBtn.disabled = true;
     resultsBox.innerHTML = '';
-    setStatus('Procurando “' + model + '” no GitHub…');
+    setStatus('Procurando “' + model + '” no AcervoFS, Enginerys, Archive.org e GitHub…');
     saveHistory(model);
-    searchGitHub(model, fetch.bind(global)).then(function (out) {
+    searchAll(model, appFetch).then(function (out) {
       searching = false;
       if (searchBtn) searchBtn.disabled = false;
       if (!out.results.length) {
         setStatus('Nenhum arquivo de boardview/esquemático encontrado para “' +
-          model + '” nos repositórios públicos pesquisados. Confira o código ' +
+          model + '” nas fontes pesquisadas (AcervoFS, Enginerys, Archive.org, GitHub). ' +
+          'Tente só a marca (ex.: Acer) ou confira o código ' +
           'da placa (ex.: LA-9981P, NM-A271, 820-00165) e tente de novo.' +
           (out.warnings.length ? ' Avisos: ' + out.warnings.join(' ') : ''),
           !!out.warnings.length);

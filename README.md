@@ -16,6 +16,18 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
 ## ✨ Recursos
 
 - **Abrir arquivo** pelo botão ou **arrastando e soltando** na página
+- **⬇ Exportação de bancada (v21)**: botão **Exportar** na barra,
+  **Arquivo → Exportar…** ou `Ctrl+E` abre o painel com 10 saídas:
+  **PNG da vista atual** (com zoom/seleção/rede destacada) e **PNG da
+  placa inteira** enquadrada sem mexer no seu zoom, ambos com faixa de
+  título (arquivo, lado, seleção e data); **PDF do reparo** (imagem da
+  placa + relatório, gerado sem biblioteca); **relatório HTML**
+  imprimível com imagem embutida; **relatório TXT**; notas; e CSVs de
+  **componentes, redes, todos os pinos e BOM agrupada por valor**
+  (quantidade + referências). O relatório junta resumo da placa,
+  seleção atual (componente com pinos/redes), o **checklist das
+  alimentações com o que você mediu** e as notas — pronto p/ guardar
+  junto do serviço ou mandar p/ cliente. Tudo gerado localmente
 - **🔎 Procurar boardview/esquemático dentro do app (v20)**: botão
   **Procurar** na toolbar ou `Ctrl+K` — digite o modelo/código da
   placa (ex.: LA-9981P, NM-A271) e a busca roda **no próprio app**
@@ -268,6 +280,7 @@ node test/parser.test.js
 node test/notes.test.js
 node test/file-search.test.js
 node test/power.test.js
+node test/export.test.js
 ```
 
 Eles cobrem BRD2, BVR1, BVR3, BDV/ASC (texto e codificado), BRD clássico
@@ -300,6 +313,7 @@ BoardViewerPlus/
 ├── js/app.js           # interface, canvas, busca, demo
 ├── js/file-search.js   # busca no GitHub + download e abertura no app
 ├── js/power.js         # árvore/filtros/checklist/diagnóstico de alimentações
+├── js/export.js        # exportação: CSVs, relatório TXT/HTML e PDF (também roda no Node)
 ├── examples/           # exemplos .brd, .bvr, .cad, .kicad_pcb, EAGLE, .ipc e .pos
 ├── desktop/            # executável desktop (Electron + electron-builder)
 │   ├── main.js         #   janela nativa que abre o index.html
@@ -309,10 +323,37 @@ BoardViewerPlus/
 ├── test/parser.test.js # testes do parser
 ├── test/notes.test.js  # testes das anotações
 ├── test/file-search.test.js # testes da busca de arquivos
-└── test/power.test.js  # testes das alimentações/diagnóstico
+├── test/power.test.js  # testes das alimentações/diagnóstico
+└── test/export.test.js # testes da exportação (CSV/relatório/PDF)
 ```
 
 ## 📝 Changelog
+
+### v21 (exportação de bancada: PNG, PDF, relatório e CSVs)
+- **Painel Exportar** (botão na barra única, **Arquivo → Exportar…**,
+  `Ctrl+E`): 10 cartões com as saídas da placa aberta; os dois botões
+  CSV da barra viraram esse botão único (CSV de componentes/redes
+  continua no menu Arquivo, junto das saídas novas)
+- **PNG da vista atual e PNG da placa inteira** (enquadra só p/ foto e
+  restaura seu zoom/pan), com faixa de título: arquivo, lado,
+  rede/componente selecionado e data — fundo preto no estilo clássico
+- **PDF do reparo sem biblioteca** (`js/export.js` monta o PDF na mão,
+  com xref conferido em teste): página paisagem com a imagem da placa
+  inteira + páginas do relatório (resumo, seleção atual com pinos e
+  redes, checklist das alimentações com resultado/medição de cada
+  rail e notas de reparo)
+- **Relatório HTML imprimível** (imagem embutida, tabela das
+  alimentações com OK/sem tensão/curto coloridos) e **relatório TXT**
+  com o mesmo conteúdo
+- **CSVs novos**: todos os **pinos** (componente, número, rede, lado,
+  posição) e **BOM agrupada por valor+tipo+lado** (quantidade e
+  referências, p/ separar peça de reposição); componentes/redes
+  mantidos, agora com nome de arquivo da placa. Separador `;` e BOM
+  UTF-8 p/ abrir certo no Excel
+- Testes em `test/export.test.js` (CSV com escape, BOM, relatório
+  texto/HTML com escape, estrutura/xref/paginação do PDF) e smoke
+  test de interface no Electron (modal, 10 cartões e downloads reais
+  de CSV/TXT/PDF/HTML da placa demo). Versão desktop 21.0.0
 
 ### v20 (barra única no topo)
 - **Uma barra só no topo da janela** (antes eram duas: título/menus +

@@ -7,6 +7,7 @@
     },
     "files": [
       "main.js",
+      "preload.js",
       "build/icon.png",
       "build/icon.ico",
       {
@@ -92,5 +93,5 @@
     "start": "electron .",
     "icon": "python3 make-icon.py"
   },
-  "version": "20.0.0"
+  "version": "21.0.0"
 }

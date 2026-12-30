@@ -22,8 +22,13 @@
         <button class="menu-item" type="button" data-file-search role="menuitem">Procurar boardview/esquemático…<span class="menu-key">Ctrl+K</span></button>
         <button class="menu-item" type="button" data-action="demoBtn" role="menuitem">Placa de demonstração</button>
         <div class="menu-sep"></div>
-        <button class="menu-item" type="button" data-action="csvPartsBtn" role="menuitem">Exportar componentes (CSV)</button>
-        <button class="menu-item" type="button" data-action="csvNetsBtn" role="menuitem">Exportar redes (CSV)</button>
+        <button class="menu-item" type="button" data-action="exportBtn" role="menuitem">Exportar… (PNG, PDF, relatório, CSV)<span class="menu-key">Ctrl+E</span></button>
+        <button class="menu-item" type="button" data-export="pngFull" role="menuitem">Exportar imagem da placa inteira (PNG)</button>
+        <button class="menu-item" type="button" data-export="pdf" role="menuitem">Exportar relatório de reparo (PDF)</button>
+        <button class="menu-item" type="button" data-export="csvParts" role="menuitem">Exportar componentes (CSV)</button>
+        <button class="menu-item" type="button" data-export="csvNets" role="menuitem">Exportar redes (CSV)</button>
+        <button class="menu-item" type="button" data-export="csvPins" role="menuitem">Exportar pinos (CSV)</button>
+        <button class="menu-item" type="button" data-export="csvBom" role="menuitem">Exportar BOM agrupada (CSV)</button>
         <button class="menu-item" type="button" data-note-action="export" role="menuitem">Exportar notas de reparo (.txt)</button>
         <div class="menu-sep"></div>
         <button class="menu-item" type="button" data-action="settingsBtn" role="menuitem">Chave FZ / CAE…</button>
@@ -89,8 +94,9 @@
   <button class="tool tool-tiny-hide" id="measureBtn" type="button" title="Medir distância entre 2 pinos (M)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17 17 3l4 4L7 21zM8 16l1.5 1.5M11 13l1.5 1.5M14 10l1.5 1.5"/></svg><span class="tool-label">Medir</span></button>
   <button class="tool" id="powerBtn" type="button" title="Alimentações principais: ver todos os rails coloridos (P)"><svg class="ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5z"/></svg><span class="tool-label">Aliment.</span></button>
   <span class="sep"></span>
-  <button class="tool tool-secondary" id="csvPartsBtn" type="button" title="Exportar lista de componentes em CSV"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 11l5 5 5-5M4 21h16"/></svg><span class="tool-label">Comp. CSV</span></button>
-  <button class="tool tool-secondary" id="csvNetsBtn" type="button" title="Exportar lista de redes em CSV"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 11l5 5 5-5M4 21h16"/></svg><span class="tool-label">Redes CSV</span></button>
+  <button class="tool" id="exportBtn" type="button" title="Exportar: PNG, PDF, relatório de reparo e CSVs (Ctrl+E)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 11l5 5 5-5M4 21h16"/></svg><span class="tool-label">Exportar</span></button>
+  <button id="csvPartsBtn" type="button" hidden></button>
+  <button id="csvNetsBtn" type="button" hidden></button>
   <span class="sep"></span>
   <button class="tool tool-secondary" id="settingsBtn" type="button" title="Chave FZ/CAE para arquivos criptografados"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12 20 3M16 7l3 3M13.5 9.5l2 2"/></svg><span class="tool-label">Chave FZ</span></button>
   <button class="tool" id="searchFocusBtn" type="button" data-focus-search title="Buscar componente ou rede (/)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m20 20-4.8-4.8M10 7v6M7 10h6"/></svg><span class="tool-label">Buscar</span></button>
@@ -262,6 +268,7 @@
       <li><kbd>C</kbd> mira em cruz do cursor (liga/desliga)</li>
       <li><kbd>N</kbd> anotar seleção (nota de reparo) · aba ◆ Notas lista tudo</li>
       <li><kbd>Ctrl+,</kbd> ou <kbd>,</kbd> configurações da interface</li>
+      <li><kbd>Ctrl+E</kbd> exportar (PNG, PDF, relatório, CSV)</li>
       <li>Arrastar move a placa · clique seleciona componente/pino</li>
     </ul>
     <ul class="legend">
@@ -409,11 +416,38 @@
   </div>
 </div>
 
+<div id="exportModal" class="modal-backdrop" hidden>
+  <div class="modal export-modal" role="dialog" aria-modal="true" aria-labelledby="exportTitle">
+    <div class="prefs-head">
+      <div><h2 id="exportTitle">Exportar</h2>
+      <p id="exportInfo">Imagem, relatório de reparo e listas da placa aberta — tudo gerado aqui, sem enviar nada.</p></div>
+      <button class="icon-btn" id="closeExportTopBtn" type="button" aria-label="Fechar exportação">×</button>
+    </div>
+    <div class="export-grid">
+      <button type="button" class="export-card" data-export="pngView"><strong>PNG da vista atual</strong><span>Do jeito que está na tela (zoom, seleção e rede destacada), com título e data.</span></button>
+      <button type="button" class="export-card" data-export="pngFull"><strong>PNG da placa inteira</strong><span>Enquadra a placa toda no lado atual, sem mexer no seu zoom.</span></button>
+      <button type="button" class="export-card" data-export="pdf"><strong>PDF do reparo</strong><span>Imagem da placa + relatório: seleção, checklist das alimentações e notas.</span></button>
+      <button type="button" class="export-card" data-export="html"><strong>Relatório HTML</strong><span>Mesmo relatório em página imprimível, com a imagem embutida.</span></button>
+      <button type="button" class="export-card" data-export="txt"><strong>Relatório TXT</strong><span>Texto puro p/ guardar junto do serviço ou colar no WhatsApp.</span></button>
+      <button type="button" class="export-card" data-export="notes"><strong>Notas (.txt)</strong><span>Só as anotações de reparo desta placa.</span></button>
+      <button type="button" class="export-card" data-export="csvParts"><strong>Componentes (CSV)</strong><span>Referência, valor, lado, pinos e redes de cada peça.</span></button>
+      <button type="button" class="export-card" data-export="csvNets"><strong>Redes (CSV)</strong><span>Cada rede com tipo, contagem de pinos e onde ela passa.</span></button>
+      <button type="button" class="export-card" data-export="csvPins"><strong>Pinos (CSV)</strong><span>Todos os pinos: componente, número, rede, lado e posição.</span></button>
+      <button type="button" class="export-card" data-export="csvBom"><strong>BOM agrupada (CSV)</strong><span>Peças agrupadas por valor, com quantidade e referências.</span></button>
+    </div>
+    <div class="modal-actions prefs-actions">
+      <span class="spacer"></span>
+      <button class="btn primary" id="closeExportBtn" type="button">Fechar</button>
+    </div>
+  </div>
+</div>
+
 <div id="toast" class="toast" hidden></div>
 
 <script src="js/parser.js"></script>
 <script src="js/notes.js"></script>
 <script src="js/power.js"></script>
+<script src="js/export.js"></script>
 <script src="js/app.js"></script>
 <script src="js/file-search.js"></script>
 </body>

@@ -1,7 +1,7 @@
 // BoardViewer Plus — wrapper desktop (Electron), código original.
 // Abre a mesma interface web do projeto (../index.html) numa janela
 // nativa. Sem nodeIntegration: a página roda isolada, como no navegador.
-const { app, BrowserWindow, Menu, shell } = require('electron');
+const { app, BrowserWindow, Menu, shell, ipcMain } = require('electron');
 const path = require('path');
 
 let mainWindow = null;
@@ -19,6 +19,7 @@ function createWindow() {
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true,
+      preload: path.join(__dirname, 'preload.js'),
     },
   });
 
@@ -107,6 +108,41 @@ function buildMenu() {
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
+
+// Busca pública de boardview/esquemático feita pelo processo principal
+// (sem CORS), só nos hosts das fontes públicas conhecidas e com teto
+// de tamanho. Nada de login/paywall: só conteúdo público.
+const FETCH_HOSTS = new Set([
+  'acervofs.com.br', 'enginerys.com', 'archive.org',
+  'api.github.com', 'raw.githubusercontent.com',
+]);
+ipcMain.handle('bv:fetch', async (_event, url) => {
+  const u = new URL(url);
+  if (u.protocol !== 'https:' || !FETCH_HOSTS.has(u.hostname)) {
+    throw new Error('Host não permitido: ' + u.hostname);
+  }
+  const res = await fetch(u, {
+    headers: { 'User-Agent': 'BoardViewerPlus (busca de boardview)' },
+    redirect: 'follow',
+  });
+  const finalHost = new URL(res.url).hostname;
+  if (!FETCH_HOSTS.has(finalHost) && !finalHost.endsWith('.archive.org')) {
+    throw new Error('Redirecionamento para host não permitido: ' + finalHost);
+  }
+  const len = Number(res.headers.get('content-length') || 0);
+  if (len > 80 * 1024 * 1024) throw new Error('Arquivo muito grande.');
+  const body = await res.arrayBuffer();
+  if (body.byteLength > 80 * 1024 * 1024) throw new Error('Arquivo muito grande.');
+  return {
+    status: res.status,
+    headers: {
+      'content-type': res.headers.get('content-type') || '',
+      'content-length': String(body.byteLength),
+      'content-disposition': res.headers.get('content-disposition') || '',
+    },
+    body,
+  };
+});
 
 app.whenReady().then(() => {
   buildMenu();

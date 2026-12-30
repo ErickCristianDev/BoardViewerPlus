@@ -120,6 +120,75 @@ ok('formatSize e rawUrl com escape', () => {
     .includes('pasta%20com%20espa%C3%A7o/LA%201.brd'));
 });
 
+
+ok('acervofs: parse da listagem e busca por marca/código', async () => {
+  const html = '<div><a href="/boardview/acer-la-4661p"><img alt="ACER LA-4661P"></a>' +
+    'Boardview <a href="/boardview/acer-la-4661p">LA-4661P</a> Acer Aspire 5515 .bdv \u00b7 549 KB ' +
+    '<a href="/baixar/12345">Baixar</a></div>' +
+    '<div>Boardview <a href="/boardview/acer-la-f551p-rev-1-0">LA-F551P</a> Placa .brd \u00b7 1,6 MB ' +
+    '<a href="/baixar/74598">Baixar</a></div>';
+  const parsed = FS.parseAcervoHtml(html, 'acer');
+  assert.strictEqual(parsed.length, 2);
+  assert.strictEqual(parsed[0].name, 'LA-4661P.bdv');
+  assert.strictEqual(parsed[0].downloadUrl, 'https://acervofs.com.br/baixar/12345');
+  assert.strictEqual(parsed[0].direct, true);
+  assert.ok(Math.abs(parsed[1].size - 1.6 * 1048576) < 2048);
+  assert.strictEqual(FS.detectBrand('Acer'), 'acer');
+  assert.strictEqual(FS.detectBrand('LA-9981P'), null);
+  const fetchFn = async (url) => ({
+    ok: true, status: 200, headers: { get: () => null },
+    text: async () => html, json: async () => ({})
+  });
+  const byBrand = await FS.searchAcervo('Acer', fetchFn);
+  assert.strictEqual(byBrand.results.length, 2);
+  const byCode = await FS.searchAcervo('Acer LA-4661P', fetchFn);
+  assert.strictEqual(byCode.results.length, 1);
+  assert.strictEqual(byCode.results[0].title, 'LA-4661P');
+});
+
+ok('enginerys: API vira resultado com aviso de Telegram', async () => {
+  const fetchFn = async () => jsonRes(200, { results: [{
+    title: 'Acer LA-B161P boardview', file_name: 'LA-B161P.bdv',
+    type: 'boardview', format: 'bdv', size_bytes: 591204, brand: 'Acer',
+    boards: ['LA-B161P'], page: 'https://enginerys.com/file/x/',
+    telegram_post: 'https://t.me/canal/1' }] });
+  const out = await FS.searchEnginerys('Acer', fetchFn);
+  assert.ok(out.results.length >= 1);
+  assert.strictEqual(out.results[0].direct, false);
+  assert.strictEqual(out.results[0].externalUrl, 'https://t.me/canal/1');
+  assert.strictEqual(out.results[0].brand, 'Acer');
+});
+
+ok('archive.org: metadados viram download direto', async () => {
+  const fetchFn = async (url) => {
+    if (url.includes('advancedsearch'))
+      return jsonRes(200, { response: { docs: [{ identifier: 'lab-551-p' }] } });
+    return jsonRes(200, { files: [
+      { name: 'LA-B551P.cad', size: '12345' },
+      { name: 'meta.xml', size: '10' }] });
+  };
+  const out = await FS.searchArchive('Acer', fetchFn);
+  assert.strictEqual(out.results.length, 1);
+  assert.strictEqual(out.results[0].downloadUrl,
+    'https://archive.org/download/lab-551-p/LA-B551P.cad');
+  assert.strictEqual(out.results[0].direct, true);
+});
+
+ok('searchAll junta fontes com AcervoFS primeiro', async () => {
+  const html = 'Boardview <a href="/boardview/acer-la-4661p">LA-4661P</a> Aspire .bdv \u00b7 549 KB <a href="/baixar/9">Baixar</a>';
+  const fetchFn = async (url) => {
+    if (url.includes('acervofs')) return { ok: true, status: 200,
+      headers: { get: () => null }, text: async () => html, json: async () => ({}) };
+    if (url.includes('enginerys')) return jsonRes(200, { results: [] });
+    if (url.includes('archive.org')) return jsonRes(200, { response: { docs: [] } });
+    if (url.includes('/search/')) return jsonRes(200, { items: [] });
+    return jsonRes(200, { tree: [] });
+  };
+  const out = await FS.searchAll('Acer', fetchFn);
+  assert.strictEqual(out.results.length, 1);
+  assert.strictEqual(out.results[0].source, 'acervofs');
+});
+
 (async () => {
   for (const [name, fn] of queue) { await fn(); passed++; console.log('ok -', name); }
   console.log(passed + ' testes de busca de arquivos passaram');
