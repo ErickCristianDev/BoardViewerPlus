@@ -65,11 +65,16 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
   componente selecionado. Os temas coloridos de PCB (verde, azul, preta,
   vermelha, roxa) continuam como opção no seletor **Estilo** (fica salvo)
 - **Barra de status**: coordenadas do mouse em mm, zoom %, lado atual e seleção
-- Painel esquerdo com abas **Componentes / Redes**, busca com o
-  trecho encontrado destacado, toolbar com ícones e legenda de cores
+- **Casca de aplicativo desktop (v10)**: barra de título com menus
+  **Arquivo / Exibir / Ferramentas / Ajuda**, toolbar de ícones
+  compacta, painéis acopláveis e recolhíveis (Navegador à esquerda,
+  Inspetor à direita) e barra de status inferior — tema escuro
+  neutro estilo VS Code/Photoshop, sem cara de site
+- Painel esquerdo com abas **Componentes / Redes / Aliment.**, busca
+  com o trecho encontrado destacado e legenda de cores
 - Desenho otimizado para placa grande (sprites de pad, lote em zoom baixo,
   rótulos só quando cabem) — 10 mil pinos sem travar
-- **Modo escuro** bonito, responsivo (funciona no celular)
+- **Modo escuro** profissional, responsivo (funciona no celular)
 - Atalhos de teclado no estilo do OpenBoardView
 
 ## 📂 Formatos suportados
@@ -207,6 +212,28 @@ BoardViewerPlus/
 ```
 
 ## 📝 Changelog
+
+### v10 (casca de aplicativo desktop profissional)
+- **Menos cara de site, mais cara de programa** (BoardViewer/FlexBV/
+  Photoshop): barra de título fina com a logo verde pequena e menus
+  **Arquivo / Exibir / Ferramentas / Ajuda** com dropdowns funcionais
+  (abrir `Ctrl+O`, demo, exportar CSV, chave FZ, toggles de exibição
+  com ✓, painéis, medir, alimentações, busca, atalhos/legenda e sobre)
+- **Toolbar de ícones compacta** abaixo dos menus: botões quadrados
+  com ícone + rótulo pequeno e tooltip, separadores, checkboxes e
+  seletor de estilo à direita
+- **Painéis acopláveis** com cabeçalho fino (**Navegador** à esquerda
+  com busca/abas Componentes·Redes·Aliment.; **Inspetor** à direita
+  com a tabela Pin|Netname, legenda e atalhos recolhíveis), ambos
+  **recolhíveis** pelo botão do cabeçalho ou pelo menu Exibir —
+  o canvas ocupa o máximo da janela
+- **Tema escuro neutro profissional** (cinzas `#1e1e1e`/`#252526`/
+  `#2d2d30` estilo VS Code/Photoshop), sem gradientes chamativos,
+  cantos quase retos, bordas de 1px, fonte do sistema 12–13px,
+  scrollbar fina escura e **barra de status inferior fina** azul
+  com coordenadas, zoom, lado e seleção
+- Todas as funções anteriores mantidas (formatos, alimentações,
+  estilo clássico, pontos pequenos, atalhos) — mudou só a casca
 
 ### v9 (tamanho pequeno igual ao BoardViewer + logo nova)
 - **Pinos/pontos bem menores e escalando com o zoom**: tamanho em

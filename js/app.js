@@ -1524,6 +1524,114 @@
     }
   });
 
+  // ===== v10: casca de aplicativo (menus, painéis recolhíveis, ajuda) =====
+  var openMenuBtn = null;
+  function closeMenus() {
+    document.querySelectorAll('.menu-drop').forEach(function (d) { d.hidden = true; });
+    document.querySelectorAll('.menu-btn').forEach(function (b) {
+      b.classList.remove('open'); b.setAttribute('aria-expanded', 'false');
+    });
+    openMenuBtn = null;
+  }
+  function syncMenuChecks() {
+    document.querySelectorAll('[data-toggle]').forEach(function (item) {
+      var box = $(item.getAttribute('data-toggle'));
+      var on = !!(box && box.checked);
+      item.querySelector('.tick').textContent = on ? '✓' : '';
+      item.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+    document.querySelectorAll('[data-panel]').forEach(function (item) {
+      var side = item.getAttribute('data-panel');
+      var on = !document.body.classList.contains('hide-' + side) &&
+        !(side === 'left' && window.innerWidth <= 980 &&
+          !document.body.classList.contains('show-left-mobile'));
+      item.querySelector('.tick').textContent = on ? '✓' : '';
+      item.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+  }
+  function togglePanel(side) {
+    if (side === 'left' && window.innerWidth <= 980) {
+      document.body.classList.toggle('show-left-mobile');
+    } else {
+      document.body.classList.toggle('hide-' + side);
+    }
+    syncMenuChecks();
+    resize();
+  }
+  document.querySelectorAll('.menu-btn').forEach(function (btn) {
+    btn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var drop = $(btn.getAttribute('data-menu'));
+      var wasOpen = openMenuBtn === btn;
+      closeMenus();
+      if (!wasOpen && drop) {
+        syncMenuChecks();
+        drop.hidden = false;
+        btn.classList.add('open');
+        btn.setAttribute('aria-expanded', 'true');
+        openMenuBtn = btn;
+      }
+    });
+    btn.addEventListener('mouseenter', function () {
+      if (openMenuBtn && openMenuBtn !== btn) btn.click();
+    });
+  });
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest('.menubar')) closeMenus();
+  });
+  document.querySelectorAll('[data-action]').forEach(function (item) {
+    item.addEventListener('click', function () {
+      closeMenus();
+      var target = $(item.getAttribute('data-action'));
+      if (target) target.click();
+    });
+  });
+  document.querySelectorAll('[data-toggle]').forEach(function (item) {
+    item.addEventListener('click', function () {
+      var box = $(item.getAttribute('data-toggle'));
+      if (box) {
+        box.checked = !box.checked;
+        box.dispatchEvent(new Event('change'));
+      }
+      syncMenuChecks();
+    });
+  });
+  document.querySelectorAll('[data-panel]').forEach(function (item) {
+    item.addEventListener('click', function () {
+      togglePanel(item.getAttribute('data-panel'));
+    });
+  });
+  document.querySelectorAll('[data-focus-search]').forEach(function (item) {
+    item.addEventListener('click', function () {
+      closeMenus();
+      if (document.body.classList.contains('hide-left')) togglePanel('left');
+      else if (window.innerWidth <= 980 &&
+               !document.body.classList.contains('show-left-mobile')) togglePanel('left');
+      $('search').focus();
+    });
+  });
+  function openHelp() { closeMenus(); $('helpModal').hidden = false; }
+  document.querySelectorAll('[data-help],[data-about]').forEach(function (item) {
+    item.addEventListener('click', openHelp);
+  });
+  $('closeHelpBtn').addEventListener('click', function () { $('helpModal').hidden = true; });
+  $('helpModal').addEventListener('click', function (e) {
+    if (e.target === $('helpModal')) $('helpModal').hidden = true;
+  });
+  $('collapseLeft').addEventListener('click', function () { togglePanel('left'); });
+  $('collapseRight').addEventListener('click', function () { togglePanel('right'); });
+  document.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') {
+      e.preventDefault();
+      $('fileInput').click();
+    }
+    if (e.key === 'Escape') {
+      closeMenus();
+      $('helpModal').hidden = true;
+    }
+  });
+  syncMenuChecks();
+
   window.addEventListener('resize', resize);
   resize();
   // abre já com a demo para a página nunca nascer vazia

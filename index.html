@@ -9,49 +9,102 @@
 <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
 </head>
 <body>
-<header class="topbar">
-  <div class="brand">
-    <img class="logo" src="assets/logo.svg" alt="Logo BoardViewer Plus" width="40" height="40">
-    <div>
-      <h1>BoardViewer <span>Plus</span></h1>
-      <p id="fileInfo">Nenhum arquivo aberto</p>
+
+<!-- ===== Barra de título + menus (app desktop) ===== -->
+<header class="titlebar">
+  <img class="logo" src="assets/logo.svg" alt="" width="18" height="18">
+  <span class="app-name">BoardViewer <strong>Plus</strong></span>
+  <nav class="menubar" aria-label="Menu principal">
+    <div class="menu">
+      <button class="menu-btn" type="button" data-menu="menuFile" aria-haspopup="true" aria-expanded="false">Arquivo</button>
+      <div class="menu-drop" id="menuFile" role="menu" hidden>
+        <label class="menu-item" for="fileInput" role="menuitem">Abrir arquivo…<span class="menu-key">Ctrl+O</span></label>
+        <button class="menu-item" type="button" data-action="demoBtn" role="menuitem">Placa de demonstração</button>
+        <div class="menu-sep"></div>
+        <button class="menu-item" type="button" data-action="csvPartsBtn" role="menuitem">Exportar componentes (CSV)</button>
+        <button class="menu-item" type="button" data-action="csvNetsBtn" role="menuitem">Exportar redes (CSV)</button>
+        <div class="menu-sep"></div>
+        <button class="menu-item" type="button" data-action="settingsBtn" role="menuitem">Chave FZ / CAE…</button>
+      </div>
     </div>
-  </div>
-  <div class="toolbar" role="toolbar" aria-label="Ferramentas">
-    <label class="btn primary" for="fileInput"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg> Abrir arquivo</label>
-    <input type="file" id="fileInput" accept=".brd,.bvr,.bv,.bdv,.asc,.cad,.gencad,.pcb,.ad,.cst,.fz,.cae" multiple hidden>
-    <button class="btn" id="demoBtn" type="button"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 4 20 12 6 20" fill="currentColor" stroke="none"/></svg> Placa demo</button>
-    <span class="sep"></span>
-    <button class="btn" id="flipBtn" type="button" title="Virar a placa (Espaço)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v13M7 4L4 7M7 4l3 3M17 20V7M17 20l3-3M17 20l-3-3"/></svg> <span id="sideLabel">Topo</span></button>
-    <button class="btn" id="rotateBtn" type="button" title="Rotacionar 90° (R)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6"/></svg> Girar</button>
-    <button class="btn" id="fitBtn" type="button" title="Enquadrar placa (X)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg> Enquadrar</button>
-    <button class="btn" id="measureBtn" type="button" title="Medir distância entre 2 pinos (M)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17 17 3l4 4L7 21zM8 16l1.5 1.5M11 13l1.5 1.5M14 10l1.5 1.5"/></svg> Medir</button>
-    <button class="btn" id="powerBtn" type="button" title="Alimentações principais: ver todos os rails coloridos (P)"><svg class="ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5z"/></svg> Alimentações</button>
-    <span class="sep"></span>
-    <button class="btn" id="csvPartsBtn" type="button" title="Exportar lista de componentes em CSV"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 11l5 5 5-5M4 21h16"/></svg> Componentes CSV</button>
-    <button class="btn" id="csvNetsBtn" type="button" title="Exportar lista de redes em CSV"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 11l5 5 5-5M4 21h16"/></svg> Redes CSV</button>
-    <span class="sep"></span>
-    <button class="btn" id="settingsBtn" type="button" title="Chave FZ/CAE para arquivos criptografados"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12 20 3M16 7l3 3M13.5 9.5l2 2"/></svg> Chave FZ</button>
-    <label class="check"><input type="checkbox" id="showLabels" checked> Rótulos</label>
-    <label class="check"><input type="checkbox" id="showPins" checked> Pinos</label>
-    <label class="check"><input type="checkbox" id="showOther" > Outro lado</label>
-    <label class="check"><input type="checkbox" id="showRatsnest" checked> Ratsnest</label>
-    <label class="check"><input type="checkbox" id="showPowerPath" checked> Caminho da alimentação</label>
-    <label class="theme-pick" title="Estilo de desenho da placa">Estilo
-      <select id="boardTheme" aria-label="Estilo da placa">
-        <option value="classic" selected>BoardViewer clássico</option>
-        <option value="green">PCB verde</option>
-        <option value="blue">PCB azul</option>
-        <option value="black">PCB preta</option>
-        <option value="red">PCB vermelha</option>
-        <option value="purple">PCB roxa</option>
-      </select>
-    </label>
-  </div>
+    <div class="menu">
+      <button class="menu-btn" type="button" data-menu="menuView" aria-haspopup="true" aria-expanded="false">Exibir</button>
+      <div class="menu-drop" id="menuView" role="menu" hidden>
+        <button class="menu-item check-item" type="button" data-toggle="showLabels" role="menuitemcheckbox"><span class="tick"></span>Rótulos</button>
+        <button class="menu-item check-item" type="button" data-toggle="showPins" role="menuitemcheckbox"><span class="tick"></span>Pinos</button>
+        <button class="menu-item check-item" type="button" data-toggle="showOther" role="menuitemcheckbox"><span class="tick"></span>Outro lado</button>
+        <button class="menu-item check-item" type="button" data-toggle="showRatsnest" role="menuitemcheckbox"><span class="tick"></span>Ratsnest</button>
+        <button class="menu-item check-item" type="button" data-toggle="showPowerPath" role="menuitemcheckbox"><span class="tick"></span>Caminho da alimentação</button>
+        <div class="menu-sep"></div>
+        <button class="menu-item check-item" type="button" data-panel="left" role="menuitemcheckbox"><span class="tick"></span>Painel esquerdo</button>
+        <button class="menu-item check-item" type="button" data-panel="right" role="menuitemcheckbox"><span class="tick"></span>Painel direito</button>
+        <div class="menu-sep"></div>
+        <button class="menu-item" type="button" data-action="fitBtn" role="menuitem">Enquadrar placa<span class="menu-key">X</span></button>
+        <button class="menu-item" type="button" data-action="flipBtn" role="menuitem">Virar lado<span class="menu-key">Espaço</span></button>
+        <button class="menu-item" type="button" data-action="rotateBtn" role="menuitem">Rotacionar 90°<span class="menu-key">R</span></button>
+      </div>
+    </div>
+    <div class="menu">
+      <button class="menu-btn" type="button" data-menu="menuTools" aria-haspopup="true" aria-expanded="false">Ferramentas</button>
+      <div class="menu-drop" id="menuTools" role="menu" hidden>
+        <button class="menu-item" type="button" data-action="measureBtn" role="menuitem">Medir distância entre pinos<span class="menu-key">M</span></button>
+        <button class="menu-item" type="button" data-action="powerBtn" role="menuitem">Alimentações principais<span class="menu-key">P</span></button>
+        <button class="menu-item" type="button" data-focus-search role="menuitem">Buscar componente ou rede<span class="menu-key">/</span></button>
+        <div class="menu-sep"></div>
+        <button class="menu-item" type="button" data-action="settingsBtn" role="menuitem">Chave FZ / CAE…</button>
+      </div>
+    </div>
+    <div class="menu">
+      <button class="menu-btn" type="button" data-menu="menuHelp" aria-haspopup="true" aria-expanded="false">Ajuda</button>
+      <div class="menu-drop" id="menuHelp" role="menu" hidden>
+        <button class="menu-item" type="button" data-help role="menuitem">Atalhos e legenda</button>
+        <button class="menu-item" type="button" data-about role="menuitem">Sobre o BoardViewer Plus</button>
+      </div>
+    </div>
+  </nav>
+  <span class="title-file" id="fileInfo">Nenhum arquivo aberto</span>
 </header>
 
-<main class="layout">
-  <aside class="panel left">
+<!-- ===== Toolbar de ícones compacta ===== -->
+<div class="toolbar" role="toolbar" aria-label="Ferramentas">
+  <label class="tool primary" for="fileInput" title="Abrir arquivo de placa"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="tool-label">Abrir</span></label>
+  <input type="file" id="fileInput" accept=".brd,.bvr,.bv,.bdv,.asc,.cad,.gencad,.pcb,.ad,.cst,.fz,.cae" multiple hidden>
+  <button class="tool" id="demoBtn" type="button" title="Placa de demonstração"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 4 20 12 6 20" fill="currentColor" stroke="none"/></svg><span class="tool-label">Demo</span></button>
+  <span class="sep"></span>
+  <button class="tool wide" id="flipBtn" type="button" title="Virar a placa (Espaço)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v13M7 4L4 7M7 4l3 3M17 20V7M17 20l3-3M17 20l-3-3"/></svg><span id="sideLabel">Topo</span></button>
+  <button class="tool" id="rotateBtn" type="button" title="Rotacionar 90° (R)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6"/></svg><span class="tool-label">Girar</span></button>
+  <button class="tool" id="fitBtn" type="button" title="Enquadrar placa (X)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span class="tool-label">Enquadrar</span></button>
+  <button class="tool" id="measureBtn" type="button" title="Medir distância entre 2 pinos (M)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17 17 3l4 4L7 21zM8 16l1.5 1.5M11 13l1.5 1.5M14 10l1.5 1.5"/></svg><span class="tool-label">Medir</span></button>
+  <button class="tool" id="powerBtn" type="button" title="Alimentações principais: ver todos os rails coloridos (P)"><svg class="ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5z"/></svg><span class="tool-label">Aliment.</span></button>
+  <span class="sep"></span>
+  <button class="tool" id="csvPartsBtn" type="button" title="Exportar lista de componentes em CSV"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 11l5 5 5-5M4 21h16"/></svg><span class="tool-label">Comp. CSV</span></button>
+  <button class="tool" id="csvNetsBtn" type="button" title="Exportar lista de redes em CSV"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 11l5 5 5-5M4 21h16"/></svg><span class="tool-label">Redes CSV</span></button>
+  <span class="sep"></span>
+  <button class="tool" id="settingsBtn" type="button" title="Chave FZ/CAE para arquivos criptografados"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12 20 3M16 7l3 3M13.5 9.5l2 2"/></svg><span class="tool-label">Chave FZ</span></button>
+  <span class="toolbar-spacer"></span>
+  <label class="check" title="Mostrar rótulos dos componentes"><input type="checkbox" id="showLabels" checked> Rótulos</label>
+  <label class="check" title="Mostrar pinos"><input type="checkbox" id="showPins" checked> Pinos</label>
+  <label class="check" title="Mostrar componentes do outro lado"><input type="checkbox" id="showOther"> Outro lado</label>
+  <label class="check" title="Linhas ligando os pinos da rede selecionada"><input type="checkbox" id="showRatsnest" checked> Ratsnest</label>
+  <label class="check" title="Caminho sugerido da alimentação selecionada"><input type="checkbox" id="showPowerPath" checked> Caminho alim.</label>
+  <label class="theme-pick" title="Estilo de desenho da placa">Estilo
+    <select id="boardTheme" aria-label="Estilo da placa">
+      <option value="classic" selected>BoardViewer clássico</option>
+      <option value="green">PCB verde</option>
+      <option value="blue">PCB azul</option>
+      <option value="black">PCB preta</option>
+      <option value="red">PCB vermelha</option>
+      <option value="purple">PCB roxa</option>
+    </select>
+  </label>
+</div>
+
+<main class="layout" id="layout">
+  <aside class="panel left" id="panelLeft">
+    <div class="panel-head">
+      <span>Navegador</span>
+      <button class="panel-collapse" id="collapseLeft" type="button" title="Recolher painel esquerdo">‹</button>
+    </div>
     <div class="searchbox">
       <input type="search" id="search" placeholder="Buscar componente ou rede… ( / )" autocomplete="off">
       <div id="searchResults" class="search-results" hidden></div>
@@ -73,53 +126,64 @@
       <div class="drop-card">
         <div class="drop-icon"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M10 7V3M14 7V3M10 21v-4M14 21v-4M7 10H3M7 14H3M21 10h-4M21 14h-4"/></svg></div>
         <h2>Arraste um arquivo boardview aqui</h2>
-        <p>Formatos: <strong>.brd</strong> (BRD/BRD2), <strong>.bvr</strong> (BVR1/BVR3), <strong>.bv</strong> (BDV/ASC), <strong>.asc</strong> solto (selecione <strong>format.asc + pins.asc + nails.asc</strong> juntos), <strong>.cad</strong> (GenCAD/CAD), <strong>.pcb</strong> (AD ASCII), <strong>.cst</strong> e <strong>.fz/.cae</strong> (criptografado pede a chave no botão Chave FZ)</p>
-        <p>ou clique em <strong><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 4 20 12 6 20" fill="currentColor" stroke="none"/></svg> Placa demo</strong> para testar sem arquivo.</p>
+        <p>Formatos: <strong>.brd</strong> (BRD/BRD2), <strong>.bvr</strong> (BVR1/BVR3), <strong>.bv</strong> (BDV/ASC), <strong>.asc</strong> solto (selecione <strong>format.asc + pins.asc + nails.asc</strong> juntos), <strong>.cad</strong> (GenCAD/CAD), <strong>.pcb</strong> (AD ASCII), <strong>.cst</strong> e <strong>.fz/.cae</strong> (criptografado pede a chave em Ferramentas → Chave FZ)</p>
+        <p>ou use <strong>Arquivo → Placa de demonstração</strong> para testar sem arquivo.</p>
       </div>
     </div>
     <div class="hud" id="hud"></div>
-    <div class="statusbar" id="statusbar" aria-live="off">
-      <span id="sbCoords">X — · Y —</span>
-      <span id="sbZoom">Zoom —</span>
-      <span id="sbSide">Lado superior</span>
-      <span id="sbSel"></span>
-    </div>
     <div class="zoomctl">
       <button id="zoomIn" type="button" title="Aproximar (+)">+</button>
       <button id="zoomOut" type="button" title="Afastar (−)">−</button>
     </div>
   </section>
 
-  <aside class="panel right">
-    <div id="pinPanel" class="pin-panel">
-      <div id="details" class="details">
-        <p class="muted">Clique num componente ou pino da placa, ou busque pelo nome/rede.</p>
-      </div>
+  <aside class="panel right" id="panelRight">
+    <div class="panel-head">
+      <span>Inspetor</span>
+      <button class="panel-collapse" id="collapseRight" type="button" title="Recolher painel direito">›</button>
     </div>
-    <h2>Legenda</h2>
-    <ul class="legend">
-      <li><span class="dot gnd"></span> GND</li>
-      <li><span class="dot pwr"></span> Alimentação (VCC/VDD/PP…)</li>
-      <li><span class="dot gold"></span> Pad dourado (topo)</li>
-      <li><span class="dot silver"></span> Pad prateado (baixo)</li>
-      <li><span class="dot selred"></span> Pino/componente selecionado</li>
-      <li><span class="dot sel"></span> Rede selecionada + ratsnest</li>
-      <li><span class="dot nail"></span> Test point / furo</li>
-    </ul>
-    <h2>Atalhos</h2>
-    <ul class="keys">
-      <li><kbd>Espaço</kbd> virar lado</li>
-      <li><kbd>R</kbd> rotacionar · <kbd>X</kbd> enquadrar</li>
-      <li><kbd>/</kbd> buscar · <kbd>Esc</kbd> limpar seleção</li>
-      <li><kbd>W A S D</kbd> / setas mover · roda do mouse zoom</li>
-      <li><kbd>M</kbd> medir distância entre 2 pinos</li>
-      <li><kbd>P</kbd> alimentações principais (todos os rails coloridos)</li>
-      <li>Pinos com contorno esverdeado discreto = GND · avermelhado = alimentação; cor forte só na seleção/rede/rail ativo</li>
-      <li>Arrastar move a placa · clique seleciona</li>
-    </ul>
-    <p class="credit">Inspirado no <a href="https://github.com/OpenBoardView/OpenBoardView" target="_blank" rel="noopener">OpenBoardView</a> (MIT). Código web original.</p>
+    <div class="panel-scroll">
+      <div id="pinPanel" class="pin-panel">
+        <div id="details" class="details">
+          <p class="muted">Clique num componente ou pino da placa, ou busque pelo nome/rede.</p>
+        </div>
+      </div>
+      <details class="panel-section" open>
+        <summary>Legenda</summary>
+        <ul class="legend">
+          <li><span class="dot gnd"></span> GND</li>
+          <li><span class="dot pwr"></span> Alimentação (VCC/VDD/PP…)</li>
+          <li><span class="dot gold"></span> Pad dourado (topo)</li>
+          <li><span class="dot silver"></span> Pad prateado (baixo)</li>
+          <li><span class="dot selred"></span> Pino/componente selecionado</li>
+          <li><span class="dot sel"></span> Rede selecionada + ratsnest</li>
+          <li><span class="dot nail"></span> Test point / furo</li>
+        </ul>
+      </details>
+      <details class="panel-section">
+        <summary>Atalhos</summary>
+        <ul class="keys">
+          <li><kbd>Espaço</kbd> virar lado</li>
+          <li><kbd>R</kbd> rotacionar · <kbd>X</kbd> enquadrar</li>
+          <li><kbd>/</kbd> buscar · <kbd>Esc</kbd> limpar seleção</li>
+          <li><kbd>W A S D</kbd> / setas mover · roda do mouse zoom</li>
+          <li><kbd>M</kbd> medir distância entre 2 pinos</li>
+          <li><kbd>P</kbd> alimentações principais (todos os rails coloridos)</li>
+          <li>Pinos com contorno esverdeado discreto = GND · avermelhado = alimentação; cor forte só na seleção/rede/rail ativo</li>
+          <li>Arrastar move a placa · clique seleciona</li>
+        </ul>
+      </details>
+      <p class="credit">Inspirado no <a href="https://github.com/OpenBoardView/OpenBoardView" target="_blank" rel="noopener">OpenBoardView</a> (MIT). Código web original.</p>
+    </div>
   </aside>
 </main>
+
+<footer class="statusbar" id="statusbar" aria-live="off">
+  <span id="sbCoords">X — · Y —</span>
+  <span id="sbZoom">Zoom —</span>
+  <span id="sbSide">Lado superior</span>
+  <span id="sbSel"></span>
+</footer>
 
 <div id="settings" class="modal-backdrop" hidden>
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
@@ -146,6 +210,34 @@
       <span class="spacer"></span>
       <button class="btn" id="closeSettingsBtn" type="button">Fechar</button>
       <button class="btn primary" id="saveKeysBtn" type="button">Salvar chave</button>
+    </div>
+  </div>
+</div>
+
+<div id="helpModal" class="modal-backdrop" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+    <h2 id="helpTitle">Atalhos e legenda</h2>
+    <ul class="keys">
+      <li><kbd>Espaço</kbd> virar lado · <kbd>R</kbd> rotacionar · <kbd>X</kbd> enquadrar</li>
+      <li><kbd>/</kbd> buscar · <kbd>Esc</kbd> limpar seleção</li>
+      <li><kbd>W A S D</kbd> / setas mover · roda do mouse zoom · <kbd>+</kbd>/<kbd>−</kbd> zoom</li>
+      <li><kbd>M</kbd> medir distância entre 2 pinos</li>
+      <li><kbd>P</kbd> alimentações principais (todos os rails coloridos)</li>
+      <li>Arrastar move a placa · clique seleciona componente/pino</li>
+    </ul>
+    <ul class="legend">
+      <li><span class="dot gnd"></span> GND</li>
+      <li><span class="dot pwr"></span> Alimentação (VCC/VDD/PP…)</li>
+      <li><span class="dot selred"></span> Pino/componente selecionado</li>
+      <li><span class="dot sel"></span> Rede selecionada + ratsnest</li>
+      <li><span class="dot nail"></span> Test point / furo</li>
+    </ul>
+    <p class="muted" id="aboutText">BoardViewer Plus — visualizador de placas boardview inspirado no
+      OpenBoardView (MIT), com código web original. Abre .brd, .bvr, .bv/.bdv, .asc solto,
+      .cad (GenCAD/CAD), .pcb (AD ASCII), .cst e .fz/.cae (criptografado pede a sua chave).</p>
+    <div class="modal-actions">
+      <span class="spacer"></span>
+      <button class="btn primary" id="closeHelpBtn" type="button">Fechar</button>
     </div>
   </div>
 </div>
