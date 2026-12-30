@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BoardViewer Plus — visualizador de placas</title>
+<meta name="description" content="Visualizador de arquivos boardview (.brd, .bvr, .bv) moderno, direto no navegador. Inspirado no OpenBoardView.">
+<link rel="stylesheet" href="css/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='18' fill='%230b3d2e'/%3E%3Ccircle cx='30' cy='30' r='8' fill='%23ffd166'/%3E%3Ccircle cx='70' cy='30' r='8' fill='%23c0c8d0'/%3E%3Ccircle cx='30' cy='70' r='8' fill='%23c0c8d0'/%3E%3Ccircle cx='70' cy='70' r='8' fill='%23ef476f'/%3E%3Cpath d='M30 30h40M30 70h40M30 30v40M70 30v40' stroke='%232ee6a8' stroke-width='5'/%3E%3C/svg%3E">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo" aria-hidden="true"></span>
+    <div>
+      <h1>BoardViewer <span>Plus</span></h1>
+      <p id="fileInfo">Nenhum arquivo aberto</p>
+    </div>
+  </div>
+  <div class="toolbar" role="toolbar" aria-label="Ferramentas">
+    <label class="btn primary" for="fileInput">📂 Abrir arquivo</label>
+    <input type="file" id="fileInput" accept=".brd,.bvr,.bv,.bdv,.asc" hidden>
+    <button class="btn" id="demoBtn" type="button">▶ Placa demo</button>
+    <span class="sep"></span>
+    <button class="btn" id="flipBtn" type="button" title="Virar a placa (Espaço)">⇅ <span id="sideLabel">Topo</span></button>
+    <button class="btn" id="rotateBtn" type="button" title="Rotacionar 90° (R)">⟳ Girar</button>
+    <button class="btn" id="fitBtn" type="button" title="Enquadrar placa (X)">⛶ Enquadrar</button>
+    <span class="sep"></span>
+    <label class="check"><input type="checkbox" id="showLabels" checked> Rótulos</label>
+    <label class="check"><input type="checkbox" id="showPins" checked> Pinos</label>
+    <label class="check"><input type="checkbox" id="showOther" > Outro lado</label>
+  </div>
+</header>
+
+<main class="layout">
+  <aside class="panel left">
+    <div class="searchbox">
+      <input type="search" id="search" placeholder="Buscar componente ou rede… ( / )" autocomplete="off">
+      <div id="searchResults" class="search-results" hidden></div>
+    </div>
+    <div class="tabs" role="tablist">
+      <button class="tab active" id="tabParts" type="button">Componentes <span id="partCount"></span></button>
+      <button class="tab" id="tabNets" type="button">Redes <span id="netCount"></span></button>
+    </div>
+    <input type="search" id="listFilter" class="list-filter" placeholder="Filtrar lista…">
+    <ul id="itemList" class="item-list"></ul>
+  </aside>
+
+  <section class="stage" id="stage">
+    <canvas id="board"></canvas>
+    <div class="drop-hint" id="dropHint">
+      <div class="drop-card">
+        <div class="drop-icon">🧩</div>
+        <h2>Arraste um arquivo boardview aqui</h2>
+        <p>Formatos texto: <strong>.brd</strong> (BRD2), <strong>.bvr</strong> (BVR1/BVR3) e <strong>.bv</strong> (BDV/ASC)</p>
+        <p>ou clique em <strong>▶ Placa demo</strong> para testar sem arquivo.</p>
+      </div>
+    </div>
+    <div class="hud" id="hud"></div>
+    <div class="zoomctl">
+      <button id="zoomIn" type="button" title="Aproximar (+)">+</button>
+      <button id="zoomOut" type="button" title="Afastar (−)">−</button>
+    </div>
+  </section>
+
+  <aside class="panel right">
+    <h2>Detalhes</h2>
+    <div id="details" class="details">
+      <p class="muted">Clique num componente ou pino da placa, ou busque pelo nome/rede.</p>
+    </div>
+    <h2>Atalhos</h2>
+    <ul class="keys">
+      <li><kbd>Espaço</kbd> virar lado</li>
+      <li><kbd>R</kbd> rotacionar · <kbd>X</kbd> enquadrar</li>
+      <li><kbd>/</kbd> buscar · <kbd>Esc</kbd> limpar seleção</li>
+      <li><kbd>W A S D</kbd> / setas mover · roda do mouse zoom</li>
+      <li>Arrastar move a placa · clique seleciona</li>
+    </ul>
+    <p class="credit">Inspirado no <a href="https://github.com/OpenBoardView/OpenBoardView" target="_blank" rel="noopener">OpenBoardView</a> (MIT). Código web original.</p>
+  </aside>
+</main>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="js/parser.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
