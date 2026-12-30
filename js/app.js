@@ -321,9 +321,11 @@
         if (s.x < -34 || s.y < -34 || s.x > r.width + 34 || s.y > r.height + 34) return;
         var sel = i === state.selPin, inNet = !!netPins[i];
         var ofSelPart = pin.part === state.selPart && state.selPart >= 0;
-        var rad = pin.radius ? Math.max(2.4, Math.min(20, pin.radius * state.scale * 1.6))
-                             : Math.max(2.4, Math.min(17, state.scale * 150));
-        if (ofSelPart) rad = Math.max(rad, Math.min(20, state.scale * 190));
+        // bolinhas discretas como no BoardViewer: ~35% menores que a v5,
+        // com teto de 13px no zoom e piso de 2,2px para seguir visível
+        var rad = pin.radius ? Math.max(2.2, Math.min(13, pin.radius * state.scale * 1.05))
+                             : Math.max(2.2, Math.min(11, state.scale * 98));
+        if (ofSelPart) rad = Math.max(rad, Math.min(13, state.scale * 124));
         if (simple && !sel && !inNet && !ofSelPart) {
           ctx.beginPath(); ctx.arc(s.x, s.y, Math.max(1.5, Math.min(3.2, rad)), 0, 7);
           ctx.strokeStyle = isGroundNet(pin.net) ? '#2f9e5f' : '#7d7d7d';
@@ -347,9 +349,9 @@
           ctx.lineWidth = inNet ? 1.8 : 1.2; ctx.stroke();
         }
         var num = String(pin.name == null ? '' : pin.name);
-        if (num && rad >= 6.5) { // LOD: número só quando cabe no círculo
+        if (num && rad >= 5.8) { // LOD: número só quando cabe no círculo menor
           var nfs = Math.min(rad * 1.15, (rad * 1.72) / Math.max(1, num.length * 0.62));
-          if (nfs >= 7) {
+          if (nfs >= 6.5) {
             ctx.fillStyle = sel ? '#fff' : '#d8d8d8';
             ctx.font = '600 ' + nfs + 'px Arial, system-ui, sans-serif';
             ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -366,7 +368,7 @@
     b.nails.forEach(function (n) {
       if (!visibleSide(n.side)) return;
       var s = toScreen(n);
-      var rad = Math.max(3.5, Math.min(12, state.scale * 130));
+      var rad = Math.max(3, Math.min(8.5, state.scale * 90));
       var inNet = state.selNet && n.net === state.selNet;
       ctx.beginPath(); ctx.arc(s.x, s.y, rad, 0, 7);
       ctx.fillStyle = '#000'; ctx.fill();
@@ -526,8 +528,8 @@
         var s = toScreen(pin);
         if (s.x < -30 || s.y < -30 || s.x > r.width + 30 || s.y > r.height + 30) return;
         var inNet = !!netPins[i], sel = i === state.selPin;
-        var rad = pin.radius ? Math.max(2.2, Math.min(16, pin.radius * state.scale))
-                             : Math.max(2.2, Math.min(7, state.scale * 90));
+        var rad = pin.radius ? Math.max(2, Math.min(13, pin.radius * state.scale * 0.85))
+                             : Math.max(2, Math.min(6, state.scale * 72));
         if (inNet || sel) { // halo pulsante
           var pr = rad * (2.3 + Math.sin(state.pulse * Math.PI * 2) * 0.55);
           ctx.beginPath(); ctx.arc(s.x, s.y, pr, 0, 7);
@@ -541,7 +543,7 @@
           : isGroundNet(pin.net) ? 'gnd'
           : isPowerNet(pin.net) ? 'pwr'
           : pin.side === 'bottom' ? 'silver' : 'gold';
-        var rr = sel ? rad * 1.35 : rad;
+        var rr = sel ? rad * 1.25 : rad;
         if (simple && !sel && !inNet) {
           (batches[kind] = batches[kind] || []).push([s.x, s.y, Math.max(1.6, rr)]);
         } else {
@@ -573,7 +575,7 @@
       var s = toScreen(n);
       var big = n.radius && n.radius * state.scale > 9;
       var rad = big ? Math.min(26, n.radius * state.scale)
-                    : Math.max(3.5, Math.min(8, state.scale * 110));
+                    : Math.max(3, Math.min(6.5, state.scale * 90));
       var inNet = state.selNet && n.net === state.selNet;
       ctx.beginPath(); ctx.arc(s.x, s.y, rad + 2.5, 0, 7);
       ctx.strokeStyle = inNet ? '#ffd166' : 'rgba(220,235,245,.75)';
@@ -1087,7 +1089,8 @@
   function pick(e) {
     var r = canvas.getBoundingClientRect();
     var mx = e.clientX - r.left, my = e.clientY - r.top;
-    var best = -1, bestD = 16;
+    // área de clique maior que a bolinha desenhada (máx. 13px), p/ seguir fácil
+    var best = -1, bestD = 18;
     state.board.pins.forEach(function (pin, i) {
       if (!visibleSide(pin.side)) return;
       var s = toScreen(pin), d = Math.hypot(s.x - mx, s.y - my);

@@ -151,6 +151,13 @@ BoardViewerPlus/
 
 ## 📝 Changelog
 
+### v5.1 (bolinhas menores)
+- Círculos dos pinos ~35% menores no estilo clássico, como no
+  BoardViewer: raio máximo de 20px → **13px** (piso de 2,2px), número
+  dentro com LOD ajustado e área de clique mantida maior que o desenho
+  (18px). Temas coloridos acompanharam com pads um pouco menores
+  (máx. 16px → 13px), sem mudar o visual metálico
+
 ### v5 (estilo BoardViewer clássico)
 - Novo estilo **BoardViewer clássico como padrão**: fundo preto puro sem
   textura, contorno retangular fino (vermelho no selecionado, cinza nos
