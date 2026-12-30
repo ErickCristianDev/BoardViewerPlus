@@ -84,6 +84,13 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
 - **Novo formato KiCad (v13)**: abre `.kicad_pcb` direto — footprints
   com referência/valor/lado/rotação, pads com rede e tamanho, vias
   como test points e contorno `Edge.Cuts`; medir distância sai em mm
+- **Novo formato Pick & Place / centroid (v19)**: abre a lista de
+  montagem `.pos` do KiCad e o CSV centroid (Altium/JLCPCB:
+  `Designator,Val,Package,Mid X,Mid Y,Rotation,Layer`) — referência,
+  valor, pacote, posição, rotação e lado de cada componente, para
+  localizar a peça quando só tem a lista de montagem. O formato não
+  traz pinos nem redes (nada é inventado); a caixa é estimada pelo
+  pacote (0805, SOT-23…) e unidades mm/mil/polegada são convertidas
 - **Novo formato IPC-D-356A (v16)**: abre a netlist de teste elétrico
   `.ipc`/`.d356` (KiCad, Altium, EAGLE…) — registros 317 (through) e
   327 (SMD) com rede, referência-pino e coordenadas métricas ou
@@ -167,6 +174,7 @@ e implementamos no navegador todos os viáveis sem chave:
 | EAGLE XML | `.brd` | `<eagle><drawing><board>` (EAGLE 6+): pacotes por biblioteca, `element` com `rot`/`MR`, `contactref`, contorno Dimension (camada 20) | ✅ testado |
 | KiCad | `.kicad_pcb` | S-expression `(kicad_pcb …)` em mm: `footprint`/`module`, `pad`, `via`, contorno `Edge.Cuts` (além dos formatos do OpenBoardView) | ✅ testado |
 | IPC-D-356 / 356A | `.ipc`, `.d356` | registros `317`/`327` de largura fixa + `P UNITS CUST` (1 = métrico 0,001 mm, 0 = imperial 0,0001"), acesso `A00/A01/A02+`, via como test point, `367` (fixação) ignorado | ✅ testado |
+| Pick & Place / centroid | `.pos`, `.csv` | cabeçalho `Ref/Designator` + `PosX/Mid X` + `PosY/Mid Y` (KiCad `.pos`, Altium/JLCPCB CSV), unidades mm/mil/polegada, rotação e lado; sem pinos/redes no formato | ✅ testado |
 | ASC solto | `.asc` | conjunto de arquivos (`format.asc`+`pins.asc`, `nails.asc` opcional) selecionados/arrastados juntos; aceita a variante codificada igual à do BDV | ✅ testado |
 
 ### 🔑 Arquivo .fz/.cae criptografado e a chave
@@ -195,7 +203,7 @@ explicando o motivo.
 Exemplos para testar estão na pasta [`examples/`](examples/):
 `exemplo.brd` (BRD2), `exemplo.bvr` (BVR3), `exemplo.cad` (GenCAD) e
 `exemplo.kicad_pcb` (KiCad), `exemplo-eagle.brd` (EAGLE XML) e
-`exemplo.ipc` (IPC-D-356A métrico).
+`exemplo.ipc` (IPC-D-356A métrico) e `exemplo.pos` (Pick & Place KiCad).
 
 ## ▶️ Como usar
 
@@ -268,6 +276,8 @@ de ordem, pacote homônimo em outra biblioteca, erros de .sch e de
 EAGLE binário antigo),
 IPC-D-356A (métrico e imperial, through/SMD topo e baixo, via,
 `N/C`, furo de fixação 367 fora, detecção pelo conteúdo),
+Pick & Place (.pos KiCad, CSV centroid com valor entre aspas,
+unidades mm/mil/polegada, rotação 90° trocando a caixa estimada),
 FZ-zlib (com/sem seção de descrição), FZ e CAE criptografados com RC6
 (chave de teste gerada no próprio teste, com paridade válida — não é
 chave de fabricante), os erros de chave ausente/inválida e os erros
@@ -287,7 +297,7 @@ BoardViewerPlus/
 ├── js/app.js           # interface, canvas, busca, demo
 ├── js/file-search.js   # busca de boardview/esquemático (links externos)
 ├── js/power.js         # árvore/filtros/checklist/diagnóstico de alimentações
-├── examples/           # exemplos .brd, .bvr, .cad, .kicad_pcb, EAGLE e .ipc
+├── examples/           # exemplos .brd, .bvr, .cad, .kicad_pcb, EAGLE, .ipc e .pos
 ├── desktop/            # executável desktop (Electron + electron-builder)
 │   ├── main.js         #   janela nativa que abre o index.html
 │   ├── package.json    #   scripts start/dist e config do builder
@@ -300,6 +310,26 @@ BoardViewerPlus/
 ```
 
 ## 📝 Changelog
+
+### v19 (formato Pick & Place / centroid .pos/.csv)
+- **Novo formato além dos do OpenBoardView**: a **lista de montagem
+  Pick & Place / centroid** abre direto — `.pos` do KiCad
+  (`Ref Val Package PosX PosY Rot Side`, com `Unit = mm/inch/mil`) e
+  CSV estilo Altium/JLCPCB (`Designator,Val,Package,Mid X,Mid Y,
+  Rotation,Layer`, também `Center-X(mm)`), detectado pelo cabeçalho
+- Cada componente entra com **valor, pacote, rotação e lado**
+  (top/bottom, `BottomLayer`/`B.Cu` inclusos) e aparece na busca,
+  na lista e no Inspetor (pacote + rotação); coordenadas em µm, com
+  sufixo de unidade por valor (`5.5mm`, `1000mil`, `0.5inch`)
+  convertido — medir e barra de status saem em mm
+- Honesto com o formato: Pick & Place **não traz pinos nem redes**,
+  então nada disso é inventado; a caixa desenhada é **estimada pelo
+  nome do pacote** (0402/0603/0805/1206, SOT-23/223, SOIC, QFN, BGA…)
+  só para localizar a peça, girando em 90°/270°, e o contorno é a
+  caixa dos componentes
+- Exemplo `examples/exemplo.pos` + testes no `parser.test.js`;
+  seletor de arquivo e textos da interface atualizados, versão
+  desktop 19.0.0
 
 ### v18 (árvore de alimentações, primárias/secundárias e diagnóstico)
 - **Filtros por categoria** na aba Alimentações — **Todas, Entrada,

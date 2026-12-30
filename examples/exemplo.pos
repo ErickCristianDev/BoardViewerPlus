@@ -1,0 +1,8 @@
+### Module positions - created on 30/12/2026
+## Unit = mm, Angle = deg.
+# Ref   Val       Package        PosX       PosY       Rot  Side
+U1      STM32F103 LQFP-48        20.0000    15.0000    0.00 top
+R1      10k       0805           10.0000    10.0000    90.00 top
+C1      100nF     0603           30.0000    10.0000    0.00 bottom
+Q1      AO3400    SOT-23         35.0000    20.0000    180.00 bottom
+## End
