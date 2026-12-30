@@ -15,6 +15,35 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
 
 ## ✨ Recursos
 
+- **🧭 Navegação de bancada (v25.03)**: **voltar/avançar seleção**
+  estilo navegador (botões ←/→ no Navegador ou `Alt+←`/`Alt+→`) —
+  seguiu uma rede, clicou num componente, voltou p/ onde estava sem
+  buscar de novo; **favoritos ★ por placa** (tecla `H` ou estrela no
+  Navegador/Inspetor, salvos no navegador, faixa de atalhos acima da
+  lista, clique p/ ir e × p/ remover); **📍 Perto daqui** no
+  Inspetor — componentes fisicamente ao redor do pino/componente
+  selecionado, ordenados pela distância real (raio 5/15/30 mm,
+  opção de incluir o outro lado, clique localiza na placa), p/
+  achar o capacitor/MOSFET vizinho sem caçar no desenho; e
+  **⧉ Copiar pinout / Copiar rede** — tabela de pinos do componente
+  ou lista de pinos da rede em texto pronto p/ colar no relatório
+  do serviço ou mandar p/ outro técnico
+
+- **🪟 Ajuste das janelas/painéis estilo navegador (v27)**: os
+  painéis **Navegador** (esquerda) e **Inspetor** (direita) agora
+  **redimensionam arrastando a borda** (a divisa acende no hover;
+  **duplo clique** volta à largura padrão; setas `←`/`→` com a borda
+  focada ajustam pelo teclado), **recolhem** pelo botão do cabeçalho
+  e **reabrem pelo botãozinho colado na borda da janela**, e
+  **tamanho + aberto/fechado ficam salvos entre sessões** (junto das
+  Configurações, onde os sliders de largura continuam). **Exibir →
+  Restaurar layout dos painéis** volta tudo ao padrão. Em **janela
+  pequena** o Navegador vira **gaveta** sobre a placa (≤980px) e o
+  Inspetor também (≤680px) — a placa nunca é esmagada (`Esc` fecha
+  a gaveta) e, ao alargar de novo, os painéis voltam ao tamanho
+  escolhido. No **app desktop**, a janela **lembra tamanho, posição
+  e maximizada** entre sessões; se o monitor salvo sumiu, ela nasce
+  centralizada no monitor atual em vez de fora da tela
 - **🏷️ Nomes visíveis + todos os formatos no desktop/AppImage (v26)**:
   o nome do componente agora segue o **eixo comprido do corpo** —
   resistor/capacitor estreito e comprido mostra o nome girado ao
@@ -381,6 +410,9 @@ node test/bench.test.js
 node test/compare.test.js
 node test/audit.test.js
 node test/convert.test.js
+node test/view.test.js
+node test/layout.test.js
+node test/nav.test.js
 ```
 
 Eles cobrem BRD2, BVR1, BVR3, BDV/ASC (texto e codificado), BRD clássico
@@ -418,6 +450,8 @@ BoardViewerPlus/
 ├── js/audit.js         # auditoria do boardview + categorias/busca por valor (também roda no Node)
 ├── js/convert.js       # conversor p/ BRD2/BVR3/netlist (também roda no Node)
 ├── js/view.js          # geometria da vista: rotação livre/flip/espelho (também roda no Node)
+├── js/layout.js        # painéis redimensionáveis/gaveta + janela desktop (também roda no Node)
+├── js/nav.js           # histórico/favoritos/próximos/copiar pinout (também roda no Node)
 ├── examples/           # exemplos .brd, .bvr, .cad, .kicad_pcb, EAGLE, .ipc e .pos
 ├── desktop/            # executável desktop (Electron + electron-builder)
 │   ├── main.js         #   janela nativa que abre o index.html
@@ -429,10 +463,61 @@ BoardViewerPlus/
 ├── test/file-search.test.js # testes da busca de arquivos
 ├── test/power.test.js  # testes das alimentações/diagnóstico
 ├── test/export.test.js # testes da exportação (CSV/relatório/PDF)
-└── test/view.test.js   # testes da rotação livre/flip/espelho
+├── test/view.test.js   # testes da rotação livre/flip/espelho
+└── test/layout.test.js # testes dos painéis/janela (arrastar, gaveta, estado)
 ```
 
 ## 📝 Changelog
+
+### v25.03 (navegação de bancada: histórico, favoritos, próximos, copiar)
+- **Histórico de seleção estilo navegador**: toda seleção
+  (componente, pino ou rede) entra na pilha; botões ←/→ no
+  cabeçalho do Navegador e `Alt+←`/`Alt+→` voltam/avançam sem
+  poluir a pilha, nova seleção corta o “avançar”, teto de 100
+  entradas e pilha limpa ao abrir outra placa
+- **Favoritos ★ por placa**: `H`, estrela no Navegador ou botão no
+  Inspetor favorita o componente/rede selecionado; faixa de
+  atalhos acima da lista (clique localiza, × remove), salvo por
+  placa no navegador (`localStorage`), igual às notas
+- **📍 Perto daqui**: no Inspetor, componentes ao redor do ponto
+  selecionado ordenados pelo pino mais perto, com distância real
+  no formato (mm quando a escala é conhecida; “un.” honesto quando
+  não é), raio 5/15/30 mm, mesmo lado por padrão + opção “outro
+  lado”, chip clicável com valor, pino/rede mais perto no título
+- **⧉ Copiar pinout / Copiar rede**: texto ordenado (pino 1, 2, …,
+  10) pronto p/ colar, com reserva p/ navegadores sem Clipboard API
+- Lógica pura em `js/nav.js` + `test/nav.test.js`; smoke de
+  interface no Electron (selecionar → próximos/copiar → favoritar
+  com `H` → voltar/avançar) sem erro de console
+- Versão desktop 25.3.0 (numeração menor: 25.01, 25.02, 25.03…)
+
+### v27 (ajuste das janelas/painéis estilo navegador)
+- **Painéis redimensionáveis arrastando a borda**: Navegador
+  (180–520px) e Inspetor (200–560px) com alça na divisa (hover
+  acende, cursor `col-resize`, toque também), **duplo clique** =
+  largura padrão, `←`/`→` com a alça focada ajusta pelo teclado
+  (`Shift` = passo maior). A placa redesenha durante o arrasto e a
+  largura **fica salva** nas preferências (sliders das
+  Configurações sincronizados, faixa ampliada)
+- **Recolher/expandir**: botão no cabeçalho recolhe; painel
+  recolhido mostra **botãozinho na borda da janela** p/ reabrir;
+  aberto/fechado salvo entre sessões; **Exibir → Restaurar layout
+  dos painéis** volta larguras e visibilidade ao padrão
+- **Janela pequena sem quebrar**: ≤980px o Navegador vira gaveta
+  sobre a placa e ≤680px o Inspetor também (botões de borda abrem,
+  `Esc` fecha); a largura efetiva é limitada p/ a placa manter
+  pelo menos 320px acoplada / gaveta até 86% da janela, **sem
+  alterar a largura salva** — alargou, volta ao tamanho escolhido.
+  Coluna fixa de cada área no grid (painel oculto não empurra a
+  placa p/ a coluna de largura 0). Lógica pura em `js/layout.js`
+  + `test/layout.test.js`
+- **Desktop lembra a janela**: tamanho, posição e maximizada
+  salvos em `userData/window-state.json` (ao mover/redimensionar/
+  maximizar/fechar) e restaurados ao abrir; posição fora de
+  qualquer monitor atual é descartada e a janela nasce
+  centralizada; mínimo da janela baixou p/ 760×520 (gavetas cuidam
+  do resto)
+- Versão desktop 27.0.0
 
 ### v26 (nomes dos componentes + formatos/desktop/AppImage)
 - **Nome do componente pelo eixo comprido** (clássico e temas PCB):

@@ -25,7 +25,9 @@
     notes: {}, notesKey: '', pinByLabel: {}, // anotações de reparo (v12)
     measurements: {}, measKey: '', benchNet: '', benchFrom: '', // bancada (v22)
     compareBoard: null, compareName: '', compareDiff: null, compareFilter: 'all', // comparação (v23)
-    auditFilter: 'all', auditCache: null, partCategory: 'all' // auditoria + categorias (v24)
+    auditFilter: 'all', auditCache: null, partCategory: 'all', // auditoria + categorias (v24)
+    navHistory: null, navSilent: false, favorites: [], favKey: '', // navegação (v25.03)
+    nearRadius: 15, nearOther: false
   };
 
 
@@ -251,6 +253,7 @@
     });
     $('resetPrefsBtn').addEventListener('click', function () {
       prefs = sanitizePrefs(null);
+      document.body.classList.remove('show-left-mobile', 'show-right-mobile');
       savePrefs();
       applyPrefs(true);
       toast('Configurações restauradas para o padrão.', true);
@@ -1042,7 +1045,7 @@
       toast('Selecione um componente, pino ou rede primeiro, aí aperte N para anotar.');
       return;
     }
-    if (document.body.classList.contains('hide-right')) togglePanel('right');
+    ensurePanel('right');
     renderDetails();
     var ta = $('noteText');
     if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
@@ -1308,6 +1311,7 @@
         if (bb) centerOn(bb);
       }
     }
+    recordSelection();
     renderDetails(); renderList(); draw();
   }
   function selectPin(i, center) {
@@ -1320,6 +1324,7 @@
       if (pin.side !== 'both' && pin.side !== state.side) setSide(pin.side);
       if (center) centerOn(pin);
     }
+    recordSelection();
     renderDetails(); renderList(); draw();
   }
   function selectNet(name, center) {
@@ -1332,6 +1337,7 @@
       if (first.side !== 'both' && first.side !== state.side) setSide(first.side);
       if (center) centerOn(first);
     }
+    recordSelection();
     renderDetails(); renderList(); draw();
   }
   function selectRail(name) {
@@ -1370,6 +1376,236 @@
     state.selRail = ''; state.allPower = false;
     var pb = $('powerBtn'); if (pb) pb.classList.remove('active');
     renderDetails(); renderList(); draw();
+  }
+
+  /* ---------- navegação de bancada (v25.03): histórico, favoritos,
+   * componentes próximos e copiar pinout/rede ---------- */
+  function navEntry() {
+    var b = state.board;
+    if (!b) return null;
+    if (state.selKind === 'pin' && state.selPin >= 0 && b.pins[state.selPin]) {
+      var pin = b.pins[state.selPin];
+      var owner = pin.part >= 0 && b.parts[pin.part] ? b.parts[pin.part].name : '';
+      if (owner) return { kind: 'pin', label: owner, pin: String(pin.name == null ? '' : pin.name) };
+    }
+    if (state.selKind === 'net' && state.selNet)
+      return { kind: 'net', label: state.selNet };
+    if (state.selPart >= 0 && b.parts[state.selPart])
+      return { kind: 'part', label: b.parts[state.selPart].name };
+    if (state.selNet) return { kind: 'net', label: state.selNet };
+    return null;
+  }
+  function recordSelection() {
+    if (state.navSilent || !window.BoardNav) return;
+    if (!state.navHistory) state.navHistory = window.BoardNav.createHistory(100);
+    var entry = navEntry();
+    if (entry) state.navHistory.push(entry);
+    syncNavButtons();
+  }
+  function syncNavButtons() {
+    var back = $('navBackBtn'), fwd = $('navFwdBtn'), fav = $('favBtn');
+    var h = state.navHistory;
+    if (back) back.disabled = !(h && h.canBack());
+    if (fwd) fwd.disabled = !(h && h.canForward());
+    if (fav) {
+      var target = favoriteTarget();
+      var on = !!(target && window.BoardNav &&
+        window.BoardNav.isFavorite(state.favorites, target.kind, target.label));
+      fav.textContent = on ? '★' : '☆';
+      fav.classList.toggle('active', on);
+      fav.disabled = !target;
+      fav.title = target
+        ? (on ? 'Remover ' : 'Favoritar ') + target.label + ' nesta placa (H)'
+        : 'Selecione um componente ou rede p/ favoritar (H)';
+    }
+  }
+  function applyNavEntry(entry) {
+    if (!entry || !state.board) return;
+    state.navSilent = true;
+    try {
+      if (entry.kind === 'net') { selectNet(entry.label, true); return; }
+      if (entry.kind === 'pin') {
+        var idx = state.pinByLabel[entry.label + '.' + entry.pin];
+        if (idx != null) { selectPin(idx, true); return; }
+      }
+      var up = String(entry.label).toUpperCase();
+      for (var i = 0; i < state.board.parts.length; i++) {
+        if (state.board.parts[i].name.toUpperCase() === up) {
+          selectPart(i, true); return;
+        }
+      }
+      toast('Não achei ' + entry.label + ' nesta placa.', false);
+    } finally {
+      state.navSilent = false;
+      syncNavButtons();
+    }
+  }
+  function navBack() {
+    var entry = state.navHistory && state.navHistory.back();
+    if (entry) applyNavEntry(entry); else syncNavButtons();
+  }
+  function navForward() {
+    var entry = state.navHistory && state.navHistory.forward();
+    if (entry) applyNavEntry(entry); else syncNavButtons();
+  }
+  function favoriteTarget() {
+    var b = state.board;
+    if (!b) return null;
+    if (state.selKind === 'net' && state.selNet)
+      return { kind: 'net', label: state.selNet };
+    if (state.selPart >= 0 && b.parts[state.selPart])
+      return { kind: 'part', label: b.parts[state.selPart].name };
+    if (state.selNet) return { kind: 'net', label: state.selNet };
+    return null;
+  }
+  function saveFavorites() {
+    try { localStorage.setItem(state.favKey, JSON.stringify(state.favorites)); }
+    catch (e) { /* sem localStorage: vale só nesta sessão */ }
+  }
+  function toggleFavoriteCurrent() {
+    var target = favoriteTarget();
+    if (!target || !window.BoardNav) return;
+    var r = window.BoardNav.toggleFavorite(state.favorites, target.kind, target.label);
+    state.favorites = r.favorites;
+    saveFavorites(); renderFavorites(); syncNavButtons(); renderDetails();
+    toast((r.added ? '★ ' : '☆ ') + target.label +
+      (r.added ? ' favoritado nesta placa.' : ' removido dos favoritos.'), true);
+  }
+  function renderFavorites() {
+    var bar = $('favBar');
+    if (!bar) return;
+    var favs = state.favorites || [];
+    bar.hidden = !favs.length;
+    if (!favs.length) { bar.innerHTML = ''; return; }
+    bar.innerHTML = '<span class="fav-title" title="Favoritos desta placa (H favorita a seleção)">★</span>' +
+      favs.map(function (f, i) {
+        return '<span class="fav-chip"><button type="button" class="fav-go" data-fav="' + i +
+          '" title="Ir p/ ' + esc(f.label) + '">' + esc(f.label) + '</button>' +
+          '<button type="button" class="fav-del" data-fav-del="' + i +
+          '" title="Remover ' + esc(f.label) + ' dos favoritos" aria-label="Remover ' +
+          esc(f.label) + ' dos favoritos">×</button></span>';
+      }).join('');
+    bar.querySelectorAll('[data-fav]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var f = state.favorites[+btn.getAttribute('data-fav')];
+        if (f) applyNavEntry({ kind: f.kind, label: f.label });
+      });
+    });
+    bar.querySelectorAll('[data-fav-del]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var f = state.favorites[+btn.getAttribute('data-fav-del')];
+        if (!f || !window.BoardNav) return;
+        state.favorites = window.BoardNav.toggleFavorite(
+          state.favorites, f.kind, f.label).favorites;
+        saveFavorites(); renderFavorites(); syncNavButtons();
+      });
+    });
+  }
+  function copyText(text, what) {
+    function done() { toast(what + ' copiado — cola onde quiser (relatório, WhatsApp…).', true); }
+    function fallback() {
+      var ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); done(); }
+      catch (e) { toast('Não consegui copiar automaticamente.', false); }
+      ta.remove();
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText)
+      navigator.clipboard.writeText(text).then(done, fallback);
+    else fallback();
+  }
+  function navSectionHtml() {
+    var b = state.board;
+    if (!b || !window.BoardNav) return '';
+    var target = favoriteTarget();
+    if (!target) return '';
+    var on = window.BoardNav.isFavorite(state.favorites, target.kind, target.label);
+    var html = '<div class="nav-actions">' +
+      '<button type="button" class="btn" id="navFavBtn">' +
+        (on ? '★ Favoritado' : '☆ Favoritar') + '</button>';
+    if (state.selPart >= 0 && b.parts[state.selPart])
+      html += '<button type="button" class="btn" id="copyPinoutBtn" ' +
+        'title="Copiar a tabela de pinos/redes deste componente">⧉ Copiar pinout</button>';
+    if (state.selNet)
+      html += '<button type="button" class="btn" id="copyNetBtn" ' +
+        'title="Copiar a lista de pinos desta rede">⧉ Copiar rede</button>';
+    html += '</div>';
+    // componentes fisicamente próximos do ponto selecionado
+    var point = null;
+    if (state.selPin >= 0 && b.pins[state.selPin]) point = b.pins[state.selPin];
+    else if (state.selPart >= 0 && b.parts[state.selPart]) {
+      var part = b.parts[state.selPart];
+      if (part.p1 && part.p2)
+        point = { x: (part.p1.x + part.p2.x) / 2, y: (part.p1.y + part.p2.y) / 2 };
+      else if (part._bbox)
+        point = { x: (part._bbox.x1 + part._bbox.x2) / 2,
+                  y: (part._bbox.y1 + part._bbox.y2) / 2 };
+    }
+    if (point) {
+      var near = window.BoardNav.nearbyParts(b, point, {
+        radiusMm: state.nearRadius,
+        side: state.nearOther ? '' : state.side,
+        excludePart: state.selPart, limit: 24
+      });
+      html += '<div class="nearby"><div class="nearby-head">📍 Perto daqui ' +
+        '<span class="nearby-radius" role="group" aria-label="Raio da busca de próximos">' +
+        [5, 15, 30].map(function (r) {
+          return '<button type="button" class="filter-chip' +
+            (state.nearRadius === r ? ' active' : '') + '" data-near-radius="' + r +
+            '">' + r + ' mm</button>';
+        }).join('') + '</span>' +
+        '<label class="nearby-other" title="Incluir componentes do outro lado da placa">' +
+        '<input type="checkbox" id="nearOtherBox"' +
+        (state.nearOther ? ' checked' : '') + '> outro lado</label></div>';
+      if (near.length) {
+        html += '<div class="path-chips">' + near.map(function (n) {
+          return '<button type="button" class="chip" data-near-part="' + n.part +
+            '" title="' + esc(n.name) + (n.value ? ' · ' + esc(n.value) : '') +
+            ' — pino mais perto: ' + esc(n.nearestPin || '?') +
+            (n.nearestNet ? ' (' + esc(n.nearestNet) + ')' : '') +
+            (n.side === 'bottom' ? ' · lado inferior' : '') + '">' +
+            esc(n.name) + (n.value ? ' · ' + esc(n.value) : '') +
+            ' <span class="near-dist">' + esc(n.distanceLabel) + '</span></button>';
+        }).join('') + '</div>';
+      } else {
+        html += '<p class="muted nearby-empty">Nada num raio de ' + state.nearRadius +
+          ' mm' + (state.nearOther ? '' : ' neste lado') +
+          ' — aumenta o raio ou marca “outro lado”.</p>';
+      }
+      html += '</div>';
+    }
+    return html;
+  }
+  function bindNavSection(el) {
+    var fav = el.querySelector('#navFavBtn');
+    if (fav) fav.addEventListener('click', toggleFavoriteCurrent);
+    var cp = el.querySelector('#copyPinoutBtn');
+    if (cp) cp.addEventListener('click', function () {
+      copyText(window.BoardNav.pinoutText(state.board, state.selPart),
+        'Pinout de ' + state.board.parts[state.selPart].name);
+    });
+    var cn = el.querySelector('#copyNetBtn');
+    if (cn) cn.addEventListener('click', function () {
+      copyText(window.BoardNav.netText(state.board, state.selNet),
+        'Rede ' + state.selNet);
+    });
+    el.querySelectorAll('[data-near-part]').forEach(function (chip) {
+      chip.addEventListener('click', function () {
+        selectPart(+chip.getAttribute('data-near-part'), true);
+      });
+    });
+    el.querySelectorAll('[data-near-radius]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        state.nearRadius = +btn.getAttribute('data-near-radius');
+        renderDetails();
+      });
+    });
+    var other = el.querySelector('#nearOtherBox');
+    if (other) other.addEventListener('change', function () {
+      state.nearOther = other.checked;
+      renderDetails();
+    });
   }
 
   function renderDetails() {
@@ -1511,7 +1747,10 @@
           '<span class="spacer"></span>' +
           '<button type="button" class="btn primary" id="noteSave">Salvar nota</button></div></div>';
     }
+    if (html) html += navSectionHtml();
     el.innerHTML = html || '<p class="muted">Clique num componente ou pino da placa, ou busque pelo nome/rede. A tabela de pinos aparece aqui.</p>';
+    bindNavSection(el);
+    syncNavButtons();
     el.querySelectorAll('[data-part]').forEach(function (chip) {
       chip.addEventListener('click', function () { selectPart(+chip.dataset.part, true, true); });
     });
@@ -2408,6 +2647,17 @@
     try { state.measurements = window.BoardBench ? window.BoardBench.parseMeasurements(localStorage.getItem(state.measKey)) : {}; }
     catch (e) { state.measurements = {}; }
     state.benchNet = ''; state.benchFrom = '';
+    if (window.BoardNav) {
+      if (!state.navHistory) state.navHistory = window.BoardNav.createHistory(100);
+      state.navHistory.clear();
+    }
+    state.favKey = state.notesKey.replace('boardviewerplus.notes.', 'boardviewerplus.favorites.');
+    try {
+      state.favorites = window.BoardNav
+        ? window.BoardNav.sanitizeFavorites(JSON.parse(localStorage.getItem(state.favKey) || '[]'))
+        : [];
+    } catch (e) { state.favorites = []; }
+    renderFavorites(); syncNavButtons();
     state.partCategory = 'all'; state.auditCache = null;
     state.compareDiff = state.compareBoard && window.BoardCompare
       ? window.BoardCompare.compareBoards(board, state.compareBoard, name, state.compareName)
@@ -2885,6 +3135,9 @@
     renderList();
   }
   $('listFilter').addEventListener('input', renderList);
+  if ($('navBackBtn')) $('navBackBtn').addEventListener('click', navBack);
+  if ($('navFwdBtn')) $('navFwdBtn').addEventListener('click', navForward);
+  if ($('favBtn')) $('favBtn').addEventListener('click', toggleFavoriteCurrent);
   $('search').addEventListener('input', renderSearch);
   $('search').addEventListener('keydown', function (e) {
     if (e.key === 'Enter') {
@@ -3047,9 +3300,7 @@
    *    [ ] (±15°) e Shift+[ ] (±1°), Shift+R gira −90°. */
   function focusSearch() {
     closeMenus();
-    if (document.body.classList.contains('hide-left')) togglePanel('left');
-    else if (window.innerWidth <= 980 &&
-             !document.body.classList.contains('show-left-mobile')) togglePanel('left');
+    ensurePanel('left');
     var input = $('search');
     input.focus(); input.select();
     if (input.value) renderSearch();
@@ -3069,7 +3320,12 @@
       }
       return; // Ctrl+K (procurar boardview) fica no file-search.js
     }
-    if (e.altKey) return;
+    if (e.altKey) {
+      // Alt+←/→: histórico de seleção, estilo navegador (v25.03)
+      if (key === 'arrowleft') { e.preventDefault(); navBack(); }
+      else if (key === 'arrowright') { e.preventDefault(); navForward(); }
+      return;
+    }
     var tag = (e.target.tagName || '').toLowerCase();
     if (tag === 'input' || tag === 'textarea' || tag === 'select' ||
         e.target.isContentEditable) {
@@ -3112,6 +3368,7 @@
       case 'i': togglePanel('right'); break;
       case 'c': setCrosshair(!state.crosshair); break;
       case 'n': focusNoteEditor(); break;
+      case 'h': toggleFavoriteCurrent(); break;
       case 'b': setTab('bench'); break;
       case 'v': setTab('compare'); break;
       case 'u': setTab('audit'); break;
@@ -3122,6 +3379,8 @@
       case 'f1': e.preventDefault(); openHelp(); break;
       case 'escape':
         closeMenus();
+        document.body.classList.remove('show-left-mobile', 'show-right-mobile');
+        syncMenuChecks();
         $('helpModal').hidden = true;
         $('prefsModal').hidden = true;
         $('exportModal').hidden = true;
@@ -3163,24 +3422,104 @@
     });
     document.querySelectorAll('[data-panel]').forEach(function (item) {
       var side = item.getAttribute('data-panel');
-      var on = !document.body.classList.contains('hide-' + side) &&
-        !(side === 'left' && window.innerWidth <= 980 &&
-          !document.body.classList.contains('show-left-mobile'));
-      item.querySelector('.tick').textContent = on ? '✓' : '';
-      item.setAttribute('aria-checked', on ? 'true' : 'false');
+      item.querySelector('.tick').textContent = panelVisible(side) ? '✓' : '';
+      item.setAttribute('aria-checked', panelVisible(side) ? 'true' : 'false');
     });
   }
+  /* Painéis estilo navegador (v27): acoplado em janela normal (estado
+   * salvo nas preferências), gaveta sobre a placa em janela pequena
+   * (estado só da sessão). Borda arrastável ajusta a largura. */
+  function panelIsDrawer(side) {
+    return window.BoardLayout
+      ? window.BoardLayout.panelMode(side, window.innerWidth) === 'drawer'
+      : side === 'left' && window.innerWidth <= 980;
+  }
+  function panelVisible(side) {
+    if (panelIsDrawer(side))
+      return document.body.classList.contains('show-' + side + '-mobile');
+    return !document.body.classList.contains('hide-' + side);
+  }
   function togglePanel(side) {
-    if (side === 'left' && window.innerWidth <= 980) {
-      document.body.classList.toggle('show-left-mobile');
+    if (panelIsDrawer(side)) {
+      document.body.classList.toggle('show-' + side + '-mobile');
     } else {
       document.body.classList.toggle('hide-' + side);
       prefs[side === 'left' ? 'showLeft' : 'showRight'] =
         !document.body.classList.contains('hide-' + side);
       savePrefs(); syncPrefsUI();
     }
+    applyPanelLayout();
     syncMenuChecks();
     resize();
+  }
+  function ensurePanel(side) {
+    if (!panelVisible(side)) togglePanel(side);
+  }
+  function resetPanelLayout() {
+    prefs.panelLeftWidth = window.BoardLayout
+      ? window.BoardLayout.PANELS.left.def : 264;
+    prefs.panelRightWidth = window.BoardLayout
+      ? window.BoardLayout.PANELS.right.def : 288;
+    prefs.showLeft = true; prefs.showRight = true;
+    document.body.classList.remove('hide-left', 'hide-right',
+      'show-left-mobile', 'show-right-mobile');
+    savePrefs(); applyPrefs(true); syncMenuChecks();
+    toast('Layout dos painéis restaurado.', true);
+  }
+  function initPanelResizer(side) {
+    var handle = $(side === 'left' ? 'resizerLeft' : 'resizerRight');
+    if (!handle) return;
+    var key = side === 'left' ? 'panelLeftWidth' : 'panelRightWidth';
+    function otherWidth() {
+      var other = side === 'left' ? 'right' : 'left';
+      if (!panelVisible(other) || panelIsDrawer(other)) return 0;
+      return prefs[other === 'left' ? 'panelLeftWidth' : 'panelRightWidth'];
+    }
+    function setWidth(w, save) {
+      prefs[key] = window.BoardLayout
+        ? window.BoardLayout.sanitizePanelWidth(side, w) : Math.round(w);
+      applyPanelLayout(); syncPrefsUI(); resize();
+      if (save) savePrefs();
+    }
+    handle.addEventListener('pointerdown', function (e) {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      e.preventDefault();
+      var startX = e.clientX, startW = prefs[key], moved = false;
+      handle.classList.add('dragging');
+      document.body.classList.add('resizing-panel');
+      try { handle.setPointerCapture(e.pointerId); } catch (err) { /* ok */ }
+      function onMove(ev) {
+        moved = true;
+        var w = window.BoardLayout
+          ? window.BoardLayout.dragPanelWidth(side, startW,
+              ev.clientX - startX, window.innerWidth, otherWidth())
+          : startW + (side === 'left' ? 1 : -1) * (ev.clientX - startX);
+        setWidth(w, false);
+      }
+      function onUp() {
+        handle.removeEventListener('pointermove', onMove);
+        handle.removeEventListener('pointerup', onUp);
+        handle.removeEventListener('pointercancel', onUp);
+        handle.classList.remove('dragging');
+        document.body.classList.remove('resizing-panel');
+        if (moved) savePrefs(); // lembra o tamanho entre sessões
+      }
+      handle.addEventListener('pointermove', onMove);
+      handle.addEventListener('pointerup', onUp);
+      handle.addEventListener('pointercancel', onUp);
+    });
+    handle.addEventListener('dblclick', function () {
+      setWidth(window.BoardLayout ? window.BoardLayout.PANELS[side].def
+        : side === 'left' ? 264 : 288, true);
+    });
+    handle.addEventListener('keydown', function (e) {
+      var step = e.shiftKey ? 24 : 8, dir = 0;
+      if (e.key === 'ArrowLeft') dir = side === 'left' ? -step : step;
+      if (e.key === 'ArrowRight') dir = side === 'left' ? step : -step;
+      if (!dir) return;
+      e.preventDefault();
+      setWidth(prefs[key] + dir, true);
+    });
   }
   document.querySelectorAll('.menu-btn').forEach(function (btn) {
     btn.addEventListener('click', function (e) {
@@ -3230,7 +3569,7 @@
       closeMenus();
       if (item.getAttribute('data-note-action') === 'export') exportNotes();
       else if (item.getAttribute('data-note-action') === 'list') {
-        if (document.body.classList.contains('hide-left')) togglePanel('left');
+        ensurePanel('left');
         setTab('notes');
       } else focusNoteEditor();
     });
@@ -3238,28 +3577,28 @@
   document.querySelectorAll('[data-power-view]').forEach(function (item) {
     item.addEventListener('click', function () {
       closeMenus();
-      if (document.body.classList.contains('hide-left')) togglePanel('left');
+      ensurePanel('left');
       setPowerView(item.getAttribute('data-power-view'));
     });
   });
   document.querySelectorAll('[data-compare]').forEach(function (item) {
     item.addEventListener('click', function () {
       closeMenus();
-      if (document.body.classList.contains('hide-left')) togglePanel('left');
+      ensurePanel('left');
       setTab('compare');
     });
   });
   document.querySelectorAll('[data-audit]').forEach(function (item) {
     item.addEventListener('click', function () {
       closeMenus();
-      if (document.body.classList.contains('hide-left')) togglePanel('left');
+      ensurePanel('left');
       setTab('audit');
     });
   });
   document.querySelectorAll('[data-bench]').forEach(function (item) {
     item.addEventListener('click', function () {
       closeMenus();
-      if (document.body.classList.contains('hide-left')) togglePanel('left');
+      ensurePanel('left');
       setTab('bench');
     });
   });
@@ -3276,9 +3615,20 @@
   });
   $('collapseLeft').addEventListener('click', function () { togglePanel('left'); });
   $('collapseRight').addEventListener('click', function () { togglePanel('right'); });
+  $('expandLeft').addEventListener('click', function () { ensurePanel('left'); });
+  $('expandRight').addEventListener('click', function () { ensurePanel('right'); });
+  document.querySelectorAll('[data-reset-layout]').forEach(function (item) {
+    item.addEventListener('click', function () {
+      closeMenus(); resetPanelLayout();
+    });
+  });
+  initPanelResizer('left');
+  initPanelResizer('right');
   syncMenuChecks();
 
-  window.addEventListener('resize', resize);
+  window.addEventListener('resize', function () {
+    applyPanelLayout(); syncMenuChecks(); resize();
+  });
   resize();
   // abre já com a demo para a página nunca nascer vazia
   loadBoard(demoBoard(), 'placa-demo (embutida)');

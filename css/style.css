@@ -90,6 +90,11 @@ body.hide-left .layout{grid-template-columns:0 minmax(0,1fr) var(--panel-right-w
 body.hide-right .layout{grid-template-columns:var(--panel-left-w) minmax(0,1fr) 0}
 body.hide-left.hide-right .layout{grid-template-columns:0 minmax(0,1fr) 0}
 .panel{position:relative;background:var(--panel);display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden}
+/* coluna fixa de cada área: painel oculto (display:none) não pode
+   empurrar a placa p/ a coluna de largura 0 em janela pequena */
+.panel.left{grid-column:1}
+.stage{grid-column:2}
+.panel.right{grid-column:3}
 /* borda arrastável estilo navegador (v27): faixa fina sobre a divisa
    do painel; acende no hover/arrasto, duplo clique = largura padrão */
 .panel-resizer{position:absolute;top:0;bottom:0;width:7px;z-index:40;cursor:col-resize;
@@ -562,3 +567,40 @@ body.density-comfortable input[type=search]{padding:8px 10px}
 .rotctl button.active{background:var(--sel);border-color:var(--sel-border);color:#fff}
 body[data-ui-theme="light"] .rotctl{background:rgba(255,255,255,.94)}
 @media (max-width:760px){ .rotctl input[type=range]{width:70px} .rotctl button[data-rot]{display:none} }
+
+/* navegação de bancada (v25.03): histórico, favoritos, próximos */
+.nav-btns { display: inline-flex; gap: 2px; margin-left: auto; }
+.nav-btn {
+  min-width: 26px; height: 24px; padding: 0 5px; border-radius: 6px;
+  border: 1px solid var(--border, #3a3f4a); background: transparent;
+  color: inherit; cursor: pointer; font-size: 14px; line-height: 1;
+}
+.nav-btn:hover:not(:disabled) { border-color: var(--accent, #ffd166); }
+.nav-btn:disabled { opacity: .35; cursor: default; }
+.nav-btn.active { color: #ffd166; border-color: #ffd166; }
+.fav-bar {
+  display: flex; flex-wrap: wrap; gap: 4px; align-items: center;
+  padding: 6px 8px; border-bottom: 1px solid var(--border, #3a3f4a);
+}
+.fav-bar[hidden] { display: none; }
+.fav-title { color: #ffd166; font-size: 13px; }
+.fav-chip {
+  display: inline-flex; align-items: center; border-radius: 999px;
+  border: 1px solid rgba(255, 209, 102, .55); overflow: hidden;
+}
+.fav-chip button {
+  border: 0; background: transparent; color: inherit; cursor: pointer;
+  font-size: 12px; padding: 2px 4px 2px 8px;
+}
+.fav-chip .fav-del { padding: 2px 7px 2px 2px; opacity: .65; }
+.fav-chip button:hover { color: #ffd166; opacity: 1; }
+.nav-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 2px; }
+.nearby { margin-top: 12px; }
+.nearby-head {
+  display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+  font-weight: 600; margin-bottom: 6px;
+}
+.nearby-radius { display: inline-flex; gap: 4px; }
+.nearby-other { font-weight: 400; font-size: 12px; cursor: pointer; }
+.near-dist { opacity: .7; font-size: 11px; }
+.nearby-empty { margin: 4px 0 0; }

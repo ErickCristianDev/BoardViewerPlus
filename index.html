@@ -149,6 +149,11 @@
   <aside class="panel left" id="panelLeft">
     <div class="panel-head">
       <span>Navegador</span>
+      <span class="nav-btns">
+        <button class="nav-btn" id="navBackBtn" type="button" disabled title="Voltar à seleção anterior (Alt+←)" aria-label="Voltar à seleção anterior">←</button>
+        <button class="nav-btn" id="navFwdBtn" type="button" disabled title="Avançar à próxima seleção (Alt+→)" aria-label="Avançar à próxima seleção">→</button>
+        <button class="nav-btn" id="favBtn" type="button" disabled title="Selecione um componente ou rede p/ favoritar (H)" aria-label="Favoritar seleção">☆</button>
+      </span>
       <button class="panel-collapse" id="collapseLeft" type="button" title="Recolher painel esquerdo">‹</button>
     </div>
     <div class="searchbox">
@@ -164,6 +169,7 @@
       <button class="tab" id="tabCompare" type="button" title="Comparar com outra placa: doadora ou outra revisão (V)">⇄ Comparar <span id="compareCount"></span></button>
       <button class="tab" id="tabAudit" type="button" title="Auditoria: consistência do arquivo boardview (U)">✓ Auditoria <span id="auditCount"></span></button>
     </div>
+    <div id="favBar" class="fav-bar" hidden></div>
     <div id="listPane">
       <input type="search" id="listFilter" class="list-filter" placeholder="Filtrar lista…">
       <ul id="itemList" class="item-list"></ul>
@@ -172,8 +178,6 @@
       aria-orientation="vertical" aria-label="Redimensionar painel Navegador"
       title="Arraste p/ ajustar a largura do Navegador (duplo clique = padrão; ←/→ ajusta)"></div>
   </aside>
-  <button class="panel-expand expand-left" id="expandLeft" type="button"
-    title="Mostrar painel Navegador" aria-label="Mostrar painel Navegador">›</button>
 
   <section class="stage" id="stage">
     <canvas id="board"></canvas>
@@ -240,8 +244,10 @@
           <li><kbd>P</kbd> alimentações principais · <kbd>Shift+P</kbd> mostrar/ocultar pinos · <kbd>Shift+F</kbd> filtro primárias/secundárias</li>
           <li><kbd>T</kbd> árvore de alimentações · <kbd>K</kbd> checklist de medição · <kbd>G</kbd> diagnóstico (LED de carga/sem vídeo)</li>
           <li><kbd>B</kbd> bancada · <kbd>V</kbd> comparar · <kbd>U</kbd> auditoria · <kbd>N</kbd> anotar seleção</li>
+          <li><kbd>Alt+←</kbd>/<kbd>Alt+→</kbd> voltar/avançar seleção · <kbd>H</kbd> favoritar (★ fica salvo na placa)</li>
           <li><kbd>L</kbd> lista de redes · <kbd>Shift+K</kbd> componentes · <kbd>1</kbd>–<kbd>7</kbd> abas · <kbd>I</kbd> painel Inspetor</li>
           <li><kbd>C</kbd> mira em cruz do cursor · <kbd>Ctrl+,</kbd> configurações · <kbd>?</kbd> esta ajuda</li>
+          <li>Arrastar a <strong>borda dos painéis</strong> ajusta a largura (duplo clique = padrão); botão na borda da janela reabre painel recolhido</li>
           <li>Arrastar move a placa · clique seleciona componente/pino</li>
         </ul>
       </details>
@@ -251,9 +257,11 @@
       aria-orientation="vertical" aria-label="Redimensionar painel Inspetor"
       title="Arraste p/ ajustar a largura do Inspetor (duplo clique = padrão; ←/→ ajusta)"></div>
   </aside>
+</main>
+  <button class="panel-expand expand-left" id="expandLeft" type="button"
+    title="Mostrar painel Navegador" aria-label="Mostrar painel Navegador">›</button>
   <button class="panel-expand expand-right" id="expandRight" type="button"
     title="Mostrar painel Inspetor" aria-label="Mostrar painel Inspetor">‹</button>
-</main>
 
 <footer class="statusbar" id="statusbar" aria-live="off">
   <span id="sbCoords">X — · Y —</span>
@@ -498,6 +506,7 @@
 <script src="js/convert.js"></script>
 <script src="js/view.js"></script>
 <script src="js/layout.js"></script>
+<script src="js/nav.js"></script>
 <script src="js/app.js"></script>
 <script src="js/file-search.js"></script>
 </body>

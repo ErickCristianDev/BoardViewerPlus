@@ -45,6 +45,18 @@
           "arch": [
             "x64"
           ],
+          "target": "rpm"
+        },
+        {
+          "arch": [
+            "x64"
+          ],
+          "target": "tar.gz"
+        },
+        {
+          "arch": [
+            "x64"
+          ],
           "target": "flatpak"
         }
       ],
@@ -215,7 +227,8 @@
     "icon": "python3 make-icon.py",
     "start": "electron .",
     "dist:deb": "electron-builder --linux deb",
-    "dist:flatpak": "electron-builder --linux flatpak"
+    "dist:flatpak": "electron-builder --linux flatpak",
+    "dist:rpm": "electron-builder --linux rpm"
   },
-  "version": "25.1.0"
+  "version": "25.3.0"
 }

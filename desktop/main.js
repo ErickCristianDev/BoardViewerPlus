@@ -1,10 +1,17 @@
 // BoardViewer Plus — wrapper desktop (Electron), código original.
 // Abre a mesma interface web do projeto (../index.html) numa janela
 // nativa. Sem nodeIntegration: a página roda isolada, como no navegador.
-const { app, BrowserWindow, Menu, shell, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, Menu, shell, ipcMain, dialog, screen } =
+  require('electron');
 const fs = require('fs');
 const path = require('path');
 const { downloadAcervo } = require('./acervo-download');
+// Lógica pura de layout (painéis + janela), a mesma da página/testes.
+// Dev: ../js/layout.js; empacotado: js/layout.js ao lado do main.js.
+let BoardLayout = null;
+for (const p of ['./js/layout.js', '../js/layout.js']) {
+  try { BoardLayout = require(p); break; } catch (e) { /* tenta o outro */ }
+}
 
 let mainWindow = null;
 let rendererReady = false;
@@ -43,12 +50,45 @@ function filesFromArgv(argv) {
     .filter((a) => a && !a.startsWith('-') && fs.existsSync(a));
 }
 
+/* Tamanho/posição/maximizada da janela lembrados entre sessões
+ * (v27, estilo navegador), em userData/window-state.json. Posição
+ * fora de qualquer monitor atual é descartada e a janela nasce
+ * centralizada — ver sanitizeWindowState em js/layout.js. */
+function windowStateFile() {
+  return path.join(app.getPath('userData'), 'window-state.json');
+}
+function loadWindowState() {
+  let raw = null;
+  try { raw = JSON.parse(fs.readFileSync(windowStateFile(), 'utf8')); }
+  catch (e) { /* primeira vez ou arquivo ilegível: padrão */ }
+  const displays = screen.getAllDisplays().map((d) => d.workArea);
+  if (BoardLayout) return BoardLayout.sanitizeWindowState(raw, displays);
+  return { x: null, y: null, width: 1400, height: 900, maximized: false };
+}
+let saveWindowTimer = null;
+function saveWindowState() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  clearTimeout(saveWindowTimer);
+  saveWindowTimer = setTimeout(() => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const bounds = mainWindow.getNormalBounds();
+    const state = { x: bounds.x, y: bounds.y, width: bounds.width,
+      height: bounds.height, maximized: mainWindow.isMaximized() };
+    try {
+      fs.mkdirSync(path.dirname(windowStateFile()), { recursive: true });
+      fs.writeFileSync(windowStateFile(), JSON.stringify(state));
+    } catch (e) { /* sem permissão p/ salvar: vale só nesta sessão */ }
+  }, 300);
+}
+
 function createWindow() {
+  const winState = loadWindowState();
   mainWindow = new BrowserWindow({
-    width: 1400,
-    height: 900,
-    minWidth: 900,
-    minHeight: 600,
+    width: winState.width,
+    height: winState.height,
+    ...(winState.x != null ? { x: winState.x, y: winState.y } : {}),
+    minWidth: BoardLayout ? BoardLayout.WIN.minWidth : 760,
+    minHeight: BoardLayout ? BoardLayout.WIN.minHeight : 520,
     title: 'BoardViewer Plus',
     backgroundColor: '#0b0e13',
     icon: path.join(__dirname, 'build', 'icon.png'),
@@ -70,6 +110,24 @@ function createWindow() {
   ];
   const indexHtml = candidates.find((p) => fs.existsSync(p)) || candidates[0];
   mainWindow.loadFile(indexHtml);
+  if (winState.maximized) mainWindow.maximize();
+  mainWindow.on('resize', saveWindowState);
+  mainWindow.on('move', saveWindowState);
+  mainWindow.on('maximize', saveWindowState);
+  mainWindow.on('unmaximize', saveWindowState);
+  mainWindow.on('close', () => {
+    clearTimeout(saveWindowTimer);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      const bounds = mainWindow.getNormalBounds();
+      try {
+        fs.mkdirSync(path.dirname(windowStateFile()), { recursive: true });
+        fs.writeFileSync(windowStateFile(), JSON.stringify({
+          x: bounds.x, y: bounds.y, width: bounds.width,
+          height: bounds.height, maximized: mainWindow.isMaximized(),
+        }));
+      } catch (e) { /* idem */ }
+    }
+  });
 
   // Links externos abrem no navegador padrão, não dentro do app.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
