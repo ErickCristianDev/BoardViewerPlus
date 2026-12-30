@@ -8,6 +8,7 @@
     "files": [
       "main.js",
       "preload.js",
+      "acervo-download.js",
       "build/icon.png",
       "build/icon.ico",
       {
@@ -93,5 +94,5 @@
     "start": "electron .",
     "icon": "python3 make-icon.py"
   },
-  "version": "23.0.0"
+  "version": "24.0.0"
 }

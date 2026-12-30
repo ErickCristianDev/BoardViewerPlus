@@ -19,7 +19,7 @@
       <button class="menu-btn" type="button" data-menu="menuFile" aria-haspopup="true" aria-expanded="false">Arquivo</button>
       <div class="menu-drop" id="menuFile" role="menu" hidden>
         <label class="menu-item" for="fileInput" role="menuitem">Abrir arquivo…<span class="menu-key">Ctrl+O</span></label>
-        <button class="menu-item" type="button" data-file-search role="menuitem">Procurar boardview/esquemático…<span class="menu-key">Ctrl+K</span></button>
+        <button class="menu-item" type="button" data-file-search role="menuitem">Procurar boardview…<span class="menu-key">Ctrl+K</span></button>
         <button class="menu-item" type="button" data-action="demoBtn" role="menuitem">Placa de demonstração</button>
         <div class="menu-sep"></div>
         <button class="menu-item" type="button" data-action="exportBtn" role="menuitem">Exportar… (PNG, PDF, relatório, CSV)<span class="menu-key">Ctrl+E</span></button>
@@ -64,7 +64,7 @@
         <button class="menu-item" type="button" data-power-view="check" role="menuitem">Checklist de medição das tensões<span class="menu-key">K</span></button>
         <button class="menu-item" type="button" data-power-view="diag" role="menuitem">Diagnóstico: LED de carga / sem vídeo<span class="menu-key">G</span></button>
         <button class="menu-item" type="button" data-focus-search role="menuitem">Buscar componente ou rede<span class="menu-key">/</span></button>
-        <button class="menu-item" type="button" data-file-search role="menuitem">Procurar boardview/esquemático…<span class="menu-key">Ctrl+K</span></button>
+        <button class="menu-item" type="button" data-file-search role="menuitem">Procurar boardview…<span class="menu-key">Ctrl+K</span></button>
         <button class="menu-item" type="button" data-bench role="menuitem">Bancada: caça-curto e medições<span class="menu-key">B</span></button>
         <button class="menu-item" type="button" data-compare role="menuitem">Comparar com outra placa (doadora/revisão)…<span class="menu-key">V</span></button>
         <button class="menu-item" type="button" data-note-action="edit" role="menuitem">Anotar seleção (nota de reparo)<span class="menu-key">N</span></button>
@@ -88,7 +88,7 @@
   <label class="tool primary" for="fileInput" title="Abrir arquivo de placa"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="tool-label">Abrir</span></label>
   <input type="file" id="fileInput" accept=".brd,.bvr,.bv,.bdv,.asc,.cad,.gencad,.pcb,.ad,.cst,.fz,.cae,.kicad_pcb,.ipc,.d356,.pos,.csv,.gbr,.ger,.gtl,.gbl,.gts,.gbs,.gto,.gbo,.gtp,.gbp,.gm1,.drl,.xln,.exc" multiple hidden>
   <input type="file" id="compareInput" accept=".brd,.bvr,.bv,.bdv,.cad,.gencad,.pcb,.ad,.cst,.fz,.cae,.kicad_pcb,.ipc,.d356,.pos,.csv,.gbr,.ger,.gtl,.gbl,.gts,.gbs,.gto,.gbo,.gtp,.gbp,.gm1,.drl,.xln,.exc" hidden>
-  <button class="tool tool-tiny-hide" id="fileSearchBtn" type="button" data-file-search title="Procurar arquivo boardview/esquemático pelo modelo da placa (Ctrl+K)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><span class="tool-label">Procurar</span></button>
+  <button class="tool tool-tiny-hide" id="fileSearchBtn" type="button" data-file-search title="Procurar arquivo boardview pelo modelo da placa (Ctrl+K)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><span class="tool-label">Procurar</span></button>
   <button class="tool tool-secondary" id="demoBtn" type="button" title="Placa de demonstração"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 4 20 12 6 20" fill="currentColor" stroke="none"/></svg><span class="tool-label">Demo</span></button>
   <span class="sep"></span>
   <button class="tool wide" id="flipBtn" type="button" title="Virar a placa (Espaço)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v13M7 4L4 7M7 4l3 3M17 20V7M17 20l3-3M17 20l-3-3"/></svg><span id="sideLabel">Topo</span></button>
@@ -394,7 +394,7 @@
 <div id="fileSearchModal" class="modal-backdrop" hidden>
   <div class="modal fs-modal" role="dialog" aria-modal="true" aria-labelledby="fileSearchTitle">
     <div class="prefs-head fs-head">
-      <div><h2 id="fileSearchTitle">Procurar boardview / esquemático</h2>
+      <div><h2 id="fileSearchTitle">Procurar boardview</h2>
       <p>Digite o modelo da placa: a busca roda aqui dentro do app e o arquivo baixa e abre direto, sem navegador.</p></div>
       <button class="icon-btn" id="closeFileSearchTopBtn" type="button" aria-label="Fechar busca">×</button>
     </div>
@@ -415,7 +415,7 @@
         origem, a licença e a revisão da placa antes de usar. Fontes: <strong>AcervoFS</strong> e
         <strong>Archive.org</strong> (baixam e abrem direto), <strong>Enginerys</strong> (índice;
         o arquivo baixa no post do Telegram) e <strong>GitHub</strong>. Busque pela marca
-        (ex.: Acer) ou pelo código da placa. Esquemático em PDF abre fora do visualizador.</p>
+        (ex.: Acer) ou pelo código da placa. Só arquivos de boardview.</p>
     </div>
     <div class="modal-actions prefs-actions">
       <span class="spacer"></span>

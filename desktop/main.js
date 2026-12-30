@@ -3,6 +3,7 @@
 // nativa. Sem nodeIntegration: a página roda isolada, como no navegador.
 const { app, BrowserWindow, Menu, shell, ipcMain } = require('electron');
 const path = require('path');
+const { downloadAcervo } = require('./acervo-download');
 
 let mainWindow = null;
 
@@ -147,6 +148,25 @@ ipcMain.handle('bv:fetch', async (_event, url) => {
       'content-disposition': res.headers.get('content-disposition') || '',
     },
     body,
+  };
+});
+
+// Download do AcervoFS: a fonte protege /baixar/<id> com verificação
+// anti-bot, então baixa pelo fluxo do navegador (sessão + janela de
+// verificação quando precisa) e devolve os bytes pra abrir no app.
+ipcMain.handle('bv:download-acervo', async (event, downloadUrl, pageUrl) => {
+  const { filename, body } = await downloadAcervo(
+    String(downloadUrl), String(pageUrl), {
+      parent: mainWindow,
+      onProgress: (got, total) => {
+        if (!event.sender.isDestroyed())
+          event.sender.send('bv:download-progress', got, total);
+      },
+    });
+  return {
+    status: 200, filename,
+    headers: { 'content-length': String(body.length) },
+    body: body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength),
   };
 });
 

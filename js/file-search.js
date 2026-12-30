@@ -1,4 +1,5 @@
-/* BoardViewer Plus — busca de boardview/esquemático DENTRO do app.
+/* BoardViewer Plus — busca de boardview DENTRO do app (só boardview,
+   sem esquemático/PDF).
    Usa a API pública do GitHub (sem token) e baixa o arquivo bruto para
    abrir direto no visualizador. Sem token: busca de código costuma exigir
    login (401) e há limites baixos (busca ~10/min, resto ~60/h por IP);
@@ -8,7 +9,7 @@
   'use strict';
 
   var EXTENSIONS = ['brd', 'bdv', 'fz', 'cad', 'bvr', 'bv', 'asc', 'cst', 'cae',
-    'kicad_pcb', 'ipc', 'd356', 'pcb', 'gencad', 'pos'];
+    'f2b', 'kicad_pcb', 'ipc', 'd356', 'pcb', 'gencad', 'pos'];
   var ARCHIVE_REPO = 'vietluu2020/laptop-motherboard-schematics-boardview-bios-archive';
   var HISTORY_KEY = 'boardviewerplus.fileSearchHistory';
   var HISTORY_MAX = 10;
@@ -34,7 +35,6 @@
   function isBoardFile(path) {
     return EXTENSIONS.indexOf(extOf(path)) !== -1;
   }
-  function isPdf(path) { return extOf(path) === 'pdf'; }
   function baseName(path) {
     return String(path || '').split('/').pop() || 'arquivo';
   }
@@ -55,7 +55,6 @@
       if (p.indexOf(norm(t)) !== -1) score += 25;
     });
     if (isBoardFile(path)) score += 10;
-    if (isPdf(path)) score += 5;
     return score;
   }
 
@@ -69,7 +68,7 @@
     return {
       name: baseName(path), path: path, repo: repo, branch: branch || 'main',
       size: (typeof size === 'number' ? size : null),
-      ext: extOf(path), pdf: isPdf(path), source: source || 'github',
+      ext: extOf(path), source: source || 'github',
       downloadUrl: rawUrl(repo, branch, path),
       htmlUrl: 'https://github.com/' + repo + '/blob/' +
         encodeURIComponent(branch || 'main') + '/' +
@@ -79,7 +78,7 @@
 
   function parseCodeSearch(json) {
     return ((json && json.items) || []).filter(function (it) {
-      return it && it.path && (isBoardFile(it.path) || isPdf(it.path)) &&
+      return it && it.path && isBoardFile(it.path) &&
         it.repository && it.repository.full_name;
     }).map(function (it) {
       return makeResult(it.repository.full_name,
@@ -101,7 +100,7 @@
     var out = [];
     ((json && json.tree) || []).forEach(function (node) {
       if (!node || node.type !== 'blob' || !node.path) return;
-      if (!isBoardFile(node.path) && !isPdf(node.path)) return;
+      if (!isBoardFile(node.path)) return;
       var score = scorePath(model, node.path);
       // No acervo-índice aceita qualquer boardview com algum token do modelo;
       // em repo comum exige o modelo (ou token forte) no caminho.
@@ -163,11 +162,11 @@
         results.push(r);
       });
     }
-    var extQ = EXTENSIONS.concat(['pdf']).map(function (e) {
+    var extQ = EXTENSIONS.map(function (e) {
       return 'extension:' + e;
     }).join(' OR ');
     var codeQ = encodeURIComponent(m + ' (' + extQ + ')');
-    var repoQ = encodeURIComponent(m + ' boardview OR schematic OR esquematico');
+    var repoQ = encodeURIComponent(m + ' boardview');
 
     var codeP = ghFetch(fetchFn, API + '/search/code?q=' + codeQ + '&per_page=30')
       .then(function (json) { add(parseCodeSearch(json)); })
@@ -203,7 +202,7 @@
     });
   }
 
-  /* ===== Fontes públicas de boardview/esquemático =====
+  /* ===== Fontes públicas de boardview (só boardview) =====
      AcervoFS: HTML público por marca + download direto /baixar/<id>.
      Enginerys: API JSON pública com CORS, mas o arquivo fica no Telegram.
      Archive.org: API pública + download direto. GitHub: fonte secundária. */
@@ -250,12 +249,13 @@
       if (!code || code.length > 80 || seen[m[4]]) continue;
       var em = /\.([a-z0-9]{2,5})\b/i.exec(mid);
       var ext = em ? em[1].toLowerCase() : '';
+      if (EXTENSIONS.indexOf(ext) === -1) continue; // só boardview
       var desc = mid.replace(/Boardview/i, '').trim();
       seen[m[4]] = true;
       out.push({
         name: code.replace(/[\\/:*?"<>|]/g, ' ').trim() + (ext ? '.' + ext : ''),
         title: code, path: desc, repo: 'AcervoFS' + (brand ? ' · ' + brand : ''),
-        size: parseSizeText(mid), ext: ext, pdf: ext === 'pdf',
+        size: parseSizeText(mid), ext: ext,
         source: 'acervofs', direct: true,
         downloadUrl: 'https://acervofs.com.br' + m[4],
         htmlUrl: 'https://acervofs.com.br' + m[1]
@@ -305,16 +305,19 @@
     });
   }
   function parseEnginerys(json) {
-    return ((json && json.results) || []).map(function (it) {
+    return ((json && json.results) || []).filter(function (it) {
+      if (it.type && it.type !== 'boardview') return false;
+      var e = String(it.format || extOf(it.file_name || '')).toLowerCase();
+      return EXTENSIONS.indexOf(e) !== -1;
+    }).map(function (it) {
       var ext = String(it.format || extOf(it.file_name || '')).toLowerCase();
       return {
         name: it.file_name || it.title || 'arquivo', title: it.title || '',
         path: (it.brand || '') + (it.boards && it.boards.length
-          ? ' · placa ' + it.boards.join(', ') : '') +
-          (it.type === 'schematic' ? ' · esquemático' : ' · boardview'),
+          ? ' · placa ' + it.boards.join(', ') : '') + ' · boardview',
         repo: 'Enginerys (arquivo no Telegram)', brand: it.brand || null,
         size: typeof it.size_bytes === 'number' ? it.size_bytes : null,
-        ext: ext, pdf: ext === 'pdf', source: 'enginerys', direct: false,
+        ext: ext, source: 'enginerys', direct: false,
         downloadUrl: null, externalUrl: it.telegram_post || it.page,
         htmlUrl: it.page || it.telegram_post
       };
@@ -329,7 +332,7 @@
           return res.json();
         }).then(parseEnginerys).catch(function () { return null; });
     }
-    return Promise.all([one('boardview'), one('schematic')]).then(function (lists) {
+    return Promise.all([one('boardview')]).then(function (lists) {
       if (lists.every(function (l) { return l === null; }))
         return { results: [], warnings: ['Enginerys inacessível (rede).'] };
       var all = [], seen = {};
@@ -343,12 +346,12 @@
   }
   function parseArchiveMetadata(id, json) {
     return ((json && json.files) || []).filter(function (f) {
-      return f && f.name && (isBoardFile(f.name) || isPdf(f.name));
+      return f && f.name && isBoardFile(f.name);
     }).map(function (f) {
       return {
         name: baseName(f.name), title: f.name, path: 'archive.org/details/' + id,
         repo: 'Archive.org', size: f.size ? Number(f.size) : null,
-        ext: extOf(f.name), pdf: isPdf(f.name), source: 'archiveorg',
+        ext: extOf(f.name), source: 'archiveorg',
         direct: true,
         downloadUrl: 'https://archive.org/download/' + encodeURIComponent(id) +
           '/' + String(f.name).split('/').map(encodeURIComponent).join('/'),
@@ -357,7 +360,7 @@
     });
   }
   function searchArchive(model, fetchFn) {
-    var q = encodeURIComponent('(boardview OR schematic) AND (' +
+    var q = encodeURIComponent('(boardview) AND (' +
       cleanModel(model) + ')');
     var url = 'https://archive.org/advancedsearch.php?q=' + q +
       '&fl[]=identifier,title&rows=8&output=json';
@@ -422,24 +425,45 @@
       var rank = { acervofs: 0, archiveorg: 1, enginerys: 2, github: 3,
         code: 3, tree: 3, archive: 3 };
       results.sort(function (a, b) {
-        return ((rank[a.source] || 9) - (rank[b.source] || 9)) ||
+        return (((a.source in rank) ? rank[a.source] : 9) -
+          ((b.source in rank) ? rank[b.source] : 9)) ||
           ((b.score || 0) - (a.score || 0));
       });
       return { results: results.slice(0, 60), warnings: warnings };
     }
   }
 
-  /* Baixa o arquivo bruto com progresso. Devolve {name, bytes:Uint8Array}. */
-  function downloadFile(result, fetchFn, onProgress, maxBytes) {
+  /* Baixa o arquivo bruto com progresso. Devolve {name, bytes:Uint8Array}.
+     AcervoFS no app desktop baixa pela ponte interna (fluxo do
+     navegador, com a verificação anti-bot da fonte); o fetch comum
+     recebe 403 dela. */
+  function downloadFile(result, fetchFn, onProgress, maxBytes, desktop) {
     var limit = maxBytes || MAX_DOWNLOAD;
     if (result.size != null && result.size > limit) {
       return Promise.reject(new Error('Arquivo muito grande (' +
         formatSize(result.size) + '; limite ' + formatSize(limit) + ').'));
     }
+    if (result.source === 'acervofs' && desktop && desktop.downloadAcervo) {
+      var off = desktop.onDownloadProgress && onProgress
+        ? desktop.onDownloadProgress(onProgress) : null;
+      return desktop.downloadAcervo(result.downloadUrl, result.htmlUrl)
+        .then(function (r) {
+          if (off) off();
+          var bytes = new Uint8Array(r.body);
+          if (bytes.byteLength > limit) throw new Error('Arquivo muito grande.');
+          if (onProgress) onProgress(bytes.byteLength, bytes.byteLength);
+          return { name: result.name, bytes: bytes };
+        }, function (e) {
+          if (off) off();
+          throw new Error(String(e && e.message || e)
+            .replace(/^Error invoking remote method '[^']+': (Error: )?/, ''));
+        });
+    }
     return fetchFn(result.downloadUrl).then(function (res) {
       if (!res.ok) throw new Error('Download falhou (HTTP ' + res.status + ')' +
-        (res.status === 403 ? ' — a fonte bloqueou o download direto; ' +
-          'use "ver na fonte" e baixe por lá, depois arraste o arquivo pra janela.' : '.'));
+        (res.status === 403 ? ' — a fonte exige a verificação anti-bot do ' +
+          'navegador; no app desktop o download passa por ela, ou use ' +
+          '"ver na fonte", baixe por lá e arraste o arquivo pra janela.' : '.'));
       var total = Number(res.headers && res.headers.get &&
         res.headers.get('content-length')) || result.size || 0;
       if (total > limit) throw new Error('Arquivo muito grande (' +
@@ -573,20 +597,6 @@
   }
 
   function openDownloaded(result, bytes) {
-    if (result.pdf) {
-      var url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
-      var win = window.open(url, '_blank', 'noopener');
-      if (!win) { // popup bloqueado: baixa o PDF
-        var a = document.createElement('a');
-        a.href = url; a.download = result.name; a.click();
-        setStatus('PDF baixado: ' + result.name + ' (o navegador bloqueou abrir em nova aba).');
-      } else {
-        setStatus('Esquemático PDF aberto em nova aba: ' + result.name +
-          ' — PDF não abre dentro do visualizador de placas.');
-      }
-      setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
-      return;
-    }
     var file = new File([bytes], result.name);
     close();
     if (global.__openBoardFile) global.__openBoardFile(file);
@@ -603,14 +613,13 @@
       strong.textContent = r.name;
       var small = document.createElement('small');
       small.textContent = r.repo + (r.path ? ' · ' + r.path : '') +
-        (r.size != null ? ' · ' + formatSize(r.size) : '') +
-        (r.pdf ? ' · esquemático PDF' : ' · .' + r.ext);
+        (r.size != null ? ' · ' + formatSize(r.size) : '') + ' · .' + r.ext;
       info.appendChild(strong); info.appendChild(small);
       var actions = document.createElement('div');
       actions.className = 'fs-file-actions';
       var btn = document.createElement('button');
       btn.type = 'button'; btn.className = 'btn primary fs-download';
-      var directLabel = r.pdf ? 'Baixar e abrir PDF' : 'Baixar e abrir';
+      var directLabel = 'Baixar e abrir';
       btn.textContent = r.direct === false ? 'Abrir no Telegram' : directLabel;
       btn.title = r.direct === false
         ? 'Esta fonte não hospeda o arquivo: ele baixa no post do Telegram'
@@ -624,11 +633,14 @@
         }
         btn.disabled = true;
         btn.textContent = 'Baixando…';
+        if (r.source === 'acervofs' && global.bvDesktop)
+          setStatus('Baixando do AcervoFS… se a verificação de segurança ' +
+            'da fonte abrir, conclua nela que o download continua sozinho.');
         downloadFile(r, appFetch, function (got, total) {
           btn.textContent = total
             ? 'Baixando ' + Math.min(100, Math.round(got / total * 100)) + '%'
             : 'Baixando ' + formatSize(got) + '…';
-        }).then(function (dl) {
+        }, null, global.bvDesktop).then(function (dl) {
           btn.disabled = false;
           btn.textContent = directLabel;
           openDownloaded(r, dl.bytes);
@@ -660,7 +672,7 @@
       searching = false;
       if (searchBtn) searchBtn.disabled = false;
       if (!out.results.length) {
-        setStatus('Nenhum arquivo de boardview/esquemático encontrado para “' +
+        setStatus('Nenhum arquivo de boardview encontrado para “' +
           model + '” nas fontes pesquisadas (AcervoFS, Enginerys, Archive.org, GitHub). ' +
           'Tente só a marca (ex.: Acer) ou confira o código ' +
           'da placa (ex.: LA-9981P, NM-A271, 820-00165) e tente de novo.' +

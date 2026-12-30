@@ -1149,13 +1149,17 @@
   }
 
 
-  /* ---------------- Gerber RS-274X (fabricação) ----------------
+  /* ---------------- Gerber RS-274X / X2 (fabricação) ----------------
    * Camada de cobre/pasta/silkscreen/contorno (.gbr/.gtl/.gbl/.gm1…):
    * flashes de abertura (D03) viram pads, região G36 vira contorno.
-   * Gerber NÃO traz componente nem rede — nada é inventado; serve p/
-   * localizar pad/furo e conferir a geometria da placa. Coordenadas
-   * convertidas p/ µm (medir sai em mm). Lado inferido do nome do
-   * arquivo (.gbl/.gbs/.gbo/.gbp ou "bottom" = baixo). */
+   * Gerber clássico NÃO traz componente nem rede — nada é inventado.
+   * Gerber X2 (v24) traz atributos de objeto: %TO.N,<rede>*%,
+   * %TO.C,<referência>*% e %TO.P,<referência>,<pino>*% antes de cada
+   * flash — aí o pad ganha rede/componente de verdade e a camada vira
+   * um boardview pesquisável. %TF.FileFunction% define o lado da
+   * camada (Copper,L1,Top / L2,Bot) e %TD% apaga atributos.
+   * Coordenadas convertidas p/ µm (medir sai em mm). Sem X2, o lado
+   * vem do nome do arquivo (.gbl/.gbs/.gbo/.gbp ou "bottom" = baixo). */
   function gerberSide(fileName) {
     return /\.(gbl|gbs|gbo|gbp)$|bottom|bot[_-]|[_-]bot/i.test(fileName || '')
       ? 'bottom' : 'top';
@@ -1194,8 +1198,45 @@
         apertures[+mm[1]] = size * unitScale / 2;
       }
     }
-    body.replace(/%[^%]*%/g, '').split('*').forEach(function (rawBlock) {
-      var block = rawBlock.replace(/\s+/g, '');
+    // --- segunda passada, na ordem do arquivo: atributos X2 + blocos ---
+    var objAttrs = {};        // .N rede, .C referência, .P [referência, pino]
+    var fileSide = null, sawX2 = false;
+    var partByName = {}, partPinSeq = {};
+    function unesc(s) {
+      return String(s || '').replace(/\\u([0-9a-fA-F]{4})/g, function (_, h) {
+        return String.fromCharCode(parseInt(h, 16));
+      }).trim();
+    }
+    function handleExtended(rawCmd) {
+      // um %...% pode trazer vários atributos separados por *
+      rawCmd.split('*').forEach(function (sub) {
+        var cmd = sub.trim(), mm;
+        if ((mm = cmd.match(/^TO\.([A-Za-z]+),(.*)$/))) {
+          sawX2 = true;
+          var vals = mm[2].split(',').map(unesc);
+          objAttrs[mm[1].toUpperCase()] = vals;
+        } else if ((mm = cmd.match(/^TD(?:\.([A-Za-z]+))?$/))) {
+          if (mm[1]) delete objAttrs[mm[1].toUpperCase()];
+          else objAttrs = {};
+        } else if ((mm = cmd.match(/^TF\.FileFunction,(.*)$/i))) {
+          sawX2 = true;
+          if (/,(Bot|Bottom)\b/i.test(mm[1])) fileSide = 'bottom';
+          else if (/,Top\b/i.test(mm[1])) fileSide = 'top';
+        }
+      });
+    }
+    function partFor(ref) {
+      if (partByName[ref] == null) {
+        partByName[ref] = board.parts.length;
+        board.parts.push({ name: ref, side: side, type: 'SMD', p1: null, p2: null });
+        partPinSeq[ref] = 0;
+      }
+      return partByName[ref];
+    }
+    var tokensSeq = body.match(/%[^%]*%|[^%*]+\*/g) || [];
+    tokensSeq.forEach(function (tok) {
+      if (tok.charAt(0) === '%') { handleExtended(tok.slice(1, -1)); return; }
+      var block = tok.replace(/\s+/g, '').replace(/\*$/, '');
       if (!block) return;
       if (/G36/.test(block)) { inRegion = true; regionPts = []; }
       if (/G37/.test(block)) {
@@ -1213,9 +1254,16 @@
           : yOnly ? coord(yOnly[1], decY) : (cur ? cur.y : 0);
         var code = op ? +op[1] : 1;
         if (code === 3) {
+          var net = objAttrs.N ? objAttrs.N[0] : '';
+          var ref = (objAttrs.P && objAttrs.P[0]) ||
+                    (objAttrs.C && objAttrs.C[0]) || '';
+          var partIdx = ref ? partFor(ref) : -1;
+          var pinName = objAttrs.P && objAttrs.P[1] ? objAttrs.P[1]
+            : ref ? String(++partPinSeq[ref])
+            : curAp ? 'D' + curAp : '';
           board.pins.push({
-            x: nx, y: ny, net: '', side: side,
-            name: curAp ? 'D' + curAp : '', part: -1,
+            x: nx, y: ny, net: net || '', side: side,
+            name: pinName, part: partIdx,
             radius: curAp && apertures[curAp] ? apertures[curAp] : 0
           });
         } else if (inRegion && code === 1) {

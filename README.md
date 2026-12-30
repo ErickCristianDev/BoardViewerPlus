@@ -61,7 +61,7 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
   seleção atual (componente com pinos/redes), o **checklist das
   alimentações com o que você mediu** e as notas — pronto p/ guardar
   junto do serviço ou mandar p/ cliente. Tudo gerado localmente
-- **🔎 Procurar boardview/esquemático dentro do app (v21)**: botão
+- **🔎 Procurar boardview dentro do app (v21, só boardview na v24)**: botão
   **Procurar** na toolbar ou `Ctrl+K` — busque pela **marca** (ex.:
   `Acer` lista as placas do acervo) ou pelo código/modelo (ex.:
   `Acer LA-4661P`, `LA-9981P`). A busca roda **no próprio app** em
@@ -70,10 +70,14 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
   direto), **Enginerys** (API JSON pública com CORS; é índice, o
   arquivo baixa no post do Telegram — o app avisa e abre o caminho
   curto) e **GitHub** (API pública sem login, com limite baixo).
-  Resultado com download direto tem **Baixar e abrir** com progresso
-  e abre no visualizador sem navegador; PDF abre em nova aba. No app
-  desktop a busca usa uma ponte interna (hosts em lista branca) para
-  não esbarrar em CORS. Arquivos são de terceiros: confira
+  Só entram **arquivos de boardview** (`.brd .bdv .fz .cad .bvr .bv
+  .asc .cst .cae .f2b` etc.) — esquemático/PDF fica fora. Resultado
+  com download direto tem **Baixar e abrir** com progresso e abre no
+  visualizador sem navegador. No app desktop a busca usa uma ponte
+  interna (hosts em lista branca) para não esbarrar em CORS; o
+  download do AcervoFS, protegido pela verificação anti-bot da
+  fonte, baixa pelo fluxo do navegador dentro do app (sessão +
+  janela de verificação quando ela pede) e abre direto. Arquivos são de terceiros: confira
   origem/licença/revisão. Histórico de buscas recentes no navegador
 - **ASC solto**: selecione/arraste `format.asc` + `pins.asc` (+ `nails.asc`)
   juntos, da mesma pasta, que a placa abre como um arquivo só
@@ -369,6 +373,27 @@ BoardViewerPlus/
 ```
 
 ## 📝 Changelog
+
+### v24 (download do AcervoFS + busca só de boardview)
+- **Corrigido o 403 ao baixar do AcervoFS**: o endpoint
+  `/baixar/<id>` fica atrás da verificação anti-bot do Cloudflare e
+  um fetch comum (mesmo com User-Agent/Referer de navegador) recebe
+  `403 Just a moment...`. No app desktop o download agora segue o
+  fluxo de um navegador de verdade (`desktop/acervo-download.js`):
+  primeiro tenta a sessão do app (página do arquivo + cookies +
+  Referer; verificação já concluída libera direto) e, se a fonte
+  pedir a verificação, abre a página do arquivo numa janela do app,
+  clica em **Baixar** e mostra a janela para o usuário concluir a
+  verificação quando ela exige interação — sem contornar nada. O
+  arquivo baixado é lido e abre direto no visualizador, com
+  progresso. No navegador (sem a ponte), o erro explica o caminho
+- **Busca só de boardview**: esquemático/PDF saiu de todas as fontes
+  (AcervoFS, Enginerys só `type=boardview`, Archive.org e GitHub só
+  extensões de boardview, incl. `.f2b`); painel e menus renomeados
+  para **Procurar boardview**
+- Correção: AcervoFS voltava por último na ordenação das fontes
+  (rank 0 tratado como ausente)
+- Versão desktop 24.0.0
 
 ### v23 (comparação de placas: doadora/revisão)
 - **Aba ⇄ Comparar** (tecla `V`, Ferramentas → Comparar…): abre uma
