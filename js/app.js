@@ -56,7 +56,10 @@
     parttest: { part: '', type: 'mosfet', mode: 'diodo', context: 'placa',
                 reading: '', reverse: '', expected: '', note: '',
                 signal: 'buck-lx', freq: '', period: '', amp: '',
-                vin: '19', vout: '3,3', ripple: '', log: [], key: '' } // teste de peça + osciloscópio (v25.29)
+                vin: '19', vout: '3,3', ripple: '', log: [], key: '' }, // teste de peça + osciloscópio (v25.29)
+    charge: { source: 'pd', symptom: 'nao-carrega', vin: '', cc1: '',
+              cc2: '', acok: '', battV: '', cells: '3', chargeA: '',
+              note: '', checks: {}, log: [], key: '' } // carga adaptador/PD/bateria (v25.30)
   };
 
 
@@ -6850,6 +6853,255 @@
     });
   }
 
+
+  /* ---------- carga: adaptador, USB-C PD e bateria (v25.30) ---------- */
+  function saveCharge() {
+    if (!state.charge.key) return;
+    try { localStorage.setItem(state.charge.key, JSON.stringify({
+      checks: state.charge.checks, log: state.charge.log })); } catch (e) {}
+  }
+  function renderChargeList(ul, q) {
+    ul.innerHTML = '';
+    var C = window.BoardCharge, ch = state.charge;
+    var head = document.createElement('li');
+    head.className = 'compat-head';
+    if (!C) {
+      head.innerHTML = '<p class="power-hint">Carga indisponível nesta cópia do app.</p>';
+      ul.appendChild(head); return;
+    }
+    if (!C.SOURCES[ch.source]) ch.source = 'pd';
+    if (!C.SYMPTOMS[ch.symptom]) ch.symptom = 'nao-carrega';
+    var verdict = C.interpret(ch);
+    var sum = C.logSummary(ch.log);
+    var isUsb = ch.source === 'pd' || ch.source === 'usbc5';
+    function opts(map, cur, labelOf) {
+      return Object.keys(map).map(function (id) {
+        return '<option value="' + id + '"' + (id === cur ? ' selected' : '') +
+          '>' + esc(labelOf(map[id])) + '</option>';
+      }).join('');
+    }
+    var icon = { ok: '✅', suspeito: '🟡', ruim: '🔴',
+      'sem-leitura': '🔋' }[verdict.status] || '🔋';
+    var ficon = { ok: '✅', suspeito: '🟡', ruim: '🔴' };
+    head.innerHTML =
+      '<strong>🔋 Carga — adaptador, USB-C PD e bateria</strong>' +
+      '<p class="power-hint">Não carrega? Meça o <strong>caminho de ' +
+      'carga</strong> na ordem — entrada, CC/ID, ACOK, bateria, corrente ' +
+      '— e digite aqui: eu interpreto cada leitura (contrato PD, anúncio ' +
+      'do CC, V/célula) e aponto o próximo passo.</p>' +
+      '<div class="diag-form">' +
+        '<label class="diag-field"><span>Fonte de carga</span>' +
+          '<select id="chSource">' + opts(C.SOURCES, ch.source,
+            function (s) { return s.label; }) + '</select></label>' +
+        '<label class="diag-field"><span>Sintoma</span>' +
+          '<select id="chSymptom">' + opts(C.SYMPTOMS, ch.symptom,
+            function (s) { return s; }) + '</select></label>' +
+        '<label class="diag-field"><span>Tensão de entrada (V) — ' +
+          esc(C.SOURCES[ch.source].nominal) + '</span>' +
+          '<input type="text" id="chVin" value="' + esc(ch.vin) +
+          '" placeholder="ex.: ' + (ch.source === 'jack' ? '19,5' : '20') +
+          '"></label>' +
+        (isUsb
+          ? '<label class="diag-field"><span>CC1 (V)</span>' +
+              '<input type="text" id="chCc1" value="' + esc(ch.cc1) +
+              '" placeholder="ex.: 1,69"></label>' +
+            '<label class="diag-field"><span>CC2 (V)</span>' +
+              '<input type="text" id="chCc2" value="' + esc(ch.cc2) +
+              '" placeholder="ex.: 0"></label>'
+          : '') +
+        '<label class="diag-field"><span>ACOK / ACPRN do charger</span>' +
+          '<select id="chAcok">' + opts(C.ACOK_STATES, ch.acok,
+            function (s) { return s; }) + '</select></label>' +
+        '<label class="diag-field"><span>Tensão da bateria (V)</span>' +
+          '<input type="text" id="chBattV" value="' + esc(ch.battV) +
+          '" placeholder="ex.: 11,4"></label>' +
+        '<label class="diag-field"><span>Células da bateria (S)</span>' +
+          '<select id="chCells">' + [1, 2, 3, 4].map(function (n) {
+            return '<option value="' + n + '"' +
+              (String(n) === String(ch.cells) ? ' selected' : '') + '>' +
+              n + 'S</option>'; }).join('') + '</select></label>' +
+        '<label class="diag-field"><span>Corrente de carga (A)</span>' +
+          '<input type="text" id="chChargeA" value="' + esc(ch.chargeA) +
+          '" placeholder="ex.: 1,8"></label>' +
+        '<label class="diag-field"><span>Nota (opcional)</span>' +
+          '<input type="text" id="chNote" value="' + esc(ch.note) +
+          '" placeholder="ex.: LED apagado, fonte original"></label>' +
+      '</div>' +
+      '<div class="compat-actions">' +
+        '<button type="button" class="btn" id="chInterpret">Interpretar</button>' +
+        '<button type="button" class="btn" id="chLog">＋ Registrar medição</button>' +
+        '<button type="button" class="btn" id="chExport">⬇ Relatório (.txt)</button>' +
+      '</div>' +
+      '<p class="power-hint"><strong>' + icon + ' ' + esc(verdict.title) +
+        '</strong><br>' + esc(verdict.detail) + '</p>' +
+      verdict.findings.map(function (f) {
+        return '<p class="power-hint">' + (ficon[f.status] || '•') + ' ' +
+          esc(f.text) + '</p>'; }).join('') +
+      verdict.next.map(function (n) {
+        return '<p class="power-hint">➜ ' + esc(n) + '</p>'; }).join('');
+    ul.appendChild(head);
+
+    function readForm() {
+      ch.source = head.querySelector('#chSource').value;
+      ch.symptom = head.querySelector('#chSymptom').value;
+      ch.vin = head.querySelector('#chVin').value.trim();
+      var c1 = head.querySelector('#chCc1'), c2 = head.querySelector('#chCc2');
+      ch.cc1 = c1 ? c1.value.trim() : ch.cc1;
+      ch.cc2 = c2 ? c2.value.trim() : ch.cc2;
+      ch.acok = head.querySelector('#chAcok').value;
+      ch.battV = head.querySelector('#chBattV').value.trim();
+      ch.cells = head.querySelector('#chCells').value;
+      ch.chargeA = head.querySelector('#chChargeA').value.trim();
+      ch.note = head.querySelector('#chNote').value.trim();
+    }
+    ['#chSource', '#chSymptom'].forEach(function (sel2) {
+      head.querySelector(sel2).addEventListener('change', function () {
+        readForm(); renderList();
+      });
+    });
+    head.querySelector('#chInterpret').addEventListener('click', function () {
+      readForm(); renderList();
+    });
+    head.querySelector('#chVin').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { readForm(); renderList(); }
+    });
+    head.querySelector('#chLog').addEventListener('click', function () {
+      readForm();
+      if (!ch.vin && !ch.battV && !ch.cc1 && !ch.cc2) {
+        toast('Digite ao menos uma medição p/ registrar.');
+        return;
+      }
+      var v = C.interpret(ch);
+      ch.log = C.sanitizeLog(ch.log.concat([{
+        when: new Date().toLocaleString('pt-BR'), source: ch.source,
+        symptom: ch.symptom, vin: ch.vin, cc1: ch.cc1, cc2: ch.cc2,
+        acok: ch.acok, battV: ch.battV, cells: ch.cells,
+        chargeA: ch.chargeA, status: v.status, note: ch.note }]));
+      ch.note = '';
+      saveCharge(); renderList();
+      toast('Medição de carga registrada nesta placa.', true);
+    });
+    head.querySelector('#chExport').addEventListener('click', function () {
+      readForm();
+      downloadText('carga-' +
+        (state.fileName || 'placa').replace(/[^\w.-]+/g, '_') + '.txt',
+        C.report(state.fileName, ch.log,
+          new Date().toLocaleString('pt-BR')),
+        'text/plain;charset=utf-8');
+    });
+
+    // caminho de carga nesta placa (clique seleciona)
+    if (state.board) {
+      var scan = C.scanBoard(state.board);
+      var scanLi = document.createElement('li');
+      scanLi.className = 'compat-head';
+      function partBtns(list, label) {
+        if (!list.length) return '';
+        return '<p class="power-hint"><strong>' + label + ':</strong></p>' +
+          list.map(function (p) {
+            return '<div class="compat-actions"><button type="button" ' +
+              'class="btn ch-part" data-idx="' + p.index + '">◎ ' +
+              esc(p.name) + (p.value ? ' · ' + esc(p.value) : '') +
+              (p.nets.length ? ' · ' + esc(p.nets.slice(0, 4).join(' / ')) : '') +
+              '</button></div>';
+          }).join('');
+      }
+      scanLi.innerHTML = '<strong>🧭 Caminho de carga nesta placa</strong>' +
+        (scan.nets.length || scan.chargers.length
+          ? scan.nets.map(function (n) {
+              return '<div class="compat-actions"><button type="button" ' +
+                'class="btn ch-net" data-net="' + esc(n.name) + '">⚡ ' +
+                esc(n.name) + ' <span class="meta">(' + esc(n.roleLabel) +
+                (n.pinCount ? ' · ' + n.pinCount + ' pinos' : '') +
+                ')</span></button></div>';
+            }).join('') +
+            partBtns(scan.chargers, 'CI charger') +
+            partBtns(scan.pdControllers, 'Controlador USB-C PD') +
+            partBtns(scan.connectors, 'Conectores') +
+            partBtns(scan.fuses, 'Fusível da entrada')
+          : '<p class="power-hint">Nenhuma rede/peça de carga reconhecida ' +
+            'pelo nome neste arquivo — procure VBUS, CC1/CC2, ACOK e BATT ' +
+            'na busca de redes.</p>');
+      ul.appendChild(scanLi);
+      scanLi.querySelectorAll('.ch-net').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          selectNet(btn.getAttribute('data-net'), true);
+        });
+      });
+      scanLi.querySelectorAll('.ch-part').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          selectPart(parseInt(btn.getAttribute('data-idx'), 10), true);
+        });
+      });
+    }
+
+    // checklist do sintoma (salvo por placa)
+    var steps = C.checklistFor(ch.symptom);
+    var done = ch.checks[ch.symptom] || [];
+    var chkLi = document.createElement('li');
+    chkLi.className = 'compat-head';
+    chkLi.innerHTML = '<strong>✓ Checklist — ' + esc(C.SYMPTOMS[ch.symptom]) +
+      ' (' + done.filter(Boolean).length + '/' + steps.length + ')</strong>' +
+      steps.map(function (s, i) {
+        return '<label class="power-hint" style="display:block">' +
+          '<input type="checkbox" class="ch-check" data-i="' + i + '"' +
+          (done[i] ? ' checked' : '') + '> ' + esc(s) + '</label>';
+      }).join('');
+    ul.appendChild(chkLi);
+    chkLi.querySelectorAll('.ch-check').forEach(function (box) {
+      box.addEventListener('change', function () {
+        var arr = (ch.checks[ch.symptom] || []).slice();
+        arr[parseInt(box.getAttribute('data-i'), 10)] = box.checked;
+        ch.checks[ch.symptom] = arr;
+        saveCharge(); renderList();
+      });
+    });
+
+    // pinagem
+    var pinLi = document.createElement('li');
+    pinLi.className = 'compat-head';
+    pinLi.innerHTML = '<strong>📌 Pinagem — o que medir</strong>' +
+      C.PINOUTS.map(function (p) {
+        return '<p class="power-hint"><strong>' + esc(p.title) +
+          ':</strong></p>' + p.lines.map(function (l) {
+            return '<p class="power-hint">• ' + esc(l) + '</p>';
+          }).join('');
+      }).join('') +
+      '<p class="power-hint">⚠ Bateria inchada não se carrega nem se ' +
+      'mede sob carga: isole e descarte no ponto certo.</p>';
+    ul.appendChild(pinLi);
+
+    // registro
+    var sess = document.createElement('li');
+    sess.className = 'compat-head';
+    sess.innerHTML = '<strong>Medições registradas (' + sum.count +
+      (sum.count ? ' · ' + sum.ok + ' ok · ' + sum.suspeito +
+        ' suspeita(s) · ' + sum.ruim + ' falha(s)' : '') + ')</strong>' +
+      (ch.log.length ? '' : '<p class="power-hint">Nenhuma medição ainda — ' +
+        'registre antes e depois do reparo p/ provar a carga.</p>');
+    ul.appendChild(sess);
+    ch.log.forEach(function (e, i) {
+      var v = C.interpret(e);
+      var li = document.createElement('li');
+      li.className = 'compat-head';
+      li.innerHTML = '<strong>' + esc(C.SOURCES[e.source].label) +
+        '</strong> · ' + esc(C.SYMPTOMS[e.symptom]) +
+        '<br><span class="meta">' + esc(e.when || '') +
+        (e.vin ? ' · entrada ' + esc(e.vin) + ' V' : '') +
+        (e.cc1 ? ' · CC1 ' + esc(e.cc1) + ' V' : '') +
+        (e.battV ? ' · bateria ' + esc(e.battV) + ' V' : '') +
+        (e.chargeA ? ' · carga ' + esc(e.chargeA) + ' A' : '') +
+        ' → ' + esc(v.title) +
+        (e.note ? ' · ' + esc(e.note) : '') + '</span>' +
+        '<div class="compat-actions">' +
+        '<button type="button" class="btn ch-del">Apagar</button></div>';
+      li.querySelector('.ch-del').addEventListener('click', function () {
+        ch.log.splice(i, 1); saveCharge(); renderList();
+      });
+      ul.appendChild(li);
+    });
+  }
+
   function renderList() {
     var ul = $('itemList'), b = state.board;
     $('partCount').textContent = b ? '(' + b.parts.length + ')' : '';
@@ -6866,7 +7118,7 @@
   function renderListInto(ul, tab, qRaw) {
     var b = state.board;
     if (!ul) return;
-    if (!b && tab !== 'compat' && tab !== 'toolbox' && tab !== 'workshop' && tab !== 'firmware' && tab !== 'chips' && tab !== 'powerup' && tab !== 'parttest') { ul.innerHTML = ''; return; }
+    if (!b && tab !== 'compat' && tab !== 'toolbox' && tab !== 'workshop' && tab !== 'firmware' && tab !== 'chips' && tab !== 'powerup' && tab !== 'parttest' && tab !== 'charge') { ul.innerHTML = ''; return; }
     var q = String(qRaw || '').trim().toLowerCase();
     if (tab === 'power') { renderPowerList(ul, q); return; }
     if (tab === 'notes') { renderNotesList(ul, q); return; }
@@ -6884,6 +7136,7 @@
     if (tab === 'chips') { renderChipsList(ul, q); return; }
     if (tab === 'powerup') { renderPowerupList(ul, q); return; }
     if (tab === 'parttest') { renderParttestList(ul, q); return; }
+    if (tab === 'charge') { renderChargeList(ul, q); return; }
     var items = tab !== 'nets'
       ? b.parts.map(function (p, i) {
           return { label: p.name, cat: window.BoardAudit ? window.BoardAudit.classifyPart(p.name) : 'other',
@@ -7130,6 +7383,15 @@
         ? window.BoardPartTest.sanitizeLog(
             localStorage.getItem(state.parttest.key)) : [];
     } catch (e) { state.parttest.log = []; }
+    state.charge.key = state.notesKey.replace('boardviewerplus.notes.',
+      'boardviewerplus.charge.');
+    try {
+      var chSaved = JSON.parse(localStorage.getItem(state.charge.key) || 'null');
+      state.charge.checks = window.BoardCharge
+        ? window.BoardCharge.sanitizeChecks(chSaved && chSaved.checks) : {};
+      state.charge.log = window.BoardCharge
+        ? window.BoardCharge.sanitizeLog(chSaved && chSaved.log) : [];
+    } catch (e) { state.charge.checks = {}; state.charge.log = []; }
     state.routeKey = state.notesKey.replace('boardviewerplus.notes.',
       'boardviewerplus.routehistory.');
     try {
@@ -7704,6 +7966,8 @@
         ? '(' + state.powerup.log.length + ' leitura(s))' : '',
       parttest: state.parttest.log.length
         ? '(' + state.parttest.log.length + ' teste(s))' : '',
+      charge: state.charge.log.length
+        ? '(' + state.charge.log.length + ' medição(ões))' : '',
       audit: ''
     };
     if (b) {
@@ -8204,6 +8468,7 @@
       case 'f5': e.preventDefault(); setTab('chips'); break;
       case 'f4': e.preventDefault(); setTab('powerup'); break;
       case 'f3': e.preventDefault(); setTab('parttest'); break;
+      case 'f2': e.preventDefault(); setTab('charge'); break;
       case ',': if (window.__openPrefs) window.__openPrefs(); break;
       case 'x': case 'home': case '0': fit(); break;
       case '/': e.preventDefault(); focusSearch(); break;

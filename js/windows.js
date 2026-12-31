@@ -65,6 +65,9 @@
     { id: 'parttest',  tab: 'parttest', icon: '🧪', title: 'Teste de peça + osciloscópio',
       hint: 'Leitura do multímetro interpretada por tipo de peça (diodo, MOSFET, resistor, capacitor/ESR, fusível, bobina) na placa × fora, guia de teste, sinal esperado no osciloscópio (LX, cristal, SPI, SMBus, ripple…) e registro de testes (F3)',
       width: 470, height: 660 },
+    { id: 'charge',    tab: 'charge',  icon: '🔋', title: 'Carga — adaptador, USB-C PD e bateria',
+      hint: 'Não carrega: tensão de entrada/contrato PD, CC1/CC2, ACOK, bateria por célula, corrente de carga, caminho de carga nesta placa, pinagem e checklist por sintoma (F2)',
+      width: 470, height: 660 },
     { id: 'inspector', tab: null,      icon: '▦', title: 'Inspetor — ficha, volts e pinos',
       hint: 'Ficha técnica, volts esperados e tabela Pin | Netname da seleção (I)',
       width: 360, height: 560 }

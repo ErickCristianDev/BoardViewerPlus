@@ -15,6 +15,29 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
 
 ## ✨ Recursos
 
+- **🔋 Carga — adaptador, USB-C PD e bateria (v25.30)**: janela
+  própria na barra (**Carga**, tecla `F2`) p/ o serviço **“não
+  carrega”** inteiro — digite as medições na ordem do caminho de
+  carga e o app interpreta cada uma: **tensão de entrada** (jack
+  19/20 V, **contrato PD** 5/9/12/15/20 V — preso em 5 V = PD não
+  negociou, USB 5 V caindo), **CC1/CC2** (anúncio da fonte pelo
+  divisor Rp×Rd: ~0,42 V = 0,5 A, ~0,94 V = 1,5 A, ~1,69 V = 3 A;
+  CC ~0 com o outro ativo é a orientação do cabo, os dois ativos é
+  curto/controlador), **ACOK/ACPRN** (baixo com entrada = charger
+  não reconheceu a fonte: ACDET, ID do pino central, MOSFETs),
+  **bateria por célula** (1S–4S: descarga profunda, % em repouso,
+  cheia/HV, sobrecarga) e **corrente de carga** (zero com bateria
+  não cheia × charge complete, pré-carga, taper). Junto: o
+  **caminho de carga nesta placa** (redes VBUS/CC/ACOK/ACDET/BATT/
+  SMBus, CI charger e controlador PD pelo código, conectores e
+  fusível da entrada — clique seleciona), **pinagem** do USB-C
+  (24 pinos), jack DC e conector de bateria, **checklist por
+  sintoma** (não carrega, carrega lento, desliga ao tirar da
+  tomada, não segura, esquenta, LED piscando; salvo por placa) e
+  **registro de medições** com **relatório TXT**. Funciona também
+  sem placa aberta. Faixa típica de bancada, não especificação;
+  bateria inchada não se carrega. Lógica pura em `js/charge.js`
+
 - **🧪 Teste de peça + osciloscópio (v25.29)**: janela própria na
   barra (**Teste peça**, tecla `F3`) p/ as duas perguntas depois de
   achar a peça — **medi no multímetro, ela está boa?** e **esse sinal
@@ -923,6 +946,7 @@ BoardViewerPlus/
 ├── js/chips.js          # identificador de CI pelo código + retrabalho SMD/BGA
 ├── js/powerup.js        # energização/fonte de bancada: consumo por estado + sessão
 ├── js/parttest.js       # teste de peça (multímetro) + osciloscópio: interpretação + registro
+├── js/charge.js         # carga: adaptador/USB-C PD/bateria, caminho na placa + checklist
 ├── js/vendor/pdfjs/    # pdf.js da Mozilla embutido local (Apache-2.0, build legacy)
 ├── examples/           # exemplos .brd, .bvr, .cad, .kicad_pcb, EAGLE, .ipc e .pos
 ├── desktop/            # executável desktop (Electron + electron-builder)
@@ -955,10 +979,41 @@ BoardViewerPlus/
 ├── test/firmware.test.js # testes da BIOS/firmware SPI (chip/código/dump)
 ├── test/chips.test.js   # testes do identificador de CI/retrabalho
 ├── test/powerup.test.js # testes da energização/fonte de bancada
-└── test/parttest.test.js # testes do teste de peça + osciloscópio
+├── test/parttest.test.js # testes do teste de peça + osciloscópio
+└── test/charge.test.js  # testes da carga (PD/CC/bateria/varredura)
 ```
 
 ## 📝 Changelog
+
+### v25.30 (carga — adaptador, USB-C PD e bateria)
+- **Janela nova Carga** (barra de ferramentas, menus e tecla `F2`),
+  no mesmo padrão das outras janelas próprias; funciona também sem
+  placa aberta
+- **Medições do caminho de carga interpretadas**: entrada (jack
+  19/20 V, **contrato USB-C PD** pelos degraus 5/9/12/15/20 V —
+  preso em 5 V aponta CC/conector/controlador — e USB 5 V),
+  **CC1/CC2** pelo anúncio Rp×Rd de 5,1 kΩ (0,42/0,94/1,69 V =
+  0,5/1,5/3 A; ~0 com o outro ativo = orientação do cabo; os dois
+  ativos = curto/controlador PD), **ACOK/ACPRN** cruzado com a
+  entrada, **bateria por nº de células** (1S–4S: descarga profunda,
+  % aproximada em repouso, cheia, HV 4,35–4,40 V/célula,
+  sobrecarga) e **corrente de carga** (zero × charge complete,
+  pré-carga, faixa normal, alta demais), cada leitura com veredito
+  e próximo passo
+- **Caminho de carga nesta placa**: redes VBUS, CC1/CC2,
+  ACOK/ACDET/ID, BATT e SMBus da bateria + CI charger (BQ24…),
+  controlador PD (TPS659…, CYPD…, FUSB302…), conectores
+  (USB-C/jack/bateria) e fusível da entrada, clicáveis p/ selecionar
+  na placa
+- **Pinagem** do USB-C (VBUS/CC/SBU/D±/pares SS/GND), jack DC
+  (polaridade + pino de ID Dell/HP) e conector de bateria
+  (BAT+/SMBus/TS), com o aviso de bateria inchada
+- **Checklist por sintoma** (não carrega, carrega lento, desliga ao
+  tirar da tomada, bateria não segura, conector esquenta, LED
+  piscando) salvo por placa e **registro de medições** com
+  **relatório TXT**
+- Lógica pura em `js/charge.js` com `test/charge.test.js`
+- Versão desktop 25.30.0 (numeração menor: …, 25.28, 25.29, 25.30)
 
 ### v25.29 (teste de peça + osciloscópio)
 - **Janela nova Teste peça** (barra de ferramentas, menus e tecla
