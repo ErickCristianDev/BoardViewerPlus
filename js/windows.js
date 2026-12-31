@@ -56,6 +56,9 @@
     { id: 'firmware',  tab: 'firmware', icon: '💾', title: 'BIOS / firmware SPI',
       hint: 'Acha o chip de BIOS na placa, decodifica o código (capacidade/tensão 3,3×1,8 V), pinagem SOIC-8, analisa o dump .bin e checklist antes de regravar (F6)',
       width: 470, height: 660 },
+    { id: 'chips',     tab: 'chips',   icon: '🔎', title: 'Identificador de CI + retrabalho',
+      hint: 'Código do corpo do CI (PWM primário, charger, EC, LDO, MOSFET…): função, alimentação e o que medir; CIs reconhecidos nesta placa; perfil de retrabalho SMD/BGA, esfera pelo passo e checklist de troca (F5)',
+      width: 470, height: 660 },
     { id: 'inspector', tab: null,      icon: '▦', title: 'Inspetor — ficha, volts e pinos',
       hint: 'Ficha técnica, volts esperados e tabela Pin | Netname da seleção (I)',
       width: 360, height: 560 }

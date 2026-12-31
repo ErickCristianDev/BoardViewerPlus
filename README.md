@@ -15,6 +15,23 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
 
 ## ✨ Recursos
 
+- **🔎 Identificador de CI + retrabalho SMD/BGA (v25.27)**: janela
+  própria na barra (**CI / Retrab.**, tecla `F5`) p/ as duas perguntas
+  da troca de CI — **que CI é esse pelo código do corpo** (`RT8223`,
+  `BQ24780S`, `IT8586`, `AMS1117-3.3`, `AON6414`…: função — PWM
+  primário, charger, EC/KBC, LDO, buck, MOSFET, codec, LAN, SuperIO,
+  EEPROM 24C com capacidade — fabricante provável, alimentação típica
+  e **o que medir** em cada função; flash SPI aponta p/ a janela BIOS)
+  e **como trocar sem cozinhar a placa** (**perfil de retrabalho** por
+  tipo de peça e liga — sem chumbo/com chumbo/baixa fusão: pré-aquecer,
+  soak, pico, permanência e resfriamento — **esfera BGA pelo passo**,
+  passo a passo e **checklist de troca salvo por placa**). Junto, a
+  **varredura dos CIs reconhecidos nesta placa** (código no valor +
+  pistas pelas redes ACDET/ACOK/KBC/LX…), clique p/ ver na placa.
+  Funciona também sem placa aberta. Código de corpo é pista, não
+  datasheet; perfil é ponto de partida p/ estação calibrada com
+  termopar. Lógica pura em `js/chips.js`
+
 - **💾 BIOS / firmware SPI (v25.26)**: janela própria na barra
   (**BIOS**, tecla `F6`) p/ o serviço de BIOS sem o erro caro —
   o app **acha o(s) chip(s) de firmware nesta placa** (código no
@@ -863,6 +880,7 @@ BoardViewerPlus/
 ├── js/thermal.js        # foto térmica sobreposta + pontos quentes
 ├── js/workshop.js       # oficina: estoque/doadoras + histórico de trocas
 ├── js/firmware.js       # BIOS/firmware SPI: chip, código, dump e checklist
+├── js/chips.js          # identificador de CI pelo código + retrabalho SMD/BGA
 ├── js/vendor/pdfjs/    # pdf.js da Mozilla embutido local (Apache-2.0, build legacy)
 ├── examples/           # exemplos .brd, .bvr, .cad, .kicad_pcb, EAGLE, .ipc e .pos
 ├── desktop/            # executável desktop (Electron + electron-builder)
@@ -892,10 +910,42 @@ BoardViewerPlus/
 ├── test/schematic.test.js # testes da busca/sincronização com o esquema
 ├── test/thermal.test.js # testes da foto térmica/pontos quentes
 ├── test/workshop.test.js # testes da oficina (estoque/doadoras/trocas)
-└── test/firmware.test.js # testes da BIOS/firmware SPI (chip/código/dump)
+├── test/firmware.test.js # testes da BIOS/firmware SPI (chip/código/dump)
+└── test/chips.test.js   # testes do identificador de CI/retrabalho
 ```
 
 ## 📝 Changelog
+
+### v25.27 (identificador de CI + retrabalho SMD/BGA)
+- **Janela nova CI / Retrab.** (barra de ferramentas, menus e tecla
+  `F5`), no mesmo padrão das outras janelas próprias; funciona
+  também sem placa aberta
+- **Identificar pelo código do corpo**: base de famílias comuns em
+  notebook/desktop — PWM primário (`TPS51125`, `RT8223`, `ISL6237`…),
+  PWM de CPU, charger (`BQ24780S`…), EC/KBC (`IT8586`, `KB9022`…),
+  SuperIO, LDO (com a tensão do `1117-3.3` decodificada), buck,
+  MOSFET pelo prefixo (`AON`/`AOP`/`FDMS`…), codec de áudio, LAN,
+  USB-C PD, EEPROM `24Cxx` com capacidade em bytes, opamp/comparador/
+  555/74xx — com fabricante provável, alimentação típica e **o que
+  medir** por função. Flash SPI é reconhecida e aponta p/ a janela
+  BIOS (F6). Código desconhecido não ganha chute
+- **CIs reconhecidos nesta placa**: varredura pelo código no valor do
+  arquivo + pistas pelas redes (ACDET/ACOK/BATDRV = charger,
+  KBC/EC/LID = EC, LX/BOOT/PGOOD/ALW = PWM, CC/VBUS = USB-C PD),
+  com clique p/ ver na placa e atalho p/ "o que medir" da peça
+- **Retrabalho SMD/BGA**: perfil por tipo de peça (CI pequeno, CI
+  grande, BGA, conector) e liga (sem chumbo SAC305, com chumbo,
+  baixa fusão) — pré-aquecimento, soak, pico calculado da fusão +
+  margem, permanência acima da fusão e resfriamento —, **esfera BGA
+  pelo passo** (0,35–1,27 mm), passo a passo da troca e avisos
+  (termopar, empenamento, contaminação da baixa fusão)
+- **Checklist de troca salvo por placa** (foto/pino 1, código e
+  substituto de datasheet, curto antes/depois, vizinhos protegidos,
+  pads conferidos, energizar com limite de corrente) + **relatório
+  em TXT**
+- Lógica pura em `js/chips.js` com `test/chips.test.js`
+  (35 verificações)
+- Versão desktop 25.27.0 (numeração menor: …, 25.25, 25.26, 25.27)
 
 ### v25.26 (BIOS / firmware SPI)
 - **Janela nova BIOS** (barra de ferramentas, menus e tecla

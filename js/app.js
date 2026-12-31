@@ -49,7 +49,8 @@
     thermal: { img: null, photoName: '', marking: false, spots: [],
                key: '', cfg: null }, // foto térmica sobreposta (v25.24)
     workshop: { stock: [], history: [], key: '' }, // oficina (v25.25)
-    firmware: { code: '', dump: null, dumpName: '', checks: {}, key: '' } // BIOS SPI (v25.26)
+    firmware: { code: '', dump: null, dumpName: '', checks: {}, key: '' }, // BIOS SPI (v25.26)
+    chips: { code: '', kind: 'ci-pequeno', alloy: 'sem-chumbo', pitch: '', checks: {}, key: '' } // CI + retrabalho (v25.27)
   };
 
 
@@ -6231,6 +6232,176 @@
     });
   }
 
+
+  /* ---------- identificador de CI + retrabalho (v25.27) ---------- */
+  function saveChipsChecks() {
+    if (!state.chips.key) return;
+    try { localStorage.setItem(state.chips.key,
+      JSON.stringify(state.chips.checks)); } catch (e) {}
+  }
+  function renderChipsList(ul, q) {
+    ul.innerHTML = '';
+    var C = window.BoardChips, ch = state.chips;
+    var head = document.createElement('li');
+    head.className = 'compat-head';
+    if (!C) {
+      head.innerHTML = '<p class="power-hint">Identificador de CI indisponível nesta cópia do app.</p>';
+      ul.appendChild(head); return;
+    }
+    var found = state.board ? C.scanBoard(state.board) : [];
+    var manual = ch.code ? C.identify(ch.code) : null;
+    var profile = C.reworkProfile(ch.kind, ch.alloy);
+    var ball = ch.pitch ? C.ballForPitch(ch.pitch) : null;
+    var prog = C.checklistProgress(ch.checks);
+    function opts(map, cur) {
+      return Object.keys(map).map(function (id) {
+        return '<option value="' + id + '"' + (id === cur ? ' selected' : '') +
+          '>' + esc(map[id].label) + '</option>';
+      }).join('');
+    }
+    head.innerHTML =
+      '<strong>🔎 Identificador de CI + retrabalho SMD/BGA</strong>' +
+      '<p class="power-hint">Digite o <strong>código impresso no corpo</strong> ' +
+      '(PWM primário, charger, EC, LDO, MOSFET…) p/ saber <strong>o que ele faz, ' +
+      'a alimentação típica e o que medir</strong>. Abaixo, os <strong>CIs ' +
+      'reconhecidos nesta placa</strong> e o <strong>perfil de retrabalho</strong> ' +
+      'p/ trocar sem cozinhar a placa. Código de corpo é pista: datasheet manda.</p>' +
+      '<div class="diag-form">' +
+        '<label class="diag-field"><span>Código do CI</span>' +
+          '<input type="text" id="chipCode" value="' + esc(ch.code) + '" ' +
+          'placeholder="ex.: RT8223, BQ24780S, IT8586, AMS1117-3.3, AON6414"></label>' +
+      '</div>' +
+      '<div class="compat-actions">' +
+        '<button type="button" class="btn" id="chipIdentify">Identificar</button>' +
+        '<button type="button" class="btn" id="chipExport">⬇ Relatório (.txt)</button>' +
+      '</div>' +
+      (ch.code
+        ? (manual
+          ? '<p class="power-hint"><strong>' + esc(manual.code) + '</strong> · ' +
+            esc(manual.maker) + ' · <strong>' + esc(manual.name) + '</strong>' +
+            '<br>Alimentação típica: ' + esc(manual.supply) +
+            (manual.extra ? ' · ' + esc(manual.extra) : '') + '</p>' +
+            '<p class="power-hint"><strong>O que medir:</strong></p>' +
+            manual.measure.map(function (m) {
+              return '<p class="power-hint">• ' + esc(m) + '</p>'; }).join('') +
+            manual.warnings.map(function (w) {
+              return '<p class="power-hint">⚠️ ' + esc(w) + '</p>'; }).join('')
+          : '<p class="power-hint">⚠️ Não reconheci esse código na base — confira ' +
+            'a leitura do corpo (letra × número, 0 × O, 1 × I) e procure o datasheet ' +
+            'pelo código completo. Se for flash SPI, a janela BIOS (F6) decodifica.</p>')
+        : '') +
+      '<p class="power-hint"><strong>Retrabalho — perfil de partida</strong></p>' +
+      '<div class="diag-form">' +
+        '<label class="diag-field"><span>Tipo de peça</span>' +
+          '<select id="chipKind">' + opts(C.PART_KINDS, ch.kind) + '</select></label>' +
+        '<label class="diag-field"><span>Liga da solda</span>' +
+          '<select id="chipAlloy">' + opts(C.ALLOYS, ch.alloy) + '</select></label>' +
+        '<label class="diag-field"><span>Passo BGA (mm, opcional)</span>' +
+          '<input type="text" id="chipPitch" value="' + esc(ch.pitch) + '" ' +
+          'placeholder="ex.: 0,65"></label>' +
+      '</div>' +
+      '<p class="power-hint">• ' + esc(profile.preheat) +
+      '<br>• ' + esc(profile.soak) +
+      '<br>• <strong>' + esc(profile.peakLabel) + '</strong>' +
+      '<br>• ' + esc(profile.dwell) +
+      '<br>• ' + esc(profile.cool) +
+      (ball ? '<br>• Esfera BGA: <strong>' + esc(ball.label) + '</strong>' : '') +
+      '</p>' +
+      profile.warnings.map(function (w) {
+        return '<p class="power-hint">⚠️ ' + esc(w) + '</p>'; }).join('') +
+      '<details><summary>Passo a passo da troca</summary>' +
+        profile.steps.map(function (s, i) {
+          return '<p class="power-hint">' + (i + 1) + '. ' + esc(s) + '</p>';
+        }).join('') +
+      '</details>' +
+      '<p class="power-hint"><strong>Checklist de troca: ' +
+        prog.done + '/' + prog.total + '</strong>' +
+        (prog.ready ? ' ✅ completo' : ' — não energize com item faltando') + '</p>' +
+      C.CHECKLIST.map(function (c) {
+        return '<label class="check" style="display:block">' +
+          '<input type="checkbox" class="chip-check" data-id="' + c.id + '"' +
+          (ch.checks[c.id] ? ' checked' : '') + '> ' + esc(c.label) + '</label>';
+      }).join('');
+    ul.appendChild(head);
+
+    function applyForm() {
+      ch.code = head.querySelector('#chipCode').value.trim();
+      ch.kind = head.querySelector('#chipKind').value;
+      ch.alloy = head.querySelector('#chipAlloy').value;
+      ch.pitch = head.querySelector('#chipPitch').value.trim();
+      renderList();
+    }
+    head.querySelector('#chipIdentify').addEventListener('click', applyForm);
+    head.querySelector('#chipCode').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') applyForm();
+    });
+    head.querySelector('#chipKind').addEventListener('change', applyForm);
+    head.querySelector('#chipAlloy').addEventListener('change', applyForm);
+    head.querySelector('#chipPitch').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') applyForm();
+    });
+    head.querySelector('#chipExport').addEventListener('click', function () {
+      downloadText('ci-retrabalho-' + (state.fileName || 'placa').replace(/[^\w.-]+/g, '_') + '.txt',
+        C.report(state.fileName, found, manual, profile, ball,
+          ch.checks, new Date().toLocaleString('pt-BR')),
+        'text/plain;charset=utf-8');
+    });
+    head.querySelectorAll('.chip-check').forEach(function (box) {
+      box.addEventListener('change', function () {
+        ch.checks[box.getAttribute('data-id')] = box.checked;
+        ch.checks = C.sanitizeChecks(ch.checks);
+        saveChipsChecks(); renderList();
+      });
+    });
+
+    if (!state.board) {
+      var li0 = document.createElement('li');
+      li0.className = 'compat-head';
+      li0.innerHTML = '<p class="power-hint">Abra uma placa p/ eu listar os CIs ' +
+        'reconhecidos nela (código no valor + pistas pelas redes).</p>';
+      ul.appendChild(li0);
+      return;
+    }
+    if (!found.length) {
+      var li1 = document.createElement('li');
+      li1.className = 'compat-head';
+      li1.innerHTML = '<p class="power-hint">Nenhum CI reconhecido pelo código/redes ' +
+        'deste arquivo (muitos boardviews não trazem o código da peça). Digite o ' +
+        'código do corpo acima p/ identificar.</p>';
+      ul.appendChild(li1);
+      return;
+    }
+    var title = document.createElement('li');
+    title.className = 'compat-head';
+    title.innerHTML = '<strong>CIs reconhecidos nesta placa (' + found.length + ')</strong>';
+    ul.appendChild(title);
+    found.forEach(function (f) {
+      var li = document.createElement('li');
+      li.className = 'compat-head';
+      li.innerHTML = '<strong>🔎 ' + esc(f.name) + '</strong> ' +
+        '<span class="meta">' + esc(f.value) + ' · ' + f.pinCount + ' pinos · ' +
+        esc(f.side) + '</span>' +
+        (f.info ? '<br><span class="meta"><strong>' + esc(f.info.name) +
+          '</strong> (' + esc(f.info.maker) + ') · ' + esc(f.info.supply) +
+          (f.info.extra ? ' · ' + esc(f.info.extra) : '') + '</span>' : '') +
+        f.hints.map(function (h) {
+          return '<br><span class="meta">• pista: ' + esc(h) + '</span>'; }).join('') +
+        '<div class="compat-actions">' +
+          '<button type="button" class="btn chip-goto">◎ Ver na placa</button>' +
+          (f.info ? '<button type="button" class="btn chip-use">O que medir em ' +
+            esc(f.info.code) + '</button>' : '') +
+        '</div>';
+      li.querySelector('.chip-goto').addEventListener('click', function () {
+        selectPart(f.index, true);
+      });
+      var use = li.querySelector('.chip-use');
+      if (use) use.addEventListener('click', function () {
+        ch.code = f.info.code; renderList();
+      });
+      ul.appendChild(li);
+    });
+  }
+
   function renderList() {
     var ul = $('itemList'), b = state.board;
     $('partCount').textContent = b ? '(' + b.parts.length + ')' : '';
@@ -6247,7 +6418,7 @@
   function renderListInto(ul, tab, qRaw) {
     var b = state.board;
     if (!ul) return;
-    if (!b && tab !== 'compat' && tab !== 'toolbox' && tab !== 'workshop' && tab !== 'firmware') { ul.innerHTML = ''; return; }
+    if (!b && tab !== 'compat' && tab !== 'toolbox' && tab !== 'workshop' && tab !== 'firmware' && tab !== 'chips') { ul.innerHTML = ''; return; }
     var q = String(qRaw || '').trim().toLowerCase();
     if (tab === 'power') { renderPowerList(ul, q); return; }
     if (tab === 'notes') { renderNotesList(ul, q); return; }
@@ -6262,6 +6433,7 @@
     if (tab === 'thermal') { renderThermalList(ul, q); return; }
     if (tab === 'workshop') { renderWorkshopList(ul, q); return; }
     if (tab === 'firmware') { renderFirmwareList(ul, q); return; }
+    if (tab === 'chips') { renderChipsList(ul, q); return; }
     var items = tab !== 'nets'
       ? b.parts.map(function (p, i) {
           return { label: p.name, cat: window.BoardAudit ? window.BoardAudit.classifyPart(p.name) : 'other',
@@ -6485,6 +6657,13 @@
         ? window.BoardFirmware.sanitizeChecks(
             localStorage.getItem(state.firmware.key)) : {};
     } catch (e) { state.firmware.checks = {}; }
+    state.chips.key = state.notesKey.replace('boardviewerplus.notes.',
+      'boardviewerplus.chips.checks.');
+    try {
+      state.chips.checks = window.BoardChips
+        ? window.BoardChips.sanitizeChecks(
+            localStorage.getItem(state.chips.key)) : {};
+    } catch (e) { state.chips.checks = {}; }
     state.routeKey = state.notesKey.replace('boardviewerplus.notes.',
       'boardviewerplus.routehistory.');
     try {
@@ -7053,6 +7232,8 @@
             ? ' · ' + state.workshop.history.length + ' trocas' : '') + ')' : '',
       firmware: b && window.BoardFirmware
         ? '(' + window.BoardFirmware.findChips(b).length + ' chip(s))' : '',
+      chips: b && window.BoardChips
+        ? '(' + window.BoardChips.scanBoard(b).length + ' CI(s))' : '',
       audit: ''
     };
     if (b) {
@@ -7550,6 +7731,7 @@
       case 'f8': e.preventDefault(); setTab('thermal'); break;
       case 'f7': e.preventDefault(); setTab('workshop'); break;
       case 'f6': e.preventDefault(); setTab('firmware'); break;
+      case 'f5': e.preventDefault(); setTab('chips'); break;
       case ',': if (window.__openPrefs) window.__openPrefs(); break;
       case 'x': case 'home': case '0': fit(); break;
       case '/': e.preventDefault(); focusSearch(); break;
