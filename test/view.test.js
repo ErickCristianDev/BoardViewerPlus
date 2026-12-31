@@ -93,7 +93,7 @@ assert.strictEqual(V.componentKind({ name: 'LED1' }, 2), 'led');
 assert.strictEqual(V.componentKind({ name: 'PL3' }, 2), 'inductor');
 assert.strictEqual(V.componentKind({ name: 'PU4' }, 8), 'ic');
 assert.strictEqual(V.componentKind({ name: 'U1' }, 36), 'ic');
-assert.strictEqual(V.componentKind({ name: 'PQ9' }, 3), 'transistor');
+assert.strictEqual(V.componentKind({ name: 'PQ9' }, 3), 'mosfet');
 assert.strictEqual(V.componentKind({ name: 'CN2' }, 12), 'connector');
 assert.strictEqual(V.componentKind({ name: 'JDC1' }, 3), 'connector');
 assert.strictEqual(V.componentKind({ name: 'Y1' }, 2), 'crystal');

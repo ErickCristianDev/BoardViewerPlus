@@ -53,6 +53,13 @@
     var i = MODES.indexOf(sanitizeMode(mode));
     return MODES[(i + 1) % MODES.length];
   }
+  /* Botão Esquema da barra: aberto (dividida ou só esquema) fecha
+   * p/ só a placa — mesmo sem arquivo carregado. Antes, sem
+   * arquivo ele sempre reabria o seletor e a janela "não fechava"
+   * pelo botão (bug reportado pelo Erick, v25.21). */
+  function toggleMode(mode) {
+    return sanitizeMode(mode) === 'board' ? 'split' : 'board';
+  }
   /* Fração da placa na tela dividida (%), sem espremer nenhum lado. */
   function clampSplit(pct) {
     pct = parseFloat(pct);
@@ -303,7 +310,8 @@
   var api = {
     SCHEMATIC_EXTS: SCHEMATIC_EXTS, MODES: MODES,
     extOf: extOf, isSchematicName: isSchematicName, isPdfName: isPdfName,
-    sanitizeMode: sanitizeMode, nextMode: nextMode, clampSplit: clampSplit,
+    sanitizeMode: sanitizeMode, nextMode: nextMode, toggleMode: toggleMode,
+    clampSplit: clampSplit,
     fitScale: fitScale, clampScale: clampScale, stepIndex: stepIndex,
     normalizeText: normalizeText, queryVariants: queryVariants,
     itemRect: itemRect, matchIndexes: matchIndexes,
@@ -332,7 +340,8 @@
       pagesText: {},       // page -> [{str,x,y,w,h}]
       indexed: 0, indexing: false, hasText: null,
       query: '', hits: [], hitIdx: -1, syncLabel: '',
-      loadToken: 0, renderTask: null, pdfjs: null, img: null
+      loadToken: 0, renderTask: null, pdfjs: null, img: null,
+      renderedPage: 0, renderedKey: '', renderPromise: null, hlSig: ''
     };
     try {
       var saved = JSON.parse(localStorage.getItem(PREF_KEY) || 'null');
@@ -445,8 +454,9 @@
       if (anchor && anchor.nextSibling) toolbar.insertBefore(toolBtn, anchor.nextSibling);
       else toolbar.appendChild(toolBtn);
       toolBtn.addEventListener('click', function () {
-        if (!st.kind) { setMode('split'); openPicker(); }
-        else setMode(st.mode === 'board' ? 'split' : 'board');
+        var next = S.toggleMode(st.mode);
+        setMode(next);
+        if (next === 'split' && !st.kind) openPicker();
       });
     })();
 
@@ -700,6 +710,18 @@
       if (!st.doc || !st._page || st.mode === 'board') return Promise.resolve();
       var page = st._page, scale = st.scale, token = st.loadToken;
       var dpr = Math.min(2, window.devicePixelRatio || 1);
+      // Anti-piscar (v25.21): redesenhar a mesma página na mesma
+      // escala apagava o canvas (canvas.width= limpa) e o PDF
+      // voltava em branco por um instante — a cada resize/sync.
+      var renderKey = token + '|' + st.page + '|' + scale.toFixed(4) +
+        '|' + dpr;
+      if (renderKey === st.renderedKey && st.renderedPage === st.page) {
+        layoutPage();
+        return Promise.resolve();
+      }
+      if (renderKey === st._renderingKey && st.renderPromise)
+        return st.renderPromise;
+      st._renderingKey = renderKey;
       var vp = page.getViewport({ scale: scale * dpr });
       // teto de pixels: página gigante em zoom alto não trava a máquina
       var maxPx = 9000;
@@ -707,8 +729,10 @@
         var f = maxPx / Math.max(vp.width, vp.height);
         vp = page.getViewport({ scale: scale * dpr * f });
       }
-      canvas.width = Math.max(1, Math.floor(vp.width));
-      canvas.height = Math.max(1, Math.floor(vp.height));
+      var cw = Math.max(1, Math.floor(vp.width));
+      var ch = Math.max(1, Math.floor(vp.height));
+      if (canvas.width !== cw) canvas.width = cw;
+      if (canvas.height !== ch) canvas.height = ch;
       canvas.style.width = (st.pageW * scale) + 'px';
       canvas.style.height = (st.pageH * scale) + 'px';
       wrap.style.width = (st.pageW * scale) + 'px';
@@ -716,14 +740,18 @@
       if (st.renderTask) { try { st.renderTask.cancel(); } catch (e) {} }
       var task = page.render({ canvasContext: canvas.getContext('2d'), viewport: vp });
       st.renderTask = task;
-      return task.promise.then(function () {
+      st.renderPromise = task.promise.then(function () {
         if (token !== st.loadToken) return;
         st.renderedScale = scale;
+        st.renderedPage = st.page;
+        st.renderedKey = renderKey;
         layoutPage();
       }).catch(function (e) {
+        if (st._renderingKey === renderKey) st._renderingKey = '';
         if (e && e.name !== 'RenderingCancelledException' && token === st.loadToken)
           status('Erro ao desenhar a página ' + st.page + ': ' + e.message);
       });
+      return st.renderPromise;
     }
     function scheduleRender() {
       clearTimeout(renderTimer);
@@ -871,8 +899,16 @@
 
     /* ----- busca e sincronização ----- */
     function drawHighlights() {
+      // layoutPage chama isto a cada resize/arrastar: sem cache os
+      // destaques eram recriados e piscavam junto (v25.21).
+      var sig = st.page + '|' + st.hitIdx + '|' +
+        (st.renderedScale || st.scale) + '|' + st.hits.length + '|' +
+        (st.hits[st.hitIdx] ? st.hits[st.hitIdx].x + ',' +
+          st.hits[st.hitIdx].y : '');
+      if (sig === st.hlSig && highlights.childNodes.length) return;
+      st.hlSig = sig;
       highlights.innerHTML = '';
-      if (!st.hits.length) return;
+      if (!st.hits.length) { st.hlSig = ''; return; }
       var scale = st.renderedScale || st.scale;
       st.hits.forEach(function (hit, i) {
         if (hit.page !== st.page) return;
@@ -965,7 +1001,13 @@
     /* Seleção na placa -> esquema. Só age com o painel visível e
      * "seguir seleção" ligado; guarda o rótulo p/ quando abrir. */
     function syncToLabel(label, force) {
-      st.syncLabel = String(label || '');
+      var nextLabel = String(label || '');
+      // mesma seleção de novo (clique repetido/re-render da lista):
+      // não re-centraliza nem re-renderiza o PDF (piscava, v25.21)
+      if (!force && nextLabel && nextLabel === st.syncLabel &&
+          st.query === nextLabel && st.mode !== 'board' && st.kind)
+        return;
+      st.syncLabel = nextLabel;
       if (!st.syncLabel) {
         st.hits = []; st.hitIdx = -1; st.query = '';
         updateCount(); drawHighlights();
@@ -991,6 +1033,7 @@
 
     /* Tecla E alterna placa/dividida/esquema; Shift+E abre o PDF. */
     document.addEventListener('keydown', function (e) {
+      if (e.repeat) return; // segurar E não fica alternando/piscando
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       var tag = (e.target && e.target.tagName || '').toLowerCase();
       if (tag === 'input' || tag === 'textarea' || tag === 'select' ||

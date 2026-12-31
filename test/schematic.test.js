@@ -18,6 +18,11 @@ assert.strictEqual(S.sanitizeMode('nada'), 'board');
 assert.strictEqual(S.nextMode('board'), 'split');
 assert.strictEqual(S.nextMode('split'), 'schematic');
 assert.strictEqual(S.nextMode('schematic'), 'board');
+// botão Esquema: aberto fecha mesmo sem arquivo (bug do Erick)
+assert.strictEqual(S.toggleMode('board'), 'split');
+assert.strictEqual(S.toggleMode('split'), 'board');
+assert.strictEqual(S.toggleMode('schematic'), 'board');
+assert.strictEqual(S.toggleMode('nada'), 'split');
 assert.strictEqual(S.clampSplit(50), 50);
 assert.strictEqual(S.clampSplit(2), 20);
 assert.strictEqual(S.clampSplit(99), 80);

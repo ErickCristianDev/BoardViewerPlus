@@ -99,24 +99,117 @@
    * serve p/ reconhecer a peça na bancada (resistor com terminais nas
    * pontas, CI com pino 1, conector com contatos…), não p/ afirmar
    * polaridade ou função de pino que o arquivo não diz. */
+  function partHint(part) {
+    return [part && part.value, part && part.type, part && part.package,
+      part && part.desc, part && part.description].join(' ').toUpperCase();
+  }
+  /* Variedade realista (v25.22, pedido do Erick): MOSFET de verdade,
+   * capacitor eletrolítico redondo, tântalo, shunt, SOT-23 etc.
+   * Continua inferência de DESENHO por prefixo + valor/pacote do
+   * arquivo + nº de pinos — não afirma dado elétrico que o arquivo
+   * não traz (polaridade/papel de pino só com pista, ver abaixo). */
   function componentKind(part, pinCount) {
     var name = String(part && part.name || '').trim().toUpperCase();
     var n = pinCount == null ? -1 : pinCount;
+    var hint = partHint(part);
     if (/^(LED|D|PD|ZD|TVS)\d/.test(name)) return /^LED/.test(name) ? 'led' : 'diode';
-    if (/^(EC|TC|PC|C)\d/.test(name)) return 'capacitor';
-    if (/^(PR|RN|RP|R)\d/.test(name)) return n > 2 ? 'ic' : 'resistor';
+    if (/^EC\d/.test(name)) return 'electrolytic';
+    if (/^TC\d/.test(name)) return 'tantalum';
+    if (/^(PC|C)\d/.test(name)) {
+      if (/(TANTAL|TÂNTAL)/.test(hint)) return 'tantalum';
+      if (/(ELETROL|ELECTROL|ALUMIN|RADIAL|POLYMER|POLÍMERO|CAN\b|V-CHIP|SMD\s*ELEC)/.test(hint))
+        return 'electrolytic';
+      return 'capacitor';
+    }
+    if (/^(PR|RN|RP|R)\d/.test(name)) {
+      if (n <= 2 && isShuntValue(part)) return 'shunt';
+      return n > 2 ? 'ic' : 'resistor';
+    }
     if (/^(PL|FB|FL|L)\d/.test(name)) return 'inductor';
     if (/^(PU|UE|UB|IC|U)\d/.test(name)) return 'ic';
-    if (/^(PQ|Q|TR|T)\d/.test(name)) return 'transistor';
+    if (/^PQ\d/.test(name)) return 'mosfet'; // convenção de notebook: PQ = FET de potência
+    if (/^(Q|TR|T)\d/.test(name)) {
+      if (/(MOSFET|\bFET\b|P-CH|N-CH|PCH|NCH|SO-?8|SOP-?8|DFN|POWERPAK|DPAK|TO-?220|TO-?252)/.test(hint))
+        return 'mosfet';
+      if (n === 8 || n === 5) return 'mosfet'; // SO-8 / DFN com pad exposto
+      return 'transistor';
+    }
     if (/^(J[A-Z]*|PJ|CN|CON|USB|DC|BAT)\d/.test(name) || /^(CN|CON|USB)/.test(name))
       return 'connector';
     if (/^(XTAL|OSC|Y|X)\d/.test(name)) return n > 4 ? 'connector' : 'crystal';
-    if (/^(PF|F|PTC|NTC|MOV)\d/.test(name)) return 'fuse';
+    if (/^MOV\d/.test(name)) return 'mov';
+    if (/^(PF|F|PTC|NTC)\d/.test(name)) return 'fuse';
     if (/^(SW|BTN|K|S)\d/.test(name)) return 'switch';
     if (/^(TP|TST|MH|H)\d/.test(name)) return 'testpoint';
     if (n === 2) return 'generic2';
     if (n >= 3) return 'ic';
     return 'generic';
+  }
+  /* Shunt de medição de corrente: valor em mili-ohm / centi-ohm no
+   * arquivo (5mR, 10mΩ, R005, 0.01R). Resistor comum de 0 Ω é jumper,
+   * não shunt; sem valor, PR continua resistor. */
+  function isShuntValue(part) {
+    var v = String(part && part.value || '').trim().toUpperCase()
+      .replace(/[µμ]/g, 'U').replace(/Ω/g, 'R');
+    if (!v) return false;
+    if (/^\d+(?:[.,]\d+)?\s*M(?:R|OHM)?$/.test(v)) return true; // 5mR, 10m
+    var m = v.match(/^R(\d{2,})$/) || v.match(/^0[.,](\d+)\s*R?$/);
+    if (m) {
+      var ohms = parseFloat('0.' + m[1]);
+      return ohms > 0 && ohms <= 0.05;
+    }
+    return /(SHUNT|SENSE\s*RES|CURRENT\s*SENSE)/.test(partHint(part));
+  }
+  /* Encapsulamento do MOSFET p/ desenho: pista do pacote/valor manda;
+   * sem pista, nº de pinos + proporção da caixa (aspect = lado maior /
+   * lado menor na tela ou no mundo, tanto faz — é adimensional).
+   * 8 pinos = SO-8; 9 = DFN/PowerPAK com pad de dreno; 3 pinos com
+   * caixa comprida = DPAK/TO-220 (aba metálica numa ponta). */
+  function mosfetPackage(part, pinCount, aspect) {
+    var hint = partHint(part);
+    if (/TO-?220/.test(hint)) return 'to220';
+    if (/(DPAK|TO-?252|TO-?263|D2PAK)/.test(hint)) return 'dpak';
+    if (/(POWERPAK|DFN|QFN|PDFN|LFPAK|SO-?8\s*FL|FLAT)/.test(hint)) return 'powerpak';
+    if (/(SO-?8|SOP-?8|SOIC-?8)/.test(hint)) return 'so8';
+    if (/(SOT-?223)/.test(hint)) return 'sot223';
+    if (/(SOT-?23|SOT-?323|SOT-?523|SC-?70)/.test(hint)) return 'sot23';
+    var n = pinCount == null ? -1 : pinCount;
+    if (n >= 9) return 'powerpak';
+    if (n === 8) return 'so8';
+    if (n >= 5) return 'powerpak';
+    if (n === 4) return 'dpak';
+    if (n === 3) return aspect && aspect >= 1.25 ? 'dpak' : 'sot23';
+    return 'generic';
+  }
+  /* Papel do pino do MOSFET só quando o arquivo diz: nome do pino
+   * (G/S/D, GATE/SOURCE/DRAIN) ou rede inequívoca (UGATE/LGATE =
+   * gate; PHASE/SW_NODE = nó dreno-source da fase). Sem pista,
+   * null — nada de chutar pinout de SO-8 (dual FET difere). */
+  function mosfetPinRole(pin) {
+    if (!pin) return null;
+    var nm = String(pin.name == null ? '' : pin.name).trim().toUpperCase();
+    if (/^(G|GATE)$/.test(nm)) return 'G';
+    if (/^(S|SOURCE|SRC)$/.test(nm)) return 'S';
+    if (/^(D|DRAIN|DRN)$/.test(nm)) return 'D';
+    var net = String(pin.net || '').toUpperCase();
+    if (/(^|_)(U?GATE|L?GATE|GATE_DRV|DRV_G)(_|$)/.test(net) ||
+        /_GATE$/.test(net)) return 'G';
+    if (/(^|_)(PHASE|SW_NODE|LX_NODE)(_|$)/.test(net)) return 'D/S';
+    return null;
+  }
+  /* Indutor: toroidal (anel com enrolamento) quando a caixa é
+   * quase quadrada e grande em relação aos pinos — bobina de fonte
+   * de desktop; PL de notebook costuma ser moldado quadrado com
+   * marca no topo; FB é ferrite bead tamanho chip. aspect =
+   * maior/menor; pinSepRatio = distância entre pinos / lado maior. */
+  function inductorStyle(part, aspect, pinSepRatio) {
+    var name = String(part && part.name || '').trim().toUpperCase();
+    if (/^FB\d/.test(name)) return 'bead';
+    var hint = partHint(part);
+    if (/(TOROID|TOROIDE|TORÓIDE|RING\s*CORE)/.test(hint)) return 'toroidal';
+    if (aspect && aspect <= 1.35 && pinSepRatio != null && pinSepRatio <= 0.62)
+      return 'toroidal';
+    return 'molded';
   }
 
   /* Polaridade só quando há pista no próprio arquivo: prefixo de
@@ -124,12 +217,13 @@
    * eletrolítico/tântalo/polarizado. Capacitor cerâmico comum (C)
    * não ganha marca inventada. */
   function isPolarizedCap(part) {
-    if (!part || componentKind(part, 2) !== 'capacitor') return false;
+    if (!part) return false;
+    var kind = componentKind(part, 2);
+    if (kind === 'electrolytic' || kind === 'tantalum') return true;
+    if (kind !== 'capacitor') return false;
     var name = String(part.name || '').trim().toUpperCase();
-    if (/^(EC|TC|PC)\d/.test(name)) return true;
-    var hint = [part.value, part.type, part.package, part.desc, part.description]
-      .join(' ').toUpperCase();
-    return /(ELETROL|ELECTROL|TANTAL|TÂNTAL|POLARIZ|POLARIZED|ALUMIN)/.test(hint);
+    if (/^PC\d/.test(name)) return true;
+    return /(POLARIZ|POLARIZED)/.test(partHint(part));
   }
 
   /* Nível de detalhe do corpo pelo tamanho na tela (LOD): longe,
@@ -208,6 +302,8 @@
     partBox: partBox, boxCorners: boxCorners, pointInBox: pointInBox,
     dragAngleDelta: dragAngleDelta, labelLayout: labelLayout,
     componentKind: componentKind, isPolarizedCap: isPolarizedCap,
+    isShuntValue: isShuntValue, mosfetPackage: mosfetPackage,
+    mosfetPinRole: mosfetPinRole, inductorStyle: inductorStyle,
     componentDetail: componentDetail, sanitizePartStyle: sanitizePartStyle
   };
 });

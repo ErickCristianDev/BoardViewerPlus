@@ -338,6 +338,41 @@
     twoPin('Y1', 3000, 6400, 'top', 'CLK_25M', 'GND', '25MHz');
     chip('U5', 1600, 6400, 1100, 800, 'top', 2, 4, function (n) { return ['VCORE', 'GND', '+1V8', 'EDP_TX', 'PWRGOOD', 'PLTRST#', 'HDMI_TX', 'GND'][n - 1]; });
     parts[parts.length - 1].value = 'GPU';
+    // v25.22: variedade realista na demo (MOSFET, eletrolítico
+    // redondo, tântalo, toroidal, SOT-23, shunt, fusível, MOV…)
+    function custom(name, x, y, w, h, side, value, pinList) {
+      var idx = parts.length;
+      parts.push({ name: name, side: side, type: 'SMD', value: value || '',
+        p1: { x: x, y: y }, p2: { x: x + w, y: y + h } });
+      pinList.forEach(function (p) {
+        pins.push({ x: x + p[0], y: y + p[1], net: p[2], side: side,
+          name: p[3], part: idx, radius: 80 });
+      });
+    }
+    custom('PQ1', 4650, 1450, 1150, 850, 'top', 'AON6414 SO-8', [
+      [180, 110, 'GND', 'S'], [440, 110, 'GND', 'S'], [700, 110, 'GND', 'S'],
+      [960, 110, 'UGATE', 'G'], [180, 740, 'PHASE', 'D'], [440, 740, 'PHASE', 'D'],
+      [700, 740, 'PHASE', 'D'], [960, 740, 'PHASE', 'D']]);
+    custom('PQ2', 4650, 2550, 1200, 800, 'top', 'DPAK', [
+      [160, 400, 'VIN_19V', 'D'], [1040, 180, 'UGATE', 'G'],
+      [1040, 400, 'PHASE', 'D'], [1040, 620, 'GND', 'S']]);
+    custom('EC1', 1250, 3350, 950, 950, 'top', '470uF/25V eletrolítico', [
+      [260, 475, '+12V', '+'], [690, 475, 'GND', '-']]);
+    twoPin('TC1', 2450, 3550, 'top', '+5V', 'GND', '47uF tantalum');
+    custom('PL2', 3450, 3300, 950, 950, 'top', '10uH toroidal', [
+      [300, 475, '+12V', '1'], [650, 475, '+5V', '2']]);
+    custom('Q2', 5950, 3450, 800, 700, 'top', 'SOT-23', [
+      [150, 150, 'GND', '1'], [150, 550, 'LED_CHG#', '2'],
+      [650, 350, '+3V3', '3']]);
+    twoPin('PR1', 7050, 3350, 'top', 'VIN_19V', 'PPBUS_G3H', '5mR');
+    twoPin('F1', 5950, 4400, 'top', 'VIN_19V', 'VIN_F', '3A');
+    custom('TP1', 950, 4800, 500, 500, 'top', '', [[250, 250, '+3V3', '1']]);
+    twoPin('D2', 2450, 4750, 'top', 'GND', '+12V', 'Schottky');
+    custom('MOV1', 3450, 4600, 800, 800, 'top', 'MOV 275V', [
+      [220, 400, 'VIN_19V', '1'], [580, 400, 'GND', '2']]);
+    custom('SW1', 4600, 4700, 700, 700, 'top', '', [
+      [120, 120, 'GND', '1'], [580, 120, 'PWRBTN#', '2'],
+      [120, 580, 'GND', '3'], [580, 580, 'PWRBTN#', '4']]);
     return {
       format: 'DEMO',
       outline: [{ x: 0, y: 0 }, { x: 10200, y: 0 }, { x: 10200, y: 7600 }, { x: 9200, y: 7600 },
@@ -1081,18 +1116,22 @@
     var metal = other ? '#5c6167' : '#c9ced6', metalEdge = other ? '#3c4046' : '#767d88';
     var bodyCols = {
       resistor: ['#2b2119', '#3d2f24'], capacitor: ['#8a653c', '#a67c4a'],
+      electrolytic: ['#1c2733', '#2a3949'], tantalum: ['#9a5208', '#c2711a'],
       diode: ['#17191d', '#262a31'], led: ['#8a5a1d', '#b07a2a'],
       inductor: ['#33302c', '#45403a'], ic: ['#1d2129', '#2b303c'],
-      transistor: ['#1d2129', '#2b303c'], connector: ['#262b33', '#343b46'],
+      mosfet: ['#191d24', '#272d38'], transistor: ['#1d2129', '#2b303c'],
+      shunt: ['#9aa1ab', '#bcc2cb'], mov: ['#1d4e89', '#2a68b0'],
+      connector: ['#262b33', '#343b46'],
       crystal: ['#aab1ba', '#c6ccd4'], fuse: ['#c9b489', '#ddc9a0'],
       switch: ['#262b33', '#343b46'], testpoint: ['#262b33', '#343b46'],
       generic2: ['#23272f', '#31363f'], generic: ['#23272f', '#31363f']
     }[kind] || ['#23272f', '#31363f'];
     if (kind === 'capacitor' && V.isPolarizedCap(part))
-      bodyCols = ['#9a5208', '#bc6a14']; // tântalo/eletrolítico SMD
+      bodyCols = ['#9a5208', '#bc6a14']; // polarizado SMD sem pista do tipo
     if (other) bodyCols = ['#2a2d31', '#35393f'];
     var lightBody = !other && (kind === 'capacitor' || kind === 'crystal' ||
-      kind === 'fuse' || kind === 'led');
+      kind === 'fuse' || kind === 'led' || kind === 'tantalum' ||
+      kind === 'shunt' || kind === 'electrolytic');
     out.labelColor = lightBody ? '#241708' : classic ? '#c8c8c8' : '#eef4fb';
     if (sel && !lightBody) out.labelColor = '#ffffff';
 
@@ -1121,9 +1160,128 @@
       if (detail > 1 && h > 12) // face superior levemente mais clara
         rect(cx, cy - h * 0.24, w * 0.94, h * 0.4, rad * 0.8, bodyCols[1], null);
     }
+    function circle(cx, cy, r, fill, stroke, lw) {
+      ctx.beginPath(); ctx.arc(cx, cy, Math.max(0.5, r), 0, 7);
+      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+      if (stroke) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = (lw || 1) * prefs.outlineWidth; ctx.stroke();
+      }
+    }
+    function leadsToPins(bw2, bh2, maxPins) {
+      if (detail <= 1 || !pins.length || pins.length > (maxPins || 96)) return;
+      ctx.strokeStyle = metalEdge;
+      ctx.lineWidth = Math.max(1.2, Math.min(4, W * 0.055));
+      ctx.lineCap = 'round';
+      pins.forEach(function (q) {
+        var ex = Math.max(-bw2 / 2, Math.min(bw2 / 2, q.x));
+        var ey = Math.max(-bh2 / 2, Math.min(bh2 / 2, q.y));
+        if (Math.hypot(q.x - ex, q.y - ey) < 2.5) return;
+        ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(q.x, q.y); ctx.stroke();
+        pad(q.x, q.y, Math.max(3, Math.min(11, L * 0.05)),
+          Math.max(3, Math.min(11, W * 0.09)));
+      });
+      ctx.lineCap = 'butt';
+    }
+    /* Capacitor eletrolítico redondo visto de cima (v25.22): lata
+     * cilíndrica com topo metálico, válvula de segurança riscada,
+     * faixa do negativo no lado do pino − e "+" no positivo.
+     * MOV é o disco azul primo dele, sem polaridade. */
+    if (kind === 'electrolytic' || kind === 'mov') {
+      pins.forEach(function (q) {
+        pad(q.x, q.y, Math.max(5, L * 0.2), Math.max(4, W * 0.34));
+      });
+      var rOut = Math.min(L, W) * 0.47;
+      circle(0, 0, rOut, bodyCols[0],
+        sel ? prefs.selColor : classic ? '#7a7a7a' : 'rgba(255,255,255,.3)',
+        sel ? 1.6 : 1.1);
+      if (kind === 'mov') {
+        if (detail > 1) {
+          circle(0, 0, rOut * 0.78, bodyCols[1], null);
+          ctx.strokeStyle = other ? 'rgba(255,255,255,.15)' : 'rgba(255,255,255,.4)';
+          ctx.lineWidth = Math.max(1, rOut * 0.05);
+          ctx.beginPath();
+          ctx.arc(0, 0, rOut * 0.55, Math.PI * 1.05, Math.PI * 1.55); ctx.stroke();
+        }
+        out.labelColor = other ? '#777' : '#eaf2fb';
+      } else {
+        // faixa do negativo: arco claro na manga, rumo ao pino −
+        var posP = pins.filter(function (q) {
+          return /^(\+|P|POS|ANODE|ANODO|ÂNODO|1)$/i.test(String(q.pin.name || ''));
+        })[0] || pins[0];
+        var negP = pins.filter(function (q) { return q !== posP; })[0];
+        if (detail > 1 && negP) {
+          var na = Math.atan2(negP.y, negP.x);
+          ctx.strokeStyle = other ? '#6b6f75' : '#d8dee6';
+          ctx.lineWidth = Math.max(2, rOut * 0.2);
+          ctx.beginPath();
+          ctx.arc(0, 0, rOut * 0.9, na - 0.62, na + 0.62); ctx.stroke();
+        }
+        circle(0, 0, rOut * 0.8, other ? '#565b62' : '#b9c0c9', metalEdge, 1);
+        if (detail > 1 && rOut > 13) {
+          // válvula riscada no topo (cruz/K) + brilho da lata
+          ctx.strokeStyle = other ? 'rgba(0,0,0,.3)' : 'rgba(70,78,88,.75)';
+          ctx.lineWidth = Math.max(1, rOut * 0.045);
+          ctx.beginPath();
+          ctx.moveTo(-rOut * 0.52, 0); ctx.lineTo(rOut * 0.52, 0);
+          ctx.moveTo(0, -rOut * 0.52); ctx.lineTo(0, rOut * 0.52);
+          ctx.stroke();
+          ctx.strokeStyle = other ? 'rgba(255,255,255,.12)' : 'rgba(255,255,255,.55)';
+          ctx.beginPath();
+          ctx.arc(0, 0, rOut * 0.66, Math.PI * 1.08, Math.PI * 1.5); ctx.stroke();
+          if (posP && rOut > 20) {
+            var pa = Math.atan2(posP.y, posP.x);
+            ctx.fillStyle = '#2a1c05';
+            ctx.font = '800 ' + Math.min(17, rOut * 0.4) + 'px Arial, sans-serif';
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillText('+', Math.cos(pa) * rOut * 0.58,
+              Math.sin(pa) * rOut * 0.58);
+          }
+        }
+        out.labelColor = other ? '#777' : '#241708';
+      }
+      out.labelLong = rOut * 1.25;
+      ctx.restore();
+      return out;
+    }
+    /* Indutor toroidal (v25.22): anel de ferrite com enrolamento de
+     * cobre em volta e furo no meio — fonte de desktop. PL moldado
+     * de notebook continua no caminho de 2 pinos abaixo. */
+    if (kind === 'inductor' && pins.length === 2) {
+      var sepT = Math.hypot(pins[1].x - pins[0].x, pins[1].y - pins[0].y);
+      if (V.inductorStyle(part, L / Math.max(1, W), sepT / Math.max(1, L)) === 'toroidal') {
+        pins.forEach(function (q) {
+          pad(q.x, q.y, Math.max(5, L * 0.18), Math.max(4, W * 0.3));
+        });
+        var rT = Math.min(L, W) * 0.47;
+        circle(0, 0, rT, other ? '#3a3d40' : '#4a4238',
+          sel ? prefs.selColor : classic ? '#7a7a7a' : 'rgba(255,255,255,.3)',
+          sel ? 1.6 : 1.1);
+        if (detail > 1) {
+          // enrolamento: tracinhos radiais de cobre (teto p/ desempenho)
+          ctx.strokeStyle = other ? 'rgba(200,160,120,.35)' : '#c98a4b';
+          ctx.lineWidth = Math.max(1.4, rT * 0.09);
+          ctx.lineCap = 'round';
+          var turns = rT > 34 ? 16 : 12;
+          for (var ti = 0; ti < turns; ti++) {
+            var ta = ti / turns * Math.PI * 2;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(ta) * rT * 0.52, Math.sin(ta) * rT * 0.52);
+            ctx.lineTo(Math.cos(ta) * rT * 0.94, Math.sin(ta) * rT * 0.94);
+            ctx.stroke();
+          }
+          ctx.lineCap = 'butt';
+        }
+        circle(0, 0, rT * 0.42, other ? '#22252a' : '#14161a', metalEdge, 1);
+        out.labelLong = rT * 1.15;
+        out.labelColor = other ? '#777' : '#eef4fb';
+        ctx.restore();
+        return out;
+      }
+    }
     var twoPin = pins.length === 2 &&
-      ['resistor', 'capacitor', 'diode', 'led', 'inductor', 'fuse', 'generic2']
-        .indexOf(kind) >= 0;
+      ['resistor', 'capacitor', 'tantalum', 'shunt', 'diode', 'led',
+       'inductor', 'fuse', 'generic2'].indexOf(kind) >= 0;
     if (twoPin) {
       var pA = pins[0], pB = pins[1];
       if (pA.x > pB.x) { var tmp = pA; pA = pB; pB = tmp; }
@@ -1136,13 +1294,14 @@
         var bx1 = pA.x + tLen * 0.16, bx2 = pB.x - tLen * 0.16;
         if (bx2 - bx1 < L * 0.34) { var bc = (pA.x + pB.x) / 2;
           bx1 = bc - L * 0.21; bx2 = bc + L * 0.21; }
-        var bodyW = W * (kind === 'capacitor' || kind === 'inductor' ? 0.8
+        var bodyW = W * (kind === 'capacitor' || kind === 'tantalum' ||
+            kind === 'inductor' || kind === 'shunt' ? 0.82
           : kind === 'fuse' ? 0.68 : 0.74);
         var bcy = (pA.y + pB.y) / 2;
         body((bx1 + bx2) / 2, bcy, bx2 - bx1, bodyW,
           Math.min(4, bodyW * 0.16));
         out.labelLong = Math.max(10, (bx2 - bx1) * 0.92);
-        if (kind === 'diode' || kind === 'led' ||
+        if (kind === 'diode' || kind === 'led' || kind === 'tantalum' ||
             (kind === 'capacitor' && V.isPolarizedCap(part)))
           out.labelLong *= 0.82; // faixa de cátodo/polaridade ocupa a ponta
         if (detail > 1) {
@@ -1159,7 +1318,17 @@
             out.labelShift = (cath === pB ? -1 : 1) * L * 0.04;
             rect(bandX, bcy, Math.max(2.5, L * 0.05), bodyW * 0.96, 1,
               other ? '#8b9096' : '#e5e7eb', null);
-          } else if (kind === 'capacitor' && V.isPolarizedCap(part)) {
+            if (kind === 'led' && bodyW > 16) {
+              // lente do LED: brilho oval no centro do corpo
+              ctx.beginPath();
+              ctx.ellipse((bx1 + bx2) / 2, bcy - bodyW * 0.14,
+                (bx2 - bx1) * 0.2, bodyW * 0.2, 0, 0, 7);
+              ctx.fillStyle = other ? 'rgba(255,255,255,.12)'
+                : 'rgba(255,220,150,.55)';
+              ctx.fill();
+            }
+          } else if (kind === 'tantalum' ||
+                     (kind === 'capacitor' && V.isPolarizedCap(part))) {
             // faixa de polaridade + "+" no terminal do pino 1/positivo
             var pos = pins.filter(function (q) {
               return /^(\+|P|POS|ANODE|ANODO|ÂNODO)$/i.test(String(q.pin.name || ''));
@@ -1177,24 +1346,145 @@
               ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
               ctx.fillText('+', stripeX, bcy);
             }
-          } else if (kind === 'inductor' && bodyW > 16) {
-            // voltas da bobina sobre o corpo de ferrite
-            ctx.strokeStyle = other ? 'rgba(255,255,255,.18)' : 'rgba(230,200,160,.55)';
-            ctx.lineWidth = Math.max(1, W * 0.045);
-            for (var k = -1; k <= 1; k++) {
+            if (kind === 'tantalum') {
+              // chanfro do canto do tântalo SMD (lado do positivo)
+              var chX = pos === pB ? bx2 : bx1, chS = pos === pB ? -1 : 1;
               ctx.beginPath();
-              ctx.moveTo((bx1 + bx2) / 2 + k * (bx2 - bx1) * 0.22, bcy - bodyW * 0.34);
-              ctx.lineTo((bx1 + bx2) / 2 + k * (bx2 - bx1) * 0.22, bcy + bodyW * 0.34);
+              ctx.moveTo(chX, bcy - bodyW / 2);
+              ctx.lineTo(chX + chS * Math.max(4, L * 0.07), bcy - bodyW / 2);
+              ctx.lineTo(chX, bcy - bodyW / 2 + Math.max(4, bodyW * 0.24));
+              ctx.closePath();
+              ctx.fillStyle = other ? '#22252a' : '#14161a'; ctx.fill();
+            }
+          } else if (kind === 'shunt' && bodyW > 14) {
+            // shunt: lâmina metálica larga com rasgos de ajuste
+            ctx.strokeStyle = other ? 'rgba(0,0,0,.3)' : 'rgba(60,66,74,.8)';
+            ctx.lineWidth = Math.max(1.2, W * 0.04);
+            [-0.22, 0.22].forEach(function (f) {
+              ctx.beginPath();
+              ctx.moveTo((bx1 + bx2) / 2 + f * (bx2 - bx1), bcy - bodyW * 0.36);
+              ctx.lineTo((bx1 + bx2) / 2 + f * (bx2 - bx1), bcy + bodyW * 0.36);
               ctx.stroke();
+            });
+          } else if (kind === 'inductor' && bodyW > 16) {
+            if (L / Math.max(1, W) <= 1.6) {
+              // indutor moldado quadrado (PL de notebook): marca
+              // circular no topo + ponto de referência
+              circle((bx1 + bx2) / 2, bcy, Math.min(bx2 - bx1, bodyW) * 0.3,
+                null, other ? 'rgba(255,255,255,.2)' : 'rgba(230,200,160,.6)',
+                Math.max(1.2, W * 0.04));
+              circle(bx1 + (bx2 - bx1) * 0.16, bcy - bodyW * 0.3,
+                Math.max(1.6, bodyW * 0.06),
+                other ? '#8b9096' : '#e5e7eb', null);
+            } else {
+              // voltas da bobina sobre o corpo de ferrite
+              ctx.strokeStyle = other ? 'rgba(255,255,255,.18)' : 'rgba(230,200,160,.55)';
+              ctx.lineWidth = Math.max(1, W * 0.045);
+              for (var k = -1; k <= 1; k++) {
+                ctx.beginPath();
+                ctx.moveTo((bx1 + bx2) / 2 + k * (bx2 - bx1) * 0.22, bcy - bodyW * 0.34);
+                ctx.lineTo((bx1 + bx2) / 2 + k * (bx2 - bx1) * 0.22, bcy + bodyW * 0.34);
+                ctx.stroke();
+              }
             }
           } else if (kind === 'fuse' && bodyW > 14) {
             rect((bx1 + bx2) / 2, bcy, (bx2 - bx1) * 0.5, bodyW * 0.34, 2,
               other ? 'rgba(255,255,255,.12)' : 'rgba(90,64,24,.55)', null);
+            ctx.strokeStyle = other ? 'rgba(255,255,255,.25)' : 'rgba(70,48,16,.8)';
+            ctx.lineWidth = Math.max(1, W * 0.035);
+            ctx.beginPath();
+            ctx.moveTo(bx1 + (bx2 - bx1) * 0.28, bcy);
+            ctx.lineTo(bx1 + (bx2 - bx1) * 0.72, bcy);
+            ctx.stroke();
           }
         }
         ctx.restore();
         return out;
       }
+    }
+    /* MOSFET de verdade (v25.22, pedido do Erick) + transistor
+     * SOT-23: SO-8 com leads dos dois lados e pino 1, PowerPAK/DFN
+     * com pad de dreno metálico, DPAK/TO-220/SOT-223 com aba
+     * metálica (dreno) e furo, SOT-23 com 3 leads. Letras G/S/D só
+     * quando o arquivo diz o papel do pino (mosfetPinRole). */
+    if (kind === 'mosfet' || kind === 'transistor') {
+      var pkg = kind === 'transistor' ? 'sot23'
+        : V.mosfetPackage(part, pins.length, L / Math.max(1, W));
+      var roleLetters = function (bw2, bh2) {
+        if (detail <= 1 || W < 30 || kind !== 'mosfet') return;
+        ctx.font = '700 ' + Math.min(11, Math.max(8, W * 0.16)) +
+          'px Arial, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        pins.forEach(function (q) {
+          var role = V.mosfetPinRole(q.pin);
+          if (!role) return;
+          var lx = Math.max(-bw2 / 2 + 6, Math.min(bw2 / 2 - 6, q.x * 0.82));
+          var ly = Math.max(-bh2 / 2 + 6, Math.min(bh2 / 2 - 6, q.y * 0.82));
+          ctx.fillStyle = other ? '#9aa0a8' : '#ffd166';
+          ctx.fillText(role, lx, ly);
+        });
+      };
+      if (pkg === 'dpak' || pkg === 'to220' || pkg === 'sot223') {
+        // aba metálica na ponta oposta à fileira de leads
+        var avgX = pins.length
+          ? pins.reduce(function (s, q) { return s + q.x; }, 0) / pins.length : 0;
+        var tabSide = avgX >= 0 ? -1 : 1; // leads p/ um lado, aba p/ o outro
+        var tabW = L * (pkg === 'sot223' ? 0.26 : 0.34);
+        var tabCx = tabSide * (L / 2 - tabW / 2);
+        var bodyCx = -tabSide * L * 0.08, bodyLen = L * 0.52;
+        if (detail > 1) { // leads do corpo até os pinos reais
+          ctx.strokeStyle = metalEdge;
+          ctx.lineWidth = Math.max(1.4, Math.min(4.5, W * 0.06));
+          ctx.lineCap = 'round';
+          pins.forEach(function (q) {
+            var ex = Math.max(bodyCx - bodyLen / 2,
+              Math.min(bodyCx + bodyLen / 2, q.x));
+            var ey = Math.max(-W * 0.41, Math.min(W * 0.41, q.y));
+            if (Math.hypot(q.x - ex, q.y - ey) < 2.5) return;
+            ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(q.x, q.y); ctx.stroke();
+            pad(q.x, q.y, Math.max(3, Math.min(12, L * 0.06)),
+              Math.max(3, Math.min(12, W * 0.1)));
+          });
+          ctx.lineCap = 'butt';
+        }
+        rect(tabCx, 0, tabW, W * (pkg === 'to220' ? 0.94 : 0.86), 3,
+          metal, metalEdge, 1);
+        if (detail > 1 && W > 20) // furo da aba (parafuso/dissipador)
+          circle(tabCx, 0, Math.min(tabW, W) * 0.17,
+            other ? '#22252a' : '#14161a', metalEdge, 1);
+        body(bodyCx, 0, bodyLen, W * 0.82, Math.min(4, W * 0.1));
+        roleLetters(L * 0.9, W * 0.82);
+        out.labelLong = bodyLen * 0.92;
+        out.labelShift = bodyCx;
+        ctx.restore();
+        return out;
+      }
+      var insetM = pkg === 'sot23' ? 0.66 : pkg === 'powerpak' ? 0.74 : 0.8;
+      var bwM = L * insetM, bhM = W * (pkg === 'sot23' ? 0.66 : 0.8);
+      leadsToPins(bwM, bhM);
+      body(0, 0, bwM, bhM, Math.min(4, Math.min(bwM, bhM) * 0.1));
+      if (pkg === 'powerpak' && detail > 1) {
+        // pad de dreno exposto: faixa metálica na borda do lado com
+        // mais pinos (é o dissipador soldado do DFN/PowerPAK)
+        var topPins = pins.filter(function (q) { return q.y < 0; }).length;
+        var stripY = (topPins * 2 >= pins.length ? -1 : 1) * bhM * 0.36;
+        rect(0, stripY, bwM * 0.86, bhM * 0.2, 2, metal, metalEdge, 0.8);
+      }
+      if (detail > 1 && Math.min(bwM, bhM) > 22) {
+        var mp1 = pins.filter(function (q) {
+          return /^(1|A1)$/i.test(String(q.pin.name || ''));
+        })[0];
+        circle(mp1 ? Math.max(-bwM / 2 + 6, Math.min(bwM / 2 - 6, mp1.x))
+                   : -bwM / 2 + 7,
+               mp1 ? Math.max(-bhM / 2 + 6, Math.min(bhM / 2 - 6, mp1.y))
+                   : -bhM / 2 + 7,
+          Math.max(2.2, Math.min(4.5, Math.min(bwM, bhM) * 0.07)),
+          other ? '#7d838b' : '#e8edf3', null);
+      }
+      roleLetters(bwM, bhM);
+      out.labelLong = bwM * 0.88;
+      ctx.restore();
+      return out;
     }
     if (kind === 'crystal') {
       pins.forEach(function (q) { pad(q.x, q.y, Math.max(5, L * 0.2), Math.max(4, W * 0.8)); });
@@ -1213,50 +1503,48 @@
       body(0, 0, L * 0.97, W * 0.92, Math.min(5, W * 0.12));
       rect(0, 0, L * 0.87, W * 0.62, Math.min(4, W * 0.1),
         other ? '#1d2024' : '#101318', classic ? '#555' : 'rgba(255,255,255,.18)', 1);
-      if (detail > 1 && pins.length <= 160) pins.forEach(function (q) {
-        rect(q.x, q.y, Math.max(2.5, Math.min(9, L * 0.045)),
-          Math.max(2.5, Math.min(9, W * 0.16)), 1, metal, metalEdge, 0.7);
-      });
-      out.labelLong = L * 0.8;
+      if (detail > 1) {
+        // abas metálicas de fixação nas pontas da carcaça
+        [-1, 1].forEach(function (s) {
+          rect(s * L * 0.455, 0, L * 0.07, W * 0.8, 2, metal, metalEdge, 0.8);
+        });
+        if (pins.length <= 160) pins.forEach(function (q) {
+          rect(q.x, q.y, Math.max(2.5, Math.min(9, L * 0.045)),
+            Math.max(2.5, Math.min(9, W * 0.16)), 1, metal, metalEdge, 0.7);
+        });
+      }
+      out.labelLong = L * 0.78;
       ctx.restore();
       return out;
     }
     if (kind === 'switch') {
+      leadsToPins(Math.min(L, W * 1.15) * 0.92, W * 0.88);
       body(0, 0, Math.min(L, W * 1.15) * 0.92, W * 0.88, Math.min(5, W * 0.14));
-      ctx.beginPath();
-      ctx.arc(0, 0, Math.max(3, Math.min(L, W) * 0.2), 0, 7);
-      ctx.fillStyle = other ? '#454a51' : '#11151b'; ctx.fill();
-      ctx.strokeStyle = metalEdge; ctx.lineWidth = 1.2; ctx.stroke();
+      circle(0, 0, Math.max(3, Math.min(L, W) * 0.2),
+        other ? '#454a51' : '#11151b', metalEdge, 1.2);
+      if (detail > 1) // atuador: brilho no botão
+        circle(-Math.min(L, W) * 0.06, -Math.min(L, W) * 0.06,
+          Math.max(1.5, Math.min(L, W) * 0.08),
+          other ? 'rgba(255,255,255,.15)' : 'rgba(255,255,255,.4)', null);
       out.labelLong = L * 0.7;
       ctx.restore();
       return out;
     }
     if (kind === 'testpoint') {
-      ctx.beginPath(); ctx.arc(0, 0, Math.max(3, Math.min(L, W) * 0.34), 0, 7);
-      ctx.strokeStyle = metal; ctx.lineWidth = Math.max(1.5, W * 0.09); ctx.stroke();
+      var rTp = Math.max(3, Math.min(L, W) * 0.36);
+      circle(0, 0, rTp, other ? '#22252a' : '#14161a', metal,
+        Math.max(1.5, W * 0.09));
+      circle(0, 0, Math.max(1.2, rTp * 0.3), metal, null);
+      out.labelLong = L * 0.8;
       ctx.restore();
       return out;
     }
-    // CI / transistor / genérico multipino: corpo recuado + leads até
-    // os pinos reais (BGA/pinos internos ficam só com o corpo)
-    var inset = kind === 'transistor' ? 0.8 : 0.84;
-    var bw2 = L * inset, bh2 = W * inset;
-    if (detail > 1 && pins.length && pins.length <= 96) {
-      ctx.strokeStyle = metalEdge;
-      ctx.lineWidth = Math.max(1.2, Math.min(4, W * 0.055));
-      ctx.lineCap = 'round';
-      pins.forEach(function (q) {
-        var ex = Math.max(-bw2 / 2, Math.min(bw2 / 2, q.x));
-        var ey = Math.max(-bh2 / 2, Math.min(bh2 / 2, q.y));
-        if (Math.hypot(q.x - ex, q.y - ey) < 2.5) return; // pino interno
-        ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(q.x, q.y); ctx.stroke();
-        pad(q.x, q.y, Math.max(3, Math.min(11, L * 0.05)),
-          Math.max(3, Math.min(11, W * 0.09)));
-      });
-      ctx.lineCap = 'butt';
-    }
+    // CI / genérico multipino: corpo recuado + leads até os pinos
+    // reais (BGA/pinos internos ficam só com o corpo)
+    var bw2 = L * 0.84, bh2 = W * 0.84;
+    leadsToPins(bw2, bh2);
     body(0, 0, bw2, bh2, Math.min(5, Math.min(bw2, bh2) * 0.1));
-    if (detail > 1 && (kind === 'ic' || kind === 'transistor')) {
+    if (detail > 1 && kind === 'ic') {
       // marca do pino 1: perto do pino "1"/"A1" do arquivo, se houver
       var p1 = pins.filter(function (q) {
         return /^(1|A1)$/i.test(String(q.pin.name || ''));
@@ -6115,18 +6403,33 @@
       case 'f1': e.preventDefault(); openHelp(); break;
       case 'escape': {
         closeMenus();
-        var modalOpen = ['helpModal', 'prefsModal', 'exportModal',
-          'fileSearchModal', 'settings'].some(function (id) {
-            var m = $(id); return m && !m.hidden;
+        // Modal aberto: Esc fecha SÓ o modal (v25.21). Antes a
+        // biblioteca não estava na lista e o Esc também fechava a
+        // janela da frente; com busca/ajuda/exportar ele ainda
+        // limpava a seleção, e o modal da chave FZ nem fechava.
+        var modalIds = ['helpModal', 'prefsModal', 'exportModal',
+          'fileSearchModal', 'libraryModal', 'settings'];
+        var modalOpen = modalIds.some(function (id) {
+          var m = $(id); return m && !m.hidden;
+        });
+        if (modalOpen) {
+          modalIds.forEach(function (id) {
+            var m = $(id); if (m) m.hidden = true;
           });
-        var frontWin = !modalOpen && window.BoardWindows
+          break;
+        }
+        // Esquema aberto: Esc volta p/ só a placa (v25.21 — antes
+        // o Esc não fechava o esquema, só limpava a seleção).
+        if (window.__schematicMode && window.__schematicMode() !== 'board' &&
+            window.__setSchematicMode) {
+          window.__setSchematicMode('board');
+          break;
+        }
+        var frontWin = window.BoardWindows
           ? window.BoardWindows.frontOpen(winLayout || {}) : null;
         if (frontWin) { closeWindow(frontWin); break; }
         document.body.classList.remove('show-left-mobile', 'show-right-mobile');
         syncMenuChecks();
-        $('helpModal').hidden = true;
-        $('prefsModal').hidden = true;
-        $('exportModal').hidden = true;
         state.measurePins = []; clearSelection();
         break;
       }

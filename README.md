@@ -803,6 +803,37 @@ BoardViewerPlus/
 
 ## 📝 Changelog
 
+### v25.21 (correção de bugs)
+- **Esc com modal aberto fecha só o modal**: a biblioteca local
+  não estava na lista de modais do handler global, então `Esc`
+  fechava a biblioteca **e** a janela de ferramenta da frente;
+  com Procurar/Ajuda/Exportar ele ainda limpava a seleção, e o
+  modal da chave FZ/CAE nem fechava no `Esc`. Agora um `Esc` =
+  uma coisa fechada, nesta ordem: modal → janela da frente →
+  limpar seleção
+- **Versão do verificador de atualização sincronizada**:
+  `CURRENT_VERSION` em `js/update.js` estava em 25.17.0 com o
+  pacote já em 25.20.0 (a interface web se anunciava velha e
+  podia oferecer atualização p/ a própria versão). Teste novo
+  amarra `CURRENT_VERSION` ao `desktop/package.json`
+- **Ajuda de atalhos atualizada**: `F` é virar lado (o filtro
+  primárias/secundárias é `Shift+F`), janelas vão de `3` a `9`
+  e entraram `J`/`O`/`Q`/`Z`/`E` nas duas listas de atalhos
+- **Esquema que não fechava e piscava** (bug reportado pelo
+  Erick): o botão **Esquema** da barra, sem arquivo carregado,
+  sempre reabria o seletor em vez de fechar a janela; o `Esc`
+  não fechava o esquema; segurar `E` alternava sem parar
+  (auto-repeat); e redesenhar a mesma página/escala apagava o
+  canvas do PDF a cada resize/sincronização, piscando em
+  branco. Agora o botão alterna fechar/abrir, `Esc` volta p/
+  só a placa, `E` ignora auto-repeat e render/sync/destaques
+  repetidos são deduplicados sem limpar o canvas
+- Auditoria da rodada: suíte completa verde, smoke no Electron
+  com a placa demo e o `.tvw` real do ThinkPad (4.463
+  componentes), sem erro de console da página; ícone vigente é
+  o que o Erick mandou (`desktop/build/icon.png`)
+- Versão desktop 25.21.0 (numeração menor: …, 25.19, 25.20, 25.21)
+
 ### v25.20 (caminho elétrico entre dois pontos + calculadora de bancada)
 - **Janela 🧭 Caminho** na barra (tecla `Z`, menus
   Exibir/Ferramentas): ponto A/B por rede, componente ou

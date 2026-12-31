@@ -4,6 +4,14 @@
 const assert = require('assert');
 const U = require('../js/update.js');
 
+// CURRENT_VERSION (web) tem que acompanhar o desktop/package.json,
+// senão o app oferece "atualização" p/ a versão que já está rodando
+// (regressão corrigida na v25.21: estava 25.17.0 com o pacote 25.20.0).
+const pkg = require('../desktop/package.json');
+assert.strictEqual(U.CURRENT_VERSION, pkg.version,
+  'js/update.js CURRENT_VERSION dessincronizado do desktop/package.json');
+console.log('versão sincronizada ok');
+
 // versão: numeração menor 25.09 -> 25.10 é maior (não é decimal)
 assert.deepStrictEqual(U.parseVersion('v25.10.0'), [25, 10, 0]);
 assert.deepStrictEqual(U.parseVersion('25.6'), [25, 6, 0]);
