@@ -15,6 +15,27 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
 
 ## ✨ Recursos
 
+- **🔗 Continuidade real + assinatura + placa boa (v25.07)**: três
+  ferramentas novas na aba **Bancada** (`js/lab.js`). **Continuidade
+  real** — jumper **0 Ω**, **fusível**, **ferrite bead**, **indutor**
+  e **shunt** ligam redes com nomes diferentes, mas são o mesmo
+  ponto em DC: o app mostra os **grupos de redes equivalentes**,
+  a seção **🔗 mesmo ponto DC** no Inspetor ao clicar numa rede e,
+  p/ um rail em curto, o **plano de isolamento** — levantar as
+  pontes na ordem (fusível/jumper primeiro, indutor p/ separar
+  conversor × carga) medindo os dois lados p/ GND. **🧬 Assinatura
+  de pinagem** — ache o componente pelas redes dos pinos
+  (`1=GND 2=+3V3 8p`, `GND +5V EN`, `!USB_DP`, `~3V`, `+5V*`) quando
+  a serigrafia sumiu ou o CI foi raspado, e copie a assinatura do
+  selecionado p/ procurar o mesmo encaixe em outra placa.
+  **🩺 Placa boa de referência** — cole/importe os valores medidos
+  numa placa boa (TXT de medições do app, CSV `rede;valor` ou
+  `+3V3 = 3,3V`), salve por placa no navegador e compare com as
+  medições desta: **divergência primeiro** (tensão ±10%, diodo
+  ±0,08 V, resistência 0,5–2×, curto novo destacado), com exportação
+  TXT/cópia da comparação. Inferência por nome/valor do arquivo:
+  guia de bancada, quem confirma é o multímetro
+
 - **🧭 Sequência de partida + sinais de controle (v25.06)**: a aba
   **Bancada** abre com o **plano de medição da placa na ordem de
   partida** — entrada → **ACIN/ACOK** → primárias always-on →
@@ -513,6 +534,7 @@ BoardViewerPlus/
 ├── js/nav.js           # histórico/favoritos/próximos/copiar pinout (também roda no Node)
 ├── js/parts.js         # ficha técnica/substitutos/lista de troca (também roda no Node)
 ├── js/signals.js       # sinais de controle + sequência de partida/plano de medição (também roda no Node)
+├── js/lab.js           # continuidade real/isolamento, assinatura de pinagem, placa boa (também roda no Node)
 ├── examples/           # exemplos .brd, .bvr, .cad, .kicad_pcb, EAGLE, .ipc e .pos
 ├── desktop/            # executável desktop (Electron + electron-builder)
 │   ├── main.js         #   janela nativa que abre o index.html
@@ -527,10 +549,52 @@ BoardViewerPlus/
 ├── test/view.test.js   # testes da rotação livre/flip/espelho
 ├── test/layout.test.js # testes dos painéis/janela (arrastar, gaveta, estado)
 ├── test/parts.test.js  # testes da ficha técnica/substitutos/lista de troca
-└── test/signals.test.js # testes dos sinais/plano de medição
+├── test/signals.test.js # testes dos sinais/plano de medição
+└── test/lab.test.js     # testes de continuidade/assinatura/placa boa
 ```
 
 ## 📝 Changelog
+
+### v25.07 (continuidade real, assinatura de pinagem e placa boa)
+- **🔗 Continuidade real + isolar o curto** (`js/lab.js`, lógica
+  pura): pontes DC detectadas por nome/valor — jumper/`0R`, fusível
+  (F/PF), ferrite bead (FB), indutor (L/PL, confiança média), shunt
+  (`0R01`/`R005`/`10mΩ`) e resistor série ≤2,2 Ω — com **grupos de
+  redes equivalentes** (union-find), **caminho só por pontes** entre
+  duas redes e **plano de isolamento** do rail em curto: levantar
+  fusível/jumper/bead/indutor na ordem, medindo resistência p/ GND
+  dos dois lados (indutor levantado separa conversor da carga).
+  Resistor alto e capacitor não viram ponte; sem valor no arquivo,
+  nada é inventado
+- **🔗 Mesmo ponto DC no Inspetor**: clicar numa rede que conduz
+  p/ outra mostra as redes equivalentes e as pontes clicáveis
+  (nome, tipo, valor, redes ligadas e a nota de bancada)
+- **🧬 Assinatura de pinagem na Bancada**: busca por redes dos pinos
+  — `1=GND 2=+3V3 8p` (pino exato + nº de pinos), `GND +5V EN`
+  (algum pino), `!rede` (nenhum pino), `~trecho` (contém), `+5V*`
+  (prefixo) — ranqueada pelo encaixe mais justo, com os pinos que
+  bateram e clique p/ localizar; botão copia a **assinatura do
+  componente selecionado** p/ achar o mesmo encaixe em outra placa
+- **🩺 Placa boa de referência**: importar valores de uma placa boa
+  colando o TXT de medições exportado pelo app, CSV `rede;valor`,
+  `rede = valor` ou linhas de pino (`PU1.6 = 0,45 diodo`); linhas
+  não entendidas são contadas, não inventadas. Referência salva
+  **por placa** no navegador, botão p/ transformar as medições
+  atuais em referência (comparar depois do reparo) e comparação
+  automática com as medições desta placa — divergente primeiro,
+  tolerâncias de bancada (tensão ±10% mín. 0,1 V; diodo ±0,08 V;
+  resistência razão 0,5–2× com curto novo destacado; OL × OL),
+  clique localiza rede/pino p/ medir o que falta, exportação
+  TXT e cópia da comparação
+- Testes em `test/lab.test.js` (ohms `0R`/`R005`/`10mΩ` sem
+  confundir com megaohm, pontes/confiança, grupos, caminho só por
+  pontes, ordem de isolamento, assinatura com negação/prefixo/
+  contém, importação nos 4 formatos, comparação
+  igual/divergente/faltando/grandeza trocada) + smoke no Electron
+  (Bancada → continuidade/assinatura/placa boa → importar
+  referência) sem erro de console
+- Versão desktop 25.7.0 (numeração menor: 25.01, 25.02, 25.03,
+  25.04, 25.05, 25.06, 25.07…)
 
 ### v25.06 (sequência de partida, sinais de controle e plano de medição)
 - **🧭 Plano de medição na Bancada** (`js/signals.js`, lógica pura):

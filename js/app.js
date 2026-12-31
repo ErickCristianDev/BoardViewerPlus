@@ -28,7 +28,9 @@
     auditFilter: 'all', auditCache: null, partCategory: 'all', // auditoria + categorias (v24)
     navHistory: null, navSilent: false, favorites: [], favKey: '', // navegação (v25.03)
     nearRadius: 15, nearOther: false,
-    swapList: [], swapKey: '' // ficha técnica + lista de troca (v25.05)
+    swapList: [], swapKey: '', // ficha técnica + lista de troca (v25.05)
+    labQuery: '', labDraft: '', refDraft: '', // laboratório de bancada (v25.07)
+    reference: {}, refKey: '' // valores de placa boa (v25.07)
   };
 
 
@@ -1999,6 +2001,50 @@
     });
   }
 
+  /* ---------- laboratório de bancada (v25.07) ---------- */
+  function saveReference() {
+    try { localStorage.setItem(state.refKey, JSON.stringify(state.reference)); }
+    catch (e) { /* sem localStorage: vale só nesta sessão */ }
+  }
+  function continuitySectionHtml() {
+    var b = state.board;
+    if (!b || !state.selNet || !window.BoardLab) return '';
+    var info = window.BoardLab.aliasesFor(b, state.selNet);
+    if (!info.aliases.length) return '';
+    var html = '<div class="part-sheet lab-sheet">' +
+      '<div class="part-sheet-head">🔗 Continuidade real · mesmo ponto DC</div>' +
+      '<p class="muted part-sheet-hint"><strong>' + esc(state.selNet) +
+      '</strong> conduz em DC p/ ' +
+      info.aliases.map(function (n) {
+        return '<button type="button" class="chip" data-lab-net="' +
+          esc(n) + '">' + esc(n) + '</button>';
+      }).join(' ') +
+      ' — curto ou falta de tensão num lado aparece no outro.</p>' +
+      '<div class="path-chips">' +
+      info.bridges.map(function (br) {
+        return '<button type="button" class="chip" data-lab-part="' + br.part +
+          '" title="' + esc(br.note) + '">' + esc(br.name) + ' · ' +
+          esc(br.label) + (br.value ? ' ' + esc(br.value) : '') +
+          ' (' + esc(br.nets[0]) + ' ↔ ' + esc(br.nets[1]) + ')</button>';
+      }).join('') + '</div>' +
+      '<p class="muted part-sheet-hint">Pontes inferidas por nome/valor ' +
+      '(jumper 0 Ω, fusível, bead, indutor, shunt). Na aba Bancada tem o ' +
+      'plano p/ isolar curto levantando a ponte certa.</p></div>';
+    return html;
+  }
+  function bindContinuitySection(el) {
+    el.querySelectorAll('[data-lab-net]').forEach(function (chip) {
+      chip.addEventListener('click', function () {
+        selectNet(chip.getAttribute('data-lab-net'), true);
+      });
+    });
+    el.querySelectorAll('[data-lab-part]').forEach(function (chip) {
+      chip.addEventListener('click', function () {
+        selectPart(+chip.getAttribute('data-lab-part'), true, true);
+      });
+    });
+  }
+
   function renderDetails() {
     var el = $('details'), b = state.board;
     if (!b) { el.innerHTML = '<p class="muted">Abra um arquivo ou a placa demo.</p>'; return; }
@@ -2123,6 +2169,7 @@
     }
     html += partSheetHtml();
     html += signalSectionHtml();
+    html += continuitySectionHtml();
     var target = noteTarget();
     if (target && window.BoardNotes) {
       var existing = window.BoardNotes.get(state.notes, target.kind, target.label);
@@ -2145,6 +2192,7 @@
     bindNavSection(el);
     bindPartSheet(el);
     bindSignalSection(el);
+    bindContinuitySection(el);
     syncNavButtons();
     el.querySelectorAll('[data-part]').forEach(function (chip) {
       chip.addEventListener('click', function () { selectPart(+chip.dataset.part, true, true); });
@@ -2536,6 +2584,260 @@
     a.click();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
   }
+  /* Laboratório de bancada (v25.07): continuidade/isolar curto,
+   * assinatura de pinagem e comparação com placa boa. */
+  function renderLabSections(ul, focusNet) {
+    if (!window.BoardLab || !state.board) return;
+    var L = window.BoardLab;
+    function title(text) {
+      var li = document.createElement('li');
+      li.className = 'bench-title';
+      li.textContent = text;
+      ul.appendChild(li);
+      return li;
+    }
+    function box(html) {
+      var li = document.createElement('li');
+      li.className = 'power-head';
+      li.innerHTML = html;
+      ul.appendChild(li);
+      return li;
+    }
+    function bindNets(root) {
+      root.querySelectorAll('[data-lab-net]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          state.benchNet = btn.getAttribute('data-lab-net');
+          selectNet(state.benchNet, true);
+          setTab('bench');
+        });
+      });
+      root.querySelectorAll('[data-lab-part]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          selectPart(+btn.getAttribute('data-lab-part'), true, true);
+        });
+      });
+    }
+
+    // --- continuidade real + isolar o curto ---
+    var bridges = L.findBridges(state.board);
+    var groups = L.continuityGroups(state.board);
+    title('🔗 Continuidade real (' + bridges.length + ' ponte(s) · ' +
+      groups.length + ' grupo(s) de redes equivalentes)');
+    if (!bridges.length) {
+      box('<p class="power-hint">Nenhuma ponte detectada (jumper 0 Ω, ' +
+        'fusível, ferrite bead, indutor ou shunt com valor no arquivo). ' +
+        'Sem valor nos componentes, não dá p/ inferir — nada é inventado.</p>');
+    } else if (focusNet) {
+      var plan = L.isolationPlan(state.board, focusNet);
+      var iso = box('<p class="power-hint">' + esc(plan.hint) + '</p>' +
+        (plan.steps.length
+          ? '<p class="power-hint"><strong>Isolar o curto em ' +
+            esc(focusNet) + ':</strong> levante na ordem e meça os dois ' +
+            'lados p/ GND a cada passo.</p>' : ''));
+      bindNets(iso);
+      plan.steps.slice(0, 12).forEach(function (st) {
+        var li = document.createElement('li');
+        li.className = 'bench-meas';
+        li.innerHTML = '<span class="bench-rank">' + st.step + '</span>' +
+          '<span class="bench-main"><strong>' + esc(st.bridge.name) +
+          '</strong> · ' + esc(st.bridge.label) +
+          (st.bridge.value ? ' ' + esc(st.bridge.value) : '') +
+          ' <span class="meta">(' + esc(st.separates[0]) + ' ↔ ' +
+          esc(st.separates[1]) + ' · confiança ' +
+          esc(st.bridge.confidence) + ')</span><br><span class="meta">' +
+          esc(st.instruction) + '</span></span>';
+        li.title = 'Clique p/ localizar ' + st.bridge.name + ' na placa';
+        li.addEventListener('click', function () {
+          selectPart(st.bridge.part, true, true);
+        });
+        ul.appendChild(li);
+      });
+    } else {
+      box('<p class="power-hint">Selecione uma rede/rail p/ ver com ' +
+        'quais redes ela conduz em DC e o plano p/ isolar um curto ' +
+        'levantando jumper/fusível/indutor. Maiores grupos: ' +
+        groups.slice(0, 4).map(function (g) {
+          return '<strong>' + g.nets.map(esc).join(' = ') + '</strong>';
+        }).join(' · ') + '</p>');
+    }
+
+    // --- assinatura de pinagem ---
+    title('🧬 Achar componente pela assinatura dos pinos');
+    var sigBox = box(
+      '<p class="power-hint">Sem serigrafia ou CI raspado? Descreva as ' +
+      'redes: <strong>1=GND 2=+3V3 8p</strong> (pino certo + nº de pinos), ' +
+      '<strong>GND +5V EN</strong> (algum pino), <strong>!USB_DP</strong> ' +
+      '(nenhum pino), <strong>~3V</strong> (contém), <strong>+5V*</strong> ' +
+      '(prefixo).</p>' +
+      '<div class="bench-form"><input type="text" id="labSigInput" ' +
+      'placeholder="Ex.: 1=GND 2=+3V3 8p" value="' +
+      esc(state.labDraft || state.labQuery) + '">' +
+      '<button type="button" class="btn primary" id="labSigGo">Achar</button></div>' +
+      (state.selPart >= 0
+        ? '<div class="bench-chips"><button type="button" class="bench-chip" ' +
+          'id="labSigOfSel">⧉ Assinatura do selecionado (' +
+          esc(state.board.parts[state.selPart].name) + ')</button></div>'
+        : ''));
+    var sigInput = sigBox.querySelector('#labSigInput');
+    sigInput.addEventListener('input', function () {
+      state.labDraft = sigInput.value;
+    });
+    sigInput.addEventListener('keydown', function (e) {
+      e.stopPropagation();
+      if (e.key === 'Enter') sigBox.querySelector('#labSigGo').click();
+    });
+    sigBox.querySelector('#labSigGo').addEventListener('click', function () {
+      state.labQuery = sigInput.value.trim();
+      state.labDraft = state.labQuery;
+      renderList();
+    });
+    var sigOfSel = sigBox.querySelector('#labSigOfSel');
+    if (sigOfSel) sigOfSel.addEventListener('click', function () {
+      var text = L.signatureOf(state.board, state.selPart);
+      state.labDraft = text; state.labQuery = text;
+      copyText(text, 'Assinatura de ' +
+        state.board.parts[state.selPart].name);
+      renderList();
+    });
+    if (state.labQuery) {
+      var found = L.findBySignature(state.board, state.labQuery, 30);
+      if (!found.length) {
+        box('<p class="power-hint">Nenhum componente bate com “' +
+          esc(state.labQuery) + '”. Confira o número do pino (o pino 1 ' +
+          'do arquivo pode não ser o da serigrafia) ou afrouxe a busca ' +
+          '(tire o nº de pinos, use ~trecho).</p>');
+      }
+      found.forEach(function (f) {
+        var li = document.createElement('li');
+        li.className = 'bench-suspect' +
+          (f.part === state.selPart ? ' selected' : '');
+        li.innerHTML = '<span class="bench-main"><strong>' + esc(f.name) +
+          '</strong>' + (f.value ? ' · ' + esc(f.value) : '') +
+          ' <span class="meta">' + f.pinCount + ' pino(s)' +
+          (f.side === 'bottom' ? ' · lado de baixo' : '') + '</span><br>' +
+          '<span class="meta">' +
+          f.matches.map(function (m) {
+            return 'pino ' + esc(m.pin) + ' = ' + esc(m.net);
+          }).join(' · ') +
+          (f.nets.length ? '<br>redes: ' + f.nets.map(esc).join(', ') : '') +
+          '</span></span>';
+        li.title = 'Clique p/ localizar ' + f.name + ' na placa';
+        li.addEventListener('click', function () {
+          selectPart(f.part, true, true);
+        });
+        ul.appendChild(li);
+      });
+    }
+
+    // --- placa boa de referência ---
+    var refCount = Object.keys(state.reference).length;
+    var cmp = refCount
+      ? L.compareReference(state.reference, state.measurements) : null;
+    title('🩺 Placa boa de referência (' + refCount + ' valor(es)' +
+      (cmp ? ' · ' + cmp.summary.match + ' igual(is), ' +
+        cmp.summary.diverge + ' divergente(s), ' + cmp.summary.missing +
+        ' a medir' : '') + ')');
+    var refBox = box(
+      '<p class="power-hint">Cole os valores medidos numa placa boa ' +
+      '(o TXT de medições exportado pelo app, CSV <strong>rede;valor</strong> ' +
+      'ou linhas <strong>+3V3 = 3,3V</strong>) e compare com as medições ' +
+      'desta placa: divergência primeiro, p/ ir direto no defeito.</p>' +
+      '<textarea id="labRefInput" rows="4" class="lab-ref" ' +
+      'placeholder="+3V3 = 3,3V&#10;+5V;5,02V&#10;PU1.6 = 0,45 diodo">' +
+      esc(state.refDraft) + '</textarea>' +
+      '<div class="bench-chips">' +
+      '<button type="button" class="bench-chip" id="labRefImport">⬆ Importar referência</button>' +
+      '<button type="button" class="bench-chip" id="labRefFromMeas">Usar medições atuais como referência</button>' +
+      (cmp ? '<button type="button" class="bench-chip" id="labRefExport">⬇ Comparação (.txt)</button>' +
+             '<button type="button" class="bench-chip" id="labRefCopy">⧉ Copiar comparação</button>' +
+             '<button type="button" class="bench-chip" id="labRefClear">Limpar referência</button>' : '') +
+      '</div>');
+    var refInput = refBox.querySelector('#labRefInput');
+    refInput.addEventListener('input', function () {
+      state.refDraft = refInput.value;
+    });
+    refInput.addEventListener('keydown', function (e) { e.stopPropagation(); });
+    refBox.querySelector('#labRefImport').addEventListener('click', function () {
+      var parsed = L.parseReference(refInput.value);
+      var n = Object.keys(parsed.entries).length;
+      if (!n) {
+        toast('Não entendi nenhum valor. Ex.: +3V3 = 3,3V (uma por linha).');
+        return;
+      }
+      Object.keys(parsed.entries).forEach(function (k) {
+        state.reference[k] = parsed.entries[k];
+      });
+      saveReference();
+      toast(n + ' valor(es) de referência importado(s)' +
+        (parsed.ignored.length
+          ? ' · ' + parsed.ignored.length + ' linha(s) ignorada(s)' : '') +
+        '. Registre as medições desta placa p/ comparar.', true);
+      renderList();
+    });
+    refBox.querySelector('#labRefFromMeas').addEventListener('click', function () {
+      var items = window.BoardBench
+        ? window.BoardBench.listMeasurements(state.measurements) : [];
+      if (!items.length) {
+        toast('Sem medições registradas ainda p/ virar referência.');
+        return;
+      }
+      items.forEach(function (e) {
+        state.reference[e.kind + ':' + e.label] = {
+          kind: e.kind, label: e.label, measKind: e.measKind,
+          value: e.value, raw: e.raw
+        };
+      });
+      saveReference();
+      toast(items.length + ' medição(ões) salva(s) como referência ' +
+        'desta placa (p/ comparar depois do reparo).', true);
+      renderList();
+    });
+    var refExport = refBox.querySelector('#labRefExport');
+    if (refExport) refExport.addEventListener('click', function () {
+      downloadText((state.fileName || 'placa').replace(/\.[^.]+$/, '') +
+        '-comparacao-placa-boa.txt',
+        L.exportComparison(state.fileName, cmp,
+          new Date().toLocaleString('pt-BR')));
+    });
+    var refCopy = refBox.querySelector('#labRefCopy');
+    if (refCopy) refCopy.addEventListener('click', function () {
+      copyText(L.exportComparison(state.fileName, cmp,
+        new Date().toLocaleString('pt-BR')), 'Comparação com placa boa');
+    });
+    var refClear = refBox.querySelector('#labRefClear');
+    if (refClear) refClear.addEventListener('click', function () {
+      state.reference = {}; saveReference(); renderList();
+      toast('Referência de placa boa limpa.', true);
+    });
+    if (cmp) cmp.rows.slice(0, 80).forEach(function (r) {
+      var li = document.createElement('li');
+      li.className = 'bench-meas ' + (r.status === 'match' ? 'bench-ok'
+        : r.status === 'missing' ? '' : 'bench-short');
+      li.innerHTML = '<span class="bench-main"><strong>' +
+        (r.status === 'match' ? '✓ ' : r.status === 'missing' ? '☐ ' : '✕ ') +
+        esc(r.label) + '</strong> <span class="meta">referência ' +
+        esc(L.fmtValue({ kind: r.reference.measKind,
+          value: r.reference.value == null ? Infinity : r.reference.value })) +
+        (r.current
+          ? ' · aqui ' + esc(L.fmtValue({ kind: r.current.measKind,
+              value: r.current.value == null ? Infinity : r.current.value }))
+          : '') +
+        '</span><br><span class="meta">' + esc(r.labelText) +
+        (r.status === 'missing'
+          ? ' — clique e registre a medição acima' : '') +
+        '</span></span>';
+      li.title = 'Clique p/ localizar ' + r.label;
+      li.addEventListener('click', function () {
+        if (r.kind === 'net') {
+          state.benchNet = r.label; selectNet(r.label, true); setTab('bench');
+        } else if (state.pinByLabel[r.label] != null) {
+          selectPin(state.pinByLabel[r.label], true); setTab('bench');
+        }
+      });
+      ul.appendChild(li);
+    });
+  }
+
   function renderBenchList(ul, q) {
     ul.innerHTML = '';
     var B = window.BoardBench;
@@ -2738,6 +3040,9 @@
       });
       ul.appendChild(li);
     });
+
+    // --- laboratório de bancada (v25.07) ---
+    renderLabSections(ul, focusNet);
 
     // --- lista de troca/compra (v25.05) ---
     if (window.BoardParts) {
@@ -3210,6 +3515,12 @@
     try { state.measurements = window.BoardBench ? window.BoardBench.parseMeasurements(localStorage.getItem(state.measKey)) : {}; }
     catch (e) { state.measurements = {}; }
     state.benchNet = ''; state.benchFrom = '';
+    state.labQuery = ''; state.labDraft = ''; state.refDraft = '';
+    state.refKey = state.notesKey.replace('boardviewerplus.notes.', 'boardviewerplus.reference.');
+    try {
+      state.reference = window.BoardLab
+        ? window.BoardLab.sanitizeReference(localStorage.getItem(state.refKey)) : {};
+    } catch (e) { state.reference = {}; }
     if (window.BoardNav) {
       if (!state.navHistory) state.navHistory = window.BoardNav.createHistory(100);
       state.navHistory.clear();
