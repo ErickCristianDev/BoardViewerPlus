@@ -52,7 +52,11 @@
     firmware: { code: '', dump: null, dumpName: '', checks: {}, key: '' }, // BIOS SPI (v25.26)
     chips: { code: '', kind: 'ci-pequeno', alloy: 'sem-chumbo', pitch: '', checks: {}, key: '' }, // CI + retrabalho (v25.27)
     powerup: { profile: 'notebook-19v', stage: 'standby', volts: '', amps: '',
-               behavior: 'estavel', fuse: '', note: '', checks: {}, log: [], key: '' } // energização (v25.28)
+               behavior: 'estavel', fuse: '', note: '', checks: {}, log: [], key: '' }, // energização (v25.28)
+    parttest: { part: '', type: 'mosfet', mode: 'diodo', context: 'placa',
+                reading: '', reverse: '', expected: '', note: '',
+                signal: 'buck-lx', freq: '', period: '', amp: '',
+                vin: '19', vout: '3,3', ripple: '', log: [], key: '' } // teste de peça + osciloscópio (v25.29)
   };
 
 
@@ -6593,6 +6597,259 @@
     });
   }
 
+  /* ---------- teste de peça + osciloscópio (v25.29) ---------- */
+  function saveParttest() {
+    if (!state.parttest.key) return;
+    try { localStorage.setItem(state.parttest.key,
+      JSON.stringify(state.parttest.log)); } catch (e) {}
+  }
+  function renderParttestList(ul, q) {
+    ul.innerHTML = '';
+    var T = window.BoardPartTest, pt = state.parttest;
+    var head = document.createElement('li');
+    head.className = 'compat-head';
+    if (!T) {
+      head.innerHTML = '<p class="power-hint">Teste de peça indisponível nesta cópia do app.</p>';
+      ul.appendChild(head); return;
+    }
+    if (!T.TYPES[pt.type]) pt.type = 'mosfet';
+    if (T.TYPES[pt.type].modes.indexOf(pt.mode) === -1)
+      pt.mode = T.TYPES[pt.type].modes[0];
+    var verdict = T.interpret(pt);
+    var guide = T.guideFor(pt.type);
+    var sum = T.logSummary(pt.log);
+    var sel = state.board && state.selPart >= 0
+      ? state.board.parts[state.selPart] : null;
+    var selType = sel ? T.typeForRefdes(sel.name, sel.value) : null;
+    function opts(map, cur, labelOf) {
+      return Object.keys(map).map(function (id) {
+        return '<option value="' + id + '"' + (id === cur ? ' selected' : '') +
+          '>' + esc(labelOf(map[id])) + '</option>';
+      }).join('');
+    }
+    var icon = { ok: '✅', suspeito: '🟡', ruim: '🔴',
+      inconclusivo: '🟠', 'sem-leitura': '🧪' }[verdict.status] || '🧪';
+    var showReverse = pt.mode === 'diodo';
+    var showExpected = pt.mode === 'resistencia' ||
+      pt.mode === 'capacitancia';
+    head.innerHTML =
+      '<strong>🧪 Teste de peça + osciloscópio</strong>' +
+      '<p class="power-hint">Mediu a peça no multímetro e não sabe se ' +
+      'está boa? Escolha o <strong>tipo</strong>, digite a leitura como ' +
+      'no visor (<code>0,456</code>, <code>OL</code>, <code>10k</code>, ' +
+      '<code>100nF</code>) e eu interpreto — separando o que dá p/ ' +
+      'concluir <strong>na placa</strong> do que só vale <strong>fora / ' +
+      'terminal levantado</strong> (paralelo condena peça boa).</p>' +
+      (sel ? '<div class="compat-actions"><button type="button" class="btn" ' +
+        'id="ptUseSel">◎ Usar peça selecionada: ' + esc(sel.name) +
+        (sel.value ? ' · ' + esc(sel.value) : '') +
+        (selType ? ' (' + esc(T.TYPES[selType].label) + ')' : '') +
+        '</button></div>' : '') +
+      '<div class="diag-form">' +
+        '<label class="diag-field"><span>Designador (ex.: PQ12)</span>' +
+          '<input type="text" id="ptPart" value="' + esc(pt.part) + '" placeholder="ex.: PQ12"></label>' +
+        '<label class="diag-field"><span>Tipo de peça</span>' +
+          '<select id="ptType">' + opts(T.TYPES, pt.type,
+            function (t) { return t.label; }) + '</select></label>' +
+        '<label class="diag-field"><span>Modo do multímetro</span>' +
+          '<select id="ptMode">' + T.TYPES[pt.type].modes.map(function (m) {
+            return '<option value="' + m + '"' +
+              (m === pt.mode ? ' selected' : '') + '>' +
+              esc(T.MODES[m]) + '</option>';
+          }).join('') + '</select></label>' +
+        '<label class="diag-field"><span>Onde mediu</span>' +
+          '<select id="ptContext">' + opts(T.CONTEXTS, pt.context,
+            function (c) { return c; }) + '</select></label>' +
+        '<label class="diag-field"><span>Leitura (como no visor)</span>' +
+          '<input type="text" id="ptReading" value="' + esc(pt.reading) + '" placeholder="ex.: 0,456 · OL · 10k"></label>' +
+        (showReverse
+          ? '<label class="diag-field"><span>Leitura invertendo as pontas</span>' +
+            '<input type="text" id="ptReverse" value="' + esc(pt.reverse) + '" placeholder="ex.: OL"></label>'
+          : '') +
+        (showExpected
+          ? '<label class="diag-field"><span>Valor nominal (' +
+            (pt.mode === 'capacitancia' ? 'µF' : 'Ω') + ')</span>' +
+            '<input type="text" id="ptExpected" value="' + esc(pt.expected) + '" placeholder="ex.: ' +
+            (pt.mode === 'capacitancia' ? '10' : '10000') + '"></label>'
+          : '') +
+        '<label class="diag-field"><span>Nota (opcional)</span>' +
+          '<input type="text" id="ptNote" value="' + esc(pt.note) + '" placeholder="ex.: rail em curto p/ GND"></label>' +
+      '</div>' +
+      '<div class="compat-actions">' +
+        '<button type="button" class="btn" id="ptInterpret">Interpretar</button>' +
+        '<button type="button" class="btn" id="ptLog">＋ Registrar teste</button>' +
+        '<button type="button" class="btn" id="ptExport">⬇ Relatório (.txt)</button>' +
+      '</div>' +
+      '<p class="power-hint"><strong>' + icon + ' ' + esc(verdict.title) +
+        '</strong><br>' + esc(verdict.detail) + '</p>' +
+      verdict.next.map(function (n) {
+        return '<p class="power-hint">• ' + esc(n) + '</p>'; }).join('') +
+      (guide
+        ? '<p class="power-hint"><strong>Como testar ' + esc(guide.title) +
+            ':</strong></p>' +
+          guide.steps.map(function (s, i) {
+            return '<p class="power-hint">' + (i + 1) + '. ' + esc(s) + '</p>';
+          }).join('') +
+          guide.pitfalls.map(function (s) {
+            return '<p class="power-hint">⚠ ' + esc(s) + '</p>';
+          }).join('')
+        : '');
+    ul.appendChild(head);
+
+    var scopeVerdict = T.interpretScope({
+      signal: pt.signal, freq: pt.freq, period: pt.period, amp: pt.amp,
+      vin: pt.vin, vout: pt.vout, rippleMv: pt.ripple });
+    var sinfo = T.SIGNALS[pt.signal] || T.SIGNALS['buck-lx'];
+    var sicon = { ok: '✅', suspeito: '🟡', ruim: '🔴',
+      inconclusivo: '🟠', 'sem-leitura': '📈' }[scopeVerdict.status] || '📈';
+    var scope = document.createElement('li');
+    scope.className = 'compat-head';
+    scope.innerHTML =
+      '<strong>📈 Osciloscópio — esse sinal é normal?</strong>' +
+      '<p class="power-hint"><strong>' + esc(sinfo.label) + '</strong>: ' +
+        esc(sinfo.shape) + '; ' + esc(sinfo.freq) + '; ' + esc(sinfo.amp) +
+        '.<br>🖊 ' + esc(sinfo.probe) + '</p>' +
+      '<div class="diag-form">' +
+        '<label class="diag-field"><span>Sinal</span>' +
+          '<select id="ptSignal">' + opts(T.SIGNALS, pt.signal,
+            function (s) { return s.label; }) + '</select></label>' +
+        '<label class="diag-field"><span>Frequência lida</span>' +
+          '<input type="text" id="ptFreq" value="' + esc(pt.freq) + '" placeholder="ex.: 450kHz · 32,768k"></label>' +
+        '<label class="diag-field"><span>ou período</span>' +
+          '<input type="text" id="ptPeriod" value="' + esc(pt.period) + '" placeholder="ex.: 2,2us"></label>' +
+        '<label class="diag-field"><span>Amplitude (Vpp)</span>' +
+          '<input type="text" id="ptAmp" value="' + esc(pt.amp) + '" placeholder="ex.: 19"></label>' +
+        '<label class="diag-field"><span>VIN do buck (V)</span>' +
+          '<input type="text" id="ptVin" value="' + esc(pt.vin) + '" placeholder="ex.: 19"></label>' +
+        '<label class="diag-field"><span>Vout / rail (V)</span>' +
+          '<input type="text" id="ptVout" value="' + esc(pt.vout) + '" placeholder="ex.: 3,3"></label>' +
+        '<label class="diag-field"><span>Ripple (mVpp, AC)</span>' +
+          '<input type="text" id="ptRipple" value="' + esc(pt.ripple) + '" placeholder="ex.: 35"></label>' +
+      '</div>' +
+      '<div class="compat-actions"><button type="button" class="btn" ' +
+        'id="ptScopeGo">Interpretar sinal</button></div>' +
+      '<p class="power-hint"><strong>' + sicon + ' ' +
+        esc(scopeVerdict.title) + '</strong><br>' +
+        esc(scopeVerdict.detail) + '</p>' +
+      scopeVerdict.next.map(function (n) {
+        return '<p class="power-hint">• ' + esc(n) + '</p>'; }).join('');
+    ul.appendChild(scope);
+
+    function readForm() {
+      pt.part = head.querySelector('#ptPart').value.trim();
+      pt.type = head.querySelector('#ptType').value;
+      pt.mode = head.querySelector('#ptMode').value;
+      pt.context = head.querySelector('#ptContext').value;
+      pt.reading = head.querySelector('#ptReading').value.trim();
+      var rev = head.querySelector('#ptReverse');
+      pt.reverse = rev ? rev.value.trim() : '';
+      var exp = head.querySelector('#ptExpected');
+      pt.expected = exp ? exp.value.trim() : pt.expected;
+      pt.note = head.querySelector('#ptNote').value.trim();
+      pt.signal = scope.querySelector('#ptSignal').value;
+      pt.freq = scope.querySelector('#ptFreq').value.trim();
+      pt.period = scope.querySelector('#ptPeriod').value.trim();
+      pt.amp = scope.querySelector('#ptAmp').value.trim();
+      pt.vin = scope.querySelector('#ptVin').value.trim();
+      pt.vout = scope.querySelector('#ptVout').value.trim();
+      pt.ripple = scope.querySelector('#ptRipple').value.trim();
+    }
+    ['#ptType', '#ptMode', '#ptContext'].forEach(function (sel2) {
+      head.querySelector(sel2).addEventListener('change', function () {
+        readForm();
+        if (sel2 === '#ptType') pt.mode = T.TYPES[pt.type].modes[0];
+        renderList();
+      });
+    });
+    scope.querySelector('#ptSignal').addEventListener('change', function () {
+      readForm(); renderList();
+    });
+    var useSel = head.querySelector('#ptUseSel');
+    if (useSel) useSel.addEventListener('click', function () {
+      readForm();
+      pt.part = sel.name;
+      if (selType) {
+        pt.type = selType;
+        pt.mode = T.TYPES[selType].modes[0];
+        pt.expected = T.expectedFromValue(selType, sel.value);
+      }
+      renderList();
+    });
+    head.querySelector('#ptInterpret').addEventListener('click', function () {
+      readForm(); renderList();
+    });
+    scope.querySelector('#ptScopeGo').addEventListener('click', function () {
+      readForm(); renderList();
+    });
+    head.querySelector('#ptReading').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { readForm(); renderList(); }
+    });
+    head.querySelector('#ptLog').addEventListener('click', function () {
+      readForm();
+      if (!pt.reading) {
+        toast('Digite a leitura do multímetro p/ registrar o teste.');
+        return;
+      }
+      var v = T.interpret(pt);
+      pt.log = T.sanitizeLog(pt.log.concat([{
+        when: new Date().toLocaleString('pt-BR'),
+        part: pt.part, type: pt.type, mode: pt.mode, context: pt.context,
+        reading: pt.reading, reverse: pt.reverse, expected: pt.expected,
+        status: v.status, note: pt.note }]));
+      pt.note = '';
+      saveParttest(); renderList();
+      toast('Teste registrado nesta placa.', true);
+    });
+    head.querySelector('#ptExport').addEventListener('click', function () {
+      readForm();
+      downloadText('teste-pecas-' +
+        (state.fileName || 'placa').replace(/[^\w.-]+/g, '_') + '.txt',
+        T.report(state.fileName, pt.log,
+          new Date().toLocaleString('pt-BR')),
+        'text/plain;charset=utf-8');
+    });
+
+    var sess = document.createElement('li');
+    sess.className = 'compat-head';
+    sess.innerHTML = '<strong>Testes registrados (' + sum.count +
+      (sum.count ? ' · ' + sum.ok + ' ok · ' + sum.suspeito +
+        ' suspeito(s) · ' + sum.ruim + ' condenado(s)' : '') +
+      ')</strong>' +
+      (pt.log.length ? '' : '<p class="power-hint">Nenhum teste ainda — ' +
+        'registre cada peça medida p/ não medir duas vezes nem trocar ' +
+        'peça boa.</p>');
+    ul.appendChild(sess);
+    pt.log.forEach(function (e, i) {
+      var v = T.interpret(e);
+      var li = document.createElement('li');
+      li.className = 'compat-head';
+      li.innerHTML = '<strong>' + esc(e.part || '(sem designador)') +
+        '</strong> · ' + esc(T.TYPES[e.type].label) +
+        '<br><span class="meta">' + esc(e.reading) +
+        (e.reverse ? ' / reverso ' + esc(e.reverse) : '') +
+        ' · ' + esc(T.CONTEXTS[e.context]) + ' → ' + esc(v.title) +
+        (e.note ? ' · ' + esc(e.note) : '') + '</span>' +
+        '<div class="compat-actions">' +
+        (e.part && state.board
+          ? '<button type="button" class="btn pt-goto">◎ Ver na placa</button>'
+          : '') +
+        '<button type="button" class="btn pt-del">Apagar</button></div>';
+      var go = li.querySelector('.pt-goto');
+      if (go) go.addEventListener('click', function () {
+        var idx = -1;
+        state.board.parts.forEach(function (p, j) {
+          if (p.name === e.part) idx = j;
+        });
+        if (idx >= 0) selectPart(idx, true);
+        else toast('Peça ' + e.part + ' não encontrada neste arquivo.');
+      });
+      li.querySelector('.pt-del').addEventListener('click', function () {
+        pt.log.splice(i, 1); saveParttest(); renderList();
+      });
+      ul.appendChild(li);
+    });
+  }
+
   function renderList() {
     var ul = $('itemList'), b = state.board;
     $('partCount').textContent = b ? '(' + b.parts.length + ')' : '';
@@ -6609,7 +6866,7 @@
   function renderListInto(ul, tab, qRaw) {
     var b = state.board;
     if (!ul) return;
-    if (!b && tab !== 'compat' && tab !== 'toolbox' && tab !== 'workshop' && tab !== 'firmware' && tab !== 'chips' && tab !== 'powerup') { ul.innerHTML = ''; return; }
+    if (!b && tab !== 'compat' && tab !== 'toolbox' && tab !== 'workshop' && tab !== 'firmware' && tab !== 'chips' && tab !== 'powerup' && tab !== 'parttest') { ul.innerHTML = ''; return; }
     var q = String(qRaw || '').trim().toLowerCase();
     if (tab === 'power') { renderPowerList(ul, q); return; }
     if (tab === 'notes') { renderNotesList(ul, q); return; }
@@ -6626,6 +6883,7 @@
     if (tab === 'firmware') { renderFirmwareList(ul, q); return; }
     if (tab === 'chips') { renderChipsList(ul, q); return; }
     if (tab === 'powerup') { renderPowerupList(ul, q); return; }
+    if (tab === 'parttest') { renderParttestList(ul, q); return; }
     var items = tab !== 'nets'
       ? b.parts.map(function (p, i) {
           return { label: p.name, cat: window.BoardAudit ? window.BoardAudit.classifyPart(p.name) : 'other',
@@ -6865,6 +7123,13 @@
       state.powerup.log = window.BoardPowerup
         ? window.BoardPowerup.sanitizeLog(puSaved && puSaved.log) : [];
     } catch (e) { state.powerup.checks = {}; state.powerup.log = []; }
+    state.parttest.key = state.notesKey.replace('boardviewerplus.notes.',
+      'boardviewerplus.parttest.');
+    try {
+      state.parttest.log = window.BoardPartTest
+        ? window.BoardPartTest.sanitizeLog(
+            localStorage.getItem(state.parttest.key)) : [];
+    } catch (e) { state.parttest.log = []; }
     state.routeKey = state.notesKey.replace('boardviewerplus.notes.',
       'boardviewerplus.routehistory.');
     try {
@@ -7437,6 +7702,8 @@
         ? '(' + window.BoardChips.scanBoard(b).length + ' CI(s))' : '',
       powerup: state.powerup.log.length
         ? '(' + state.powerup.log.length + ' leitura(s))' : '',
+      parttest: state.parttest.log.length
+        ? '(' + state.parttest.log.length + ' teste(s))' : '',
       audit: ''
     };
     if (b) {
@@ -7936,6 +8203,7 @@
       case 'f6': e.preventDefault(); setTab('firmware'); break;
       case 'f5': e.preventDefault(); setTab('chips'); break;
       case 'f4': e.preventDefault(); setTab('powerup'); break;
+      case 'f3': e.preventDefault(); setTab('parttest'); break;
       case ',': if (window.__openPrefs) window.__openPrefs(); break;
       case 'x': case 'home': case '0': fit(); break;
       case '/': e.preventDefault(); focusSearch(); break;

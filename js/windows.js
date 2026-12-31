@@ -62,6 +62,9 @@
     { id: 'powerup',   tab: 'powerup', icon: '🔌', title: 'Energização / fonte de bancada',
       hint: 'Consumo por estado (standby → power → POST → boot → carga): faixa típica, interpretação da leitura, limite seguro, entrada/fusível desta placa, checklist e registro da sessão (F4)',
       width: 470, height: 660 },
+    { id: 'parttest',  tab: 'parttest', icon: '🧪', title: 'Teste de peça + osciloscópio',
+      hint: 'Leitura do multímetro interpretada por tipo de peça (diodo, MOSFET, resistor, capacitor/ESR, fusível, bobina) na placa × fora, guia de teste, sinal esperado no osciloscópio (LX, cristal, SPI, SMBus, ripple…) e registro de testes (F3)',
+      width: 470, height: 660 },
     { id: 'inspector', tab: null,      icon: '▦', title: 'Inspetor — ficha, volts e pinos',
       hint: 'Ficha técnica, volts esperados e tabela Pin | Netname da seleção (I)',
       width: 360, height: 560 }

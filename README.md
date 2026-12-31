@@ -15,6 +15,28 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
 
 ## ✨ Recursos
 
+- **🧪 Teste de peça + osciloscópio (v25.29)**: janela própria na
+  barra (**Teste peça**, tecla `F3`) p/ as duas perguntas depois de
+  achar a peça — **medi no multímetro, ela está boa?** e **esse sinal
+  no osciloscópio é normal?** Interpreta a leitura como no visor
+  (`0,456`, `OL`, `10k`, `100nF`) por tipo de peça — diodo comum/
+  Schottky/LED/zener-TVS, MOSFET (diodo de corpo + gate), BJT,
+  resistor × nominal, capacitor (capacitância × nominal e ESR),
+  bobina e fusível — separando o que dá p/ concluir **na placa** do
+  que só vale **fora/terminal levantado** (paralelo condena peça boa),
+  com **guia de teste por peça** (onde pôr as pontas, o que esperar,
+  armadilhas) e botão p/ usar a **peça selecionada** (tipo inferido
+  do designador PQ/PD/PR/PC/PL/PF + nominal do valor do arquivo).
+  No **osciloscópio**: forma/frequência/amplitude esperadas e
+  interpretação da leitura de **LX/SW do buck** (duty calculado de
+  Vout/Vin), cristal 32,768 kHz e de MHz, CLK da SPI, SCL/SDA do
+  SMBus, **ripple do rail** (mVpp × tensão, saudável até ~1%),
+  reset, PWM do ventilador e clock PCIe — com a dica de ponta/terra
+  de cada um. Junto, **registro de testes por placa** (peça, leitura,
+  veredito, nota; clique volta p/ a peça) com **relatório TXT**.
+  Funciona também sem placa aberta. Leitura na placa é pista, não
+  sentença. Lógica pura em `js/parttest.js`
+
 - **🔌 Energização / fonte de bancada (v25.28)**: janela própria na
   barra (**Energização**, tecla `F4`) p/ a pergunta depois do
   caça-curto — **esse consumo é normal?** Escolha o **perfil**
@@ -899,6 +921,8 @@ BoardViewerPlus/
 ├── js/workshop.js       # oficina: estoque/doadoras + histórico de trocas
 ├── js/firmware.js       # BIOS/firmware SPI: chip, código, dump e checklist
 ├── js/chips.js          # identificador de CI pelo código + retrabalho SMD/BGA
+├── js/powerup.js        # energização/fonte de bancada: consumo por estado + sessão
+├── js/parttest.js       # teste de peça (multímetro) + osciloscópio: interpretação + registro
 ├── js/vendor/pdfjs/    # pdf.js da Mozilla embutido local (Apache-2.0, build legacy)
 ├── examples/           # exemplos .brd, .bvr, .cad, .kicad_pcb, EAGLE, .ipc e .pos
 ├── desktop/            # executável desktop (Electron + electron-builder)
@@ -929,10 +953,54 @@ BoardViewerPlus/
 ├── test/thermal.test.js # testes da foto térmica/pontos quentes
 ├── test/workshop.test.js # testes da oficina (estoque/doadoras/trocas)
 ├── test/firmware.test.js # testes da BIOS/firmware SPI (chip/código/dump)
-└── test/chips.test.js   # testes do identificador de CI/retrabalho
+├── test/chips.test.js   # testes do identificador de CI/retrabalho
+├── test/powerup.test.js # testes da energização/fonte de bancada
+└── test/parttest.test.js # testes do teste de peça + osciloscópio
 ```
 
 ## 📝 Changelog
+
+### v25.29 (teste de peça + osciloscópio)
+- **Janela nova Teste peça** (barra de ferramentas, menus e tecla
+  `F3`), no mesmo padrão das outras janelas próprias; funciona
+  também sem placa aberta
+- **Multímetro interpretado**: leitura como no visor (`0,456`, `OL`,
+  `10k`, `4k7`, `100nF`, `456mV`) por tipo de peça — diodo comum,
+  Schottky, LED, zener/TVS, MOSFET (diodo de corpo e gate), BJT,
+  resistor × nominal (tolerância/paralelo), capacitor (capacitância
+  × nominal e ESR com faixas por contexto), bobina (DC) e fusível —
+  com veredito ok/suspeito/condenado/inconclusivo e próximo passo.
+  O contexto **na placa × fora/terminal levantado** muda o veredito:
+  quase-zero soldado é inconclusivo (paralelo), fora é curto
+- **Guia de teste por peça** (passo a passo + armadilhas: TVS
+  bidirecional OL nos dois sentidos, LED branco OL no multímetro,
+  MLCC que perde capacitância sob DC, espira em curto sem mudar o
+  DC…) e **usar peça selecionada**: tipo inferido do designador
+  (PQ/PD/PR/PC/PL/PF…) e nominal tirado do valor do arquivo
+- **Osciloscópio**: sinal esperado (forma, frequência, amplitude,
+  dica de ponta/terra) e interpretação da frequência/período e
+  amplitude digitados p/ LX/SW do buck (**duty = Vout/Vin**
+  calculado, LX que não chega no VIN), cristal 32,768 kHz e de MHz,
+  CLK da SPI em rajadas, SCL/SDA do SMBus, **ripple** em mVpp × rail
+  (saudável até ~1%, suspeito até 3%), reset como evento, PWM do
+  ventilador (~25 kHz) e clock PCIe diferencial
+- **Registro de testes por placa** (localStorage): peça, tipo, modo,
+  leitura/reverso, nominal, veredito e nota, com resumo
+  ok/suspeito/condenado, clique p/ ver a peça na placa e
+  **relatório TXT**
+- Lógica pura em `js/parttest.js` com `test/parttest.test.js`
+- Versão desktop 25.29.0 (numeração menor: …, 25.27, 25.28, 25.29)
+
+### v25.28 (energização / fonte de bancada)
+- **Janela nova Energização** (barra, menus e tecla `F4`): perfil da
+  placa (notebook 19 V, USB-C 20 V, gamer, celular 5 V, genérica
+  12 V) × estado (standby, power, POST, boot, carga) com faixa de
+  consumo típica, interpretação da leitura (zero/travado baixo/na
+  faixa/alto/no limite/ciclando), limite seguro p/ a fonte (com teto
+  do fusível), entrada/fusível/shunt desta placa clicáveis, checklist
+  antes de energizar e registro da sessão por placa com relatório
+  TXT. Lógica pura em `js/powerup.js` com `test/powerup.test.js`
+- Versão desktop 25.28.0
 
 ### v25.27 (identificador de CI + retrabalho SMD/BGA)
 - **Janela nova CI / Retrab.** (barra de ferramentas, menus e tecla
