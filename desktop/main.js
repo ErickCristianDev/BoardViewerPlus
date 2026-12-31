@@ -436,7 +436,7 @@ function updateInfo() {
     } catch (e) { /* sem os-release: pacote genérico */ }
   }
   return {
-    platform: process.platform, distro,
+    platform: process.platform, arch: process.arch, distro,
     appImage: !!process.env.APPIMAGE,
     portable: !!process.env.PORTABLE_EXECUTABLE_FILE,
     flatpak: !!process.env.FLATPAK_ID,

@@ -985,6 +985,28 @@ BoardViewerPlus/
 
 ## 📝 Changelog
 
+### v25.34 (bugfix e usabilidade — sem feature nova)
+- **Atualização**: a versão interna estava dessincronizada
+  (25.32 × pacote 25.33 — a suíte pegou); rascunho/pré-release não
+  vira aviso de atualização e o pacote baixado respeita a
+  arquitetura (não entrega arm64 p/ máquina x64 e vice-versa)
+- **Notas por placa**: revisão com os mesmos designadores mas
+  valores trocados não mistura mais notas/medições/checklist com a
+  outra revisão; o que já estava salvo migra sozinho p/ a chave
+  nova, sem perder nada
+- **Medição digitada**: `1e3`, `lixo3`, `3.3.3`, `--3` não viram
+  leitura plausível por acidente na Bancada — pede p/ digitar de
+  novo; medição corrompida (NaN) não aparece como "medido NaN V"
+  no plano de partida
+- **Exportação**: redes `A B` e `A_B` (e peças idem) não fundem
+  mais numa só no BRD2/BVR3 — a segunda ganha sufixo; placa com
+  mais de 100 mil pinos exporta sem travar
+- **Biblioteca**: nome de arquivo seguro no Windows (`CON.brd`,
+  `..`, ponto final e nome gigante não quebram o download)
+- **Teclado**: Exportar e Ajuda abrem já com o foco dentro do
+  modal (igual Configurações); Esc continua fechando
+- Versão desktop 25.34.0 (numeração menor: …, 25.32, 25.33, 25.34)
+
 ### v25.33 (bugfix e usabilidade — sem feature nova)
 - **Vereditos de bancada corrigidos** (auditoria com repro): teto do
   fusível na Energização respeita `3000mA` (= 3 A, antes sugeria

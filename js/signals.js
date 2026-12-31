@@ -413,7 +413,7 @@
       else if (chk && (chk.status === 'sem' || chk.status === 'curto')) {
         status = 'fail';
         label = chk.status === 'curto' ? 'em curto (checklist)' : 'sem tensão (checklist)';
-      } else if (meas && meas.measKind === 'voltage') {
+      } else if (meas && meas.measKind === 'voltage' && isFinite(meas.value)) {
         if (meas.status === 'ok') { status = 'ok'; label = 'medido ' + fmtV(meas.value); }
         else if (meas.status === 'missing' || meas.status === 'short' ||
                  meas.status === 'low') {
@@ -445,7 +445,7 @@
     analyzeSignals(board, railNames).forEach(function (sig) {
       var meas = measurements['net:' + sig.net];
       var status = 'pending', label = 'a medir';
-      if (meas && meas.measKind === 'voltage' && meas.value != null) {
+      if (meas && meas.measKind === 'voltage' && isFinite(meas.value)) {
         var a = assessSignal(sig, meas.value);
         status = a.status === 'active' ? 'ok'
           : (a.status === 'inactive' || a.status === 'overvoltage')

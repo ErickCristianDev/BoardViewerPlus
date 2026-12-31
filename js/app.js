@@ -7288,6 +7288,25 @@
         state.pinByLabel[board.parts[pin.part].name + '.' + (pin.name || '?')] = i;
     });
     state.notesKey = window.BoardNotes.boardKey(name, board);
+    // Migração v25.34: chave antiga (sem valores) -> nova, sem perder
+    // notas/medições/checklist já salvos; move uma vez e apaga a antiga
+    try {
+      var legacyKey = window.BoardNotes.legacyBoardKey(name, board);
+      if (legacyKey !== state.notesKey &&
+          !localStorage.getItem(state.notesKey) &&
+          localStorage.getItem(legacyKey)) {
+        ['boardviewerplus.notes.', 'boardviewerplus.powerchecks.',
+         'boardviewerplus.measurements.'].forEach(function (prefix) {
+          var oldK = legacyKey.replace('boardviewerplus.notes.', prefix);
+          var newK = state.notesKey.replace('boardviewerplus.notes.', prefix);
+          var rawOld = localStorage.getItem(oldK);
+          if (rawOld && !localStorage.getItem(newK)) {
+            localStorage.setItem(newK, rawOld);
+            localStorage.removeItem(oldK);
+          }
+        });
+      }
+    } catch (e) { /* migração é best-effort; abertura não pode cair */ }
     try { state.notes = window.BoardNotes.parse(localStorage.getItem(state.notesKey)); }
     catch (e) { state.notes = {}; }
     state.checksKey = state.notesKey.replace('boardviewerplus.notes.', 'boardviewerplus.powerchecks.');
@@ -7867,6 +7886,8 @@
       ' redes · lado ' + window.BoardExport.sideLabel(state.side) +
       (state.selNet ? ' · rede ' + state.selNet + ' destacada' : '');
     $('exportModal').hidden = false;
+    var firstExp = $('exportModal').querySelector('[data-export]');
+    if (firstExp) firstExp.focus(); // teclado já entra no modal (v25.34)
   }
   function closeExport() { $('exportModal').hidden = true; }
   $('exportBtn').addEventListener('click', openExport);
@@ -8791,7 +8812,8 @@
   document.querySelectorAll('[data-focus-search]').forEach(function (item) {
     item.addEventListener('click', focusSearch);
   });
-  function openHelp() { closeMenus(); $('helpModal').hidden = false; }
+  function openHelp() { closeMenus(); $('helpModal').hidden = false;
+    var ch = $('closeHelpBtn'); if (ch) ch.focus(); }
   document.querySelectorAll('[data-help],[data-about]').forEach(function (item) {
     item.addEventListener('click', openHelp);
   });
@@ -8812,7 +8834,8 @@
     return {
       platform: /Windows/i.test(ua) ? 'win32'
         : /Macintosh|Mac OS/i.test(ua) ? 'darwin'
-        : /Linux/i.test(ua) ? 'linux' : 'web'
+        : /Linux/i.test(ua) ? 'linux' : 'web',
+      arch: /arm64|aarch64/i.test(ua) ? 'arm64' : ''
     };
   }
   function setUpdateStatus(msg) {

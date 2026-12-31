@@ -130,3 +130,10 @@ assert.strictEqual(S.assessSignal(S.classifySignal('ACOK'), 19).status, 'overvol
 assert.strictEqual(S.assessSignal(S.classifySignal('ACOK'), -3.3).status, 'overvoltage');
 assert.strictEqual(S.assessSignal(S.classifySignal('ACOK'), 5).status, 'active');
 console.log('regressão v25.33 signals ok');
+
+// v25.34: medição corrompida (NaN) não vira "medido NaN V" no plano
+const planNaN = S.buildPlan(
+  { parts: [{ name: 'PU1' }], pins: [{ part: 0, net: 'ACOK' }], nails: [] },
+  [], { 'net:ACOK': { measKind: 'voltage', value: NaN, status: 'ok' } }, {});
+assert.ok(planNaN.length && !JSON.stringify(planNaN).includes('NaN'));
+console.log('regressão v25.34 signals ok');

@@ -21,6 +21,21 @@
    * impressão digital leve (nomes dos componentes e contagens), para
    * duas placas com o mesmo nome de arquivo não misturarem as notas. */
   function boardKey(fileName, board) {
+    // Nome+valor: revisão com mesmos designadores e valores trocados
+    // é outra placa p/ as notas (v25.34; antes misturava)
+    var names = (board && board.parts ? board.parts : [])
+      .map(function (p) { return p.name + '=' + (p.value || ''); }).join(',');
+    var fp = hash36([fileName || '', board && board.format || '',
+      board && board.parts ? board.parts.length : 0,
+      board && board.pins ? board.pins.length : 0, names].join('|'));
+    var slug = String(fileName || 'placa').toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48) || 'placa';
+    return 'boardviewerplus.notes.' + slug + '-' + fp;
+  }
+
+  /* Chave antiga (só designadores, até v25.33) p/ migrar notas,
+   * medições e checklist já salvos sem perder nada. */
+  function legacyBoardKey(fileName, board) {
     var names = (board && board.parts ? board.parts : [])
       .map(function (p) { return p.name; }).join(',');
     var fp = hash36([fileName || '', board && board.format || '',
@@ -114,7 +129,7 @@
   }
 
   return {
-    boardKey: boardKey, noteKey: noteKey, upsert: upsert, remove: remove,
+    boardKey: boardKey, legacyBoardKey: legacyBoardKey, noteKey: noteKey, upsert: upsert, remove: remove,
     get: get, list: list, matches: matches, serialize: serialize,
     parse: parse, exportText: exportText, kindLabel: kindLabel
   };

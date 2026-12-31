@@ -63,3 +63,23 @@ assert.ok(V.toBRD2({ parts: [], pins: [], nails: [], outline: [] }).includes('PA
 assert.ok(V.toBVR3({ parts: [], pins: [], outline: [] }).includes('BVRAW_FORMAT_3'));
 
 console.log('Conversor BRD2/BVR3/netlist ok');
+
+// v25.34: "A B" e "A_B" são redes diferentes e não fundem na exportação
+const collide = { format: 'X', outline: [], parts: [
+    { name: 'U 1', side: 'top' }, { name: 'U_1', side: 'top' } ],
+  pins: [ { x: 0, y: 0, part: 0, net: 'A B', side: 'top', name: '1' },
+          { x: 10, y: 0, part: 1, net: 'A_B', side: 'top', name: '1' } ],
+  nails: [] };
+const brdC = V.toBRD2(collide);
+assert.ok(brdC.includes('NETS: 2'), 'duas redes no BRD2');
+assert.ok(brdC.includes('A_B_2'), 'segunda rede com sufixo');
+const bvrC = V.toBVR3(collide);
+assert.ok(bvrC.includes('PIN_NET A_B\n') && bvrC.includes('PIN_NET A_B_2'));
+assert.ok(bvrC.includes('PART_NAME U_1\n') && bvrC.includes('PART_NAME U_1_2'));
+// placa grande exporta sem RangeError (bounds iterativo)
+const bigPins = [];
+for (let i = 0; i < 150000; i++)
+  bigPins.push({ x: i % 1000, y: i % 500, part: -1, net: 'GND', side: 'top' });
+assert.ok(V.toBRD2({ parts: [], pins: bigPins, nails: [], outline: [] })
+  .includes('PINS: 150000'));
+console.log('regressão v25.34 convert ok');

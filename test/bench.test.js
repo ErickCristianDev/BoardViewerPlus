@@ -94,3 +94,10 @@ assert.strictEqual(B.resistorOhms('0R01'), 0.01);
 assert.strictEqual(B.resistorOhms('1M5'), 1500000);
 assert.strictEqual(B.assess(null, B.parseMeasured('-0,45 diodo')).status, 'info');
 console.log('regressão v25.31 bench ok');
+
+// v25.34: lixo não vira medição plausível
+for (const lixo of ['1e3', 'lixo3', '3.3.3', '--3', '0x10', '3,3,3', '3V lixo'])
+  assert.strictEqual(B.parseMeasured(lixo), null, lixo);
+assert.strictEqual(B.parseMeasured('3,3V').value, 3.3);
+assert.strictEqual(B.parseMeasured('12k').value, 12000);
+console.log('regressão v25.34 bench ok');

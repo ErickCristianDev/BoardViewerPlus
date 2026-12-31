@@ -35,7 +35,7 @@
   // Versão da interface web; no desktop quem manda é a versão do
   // pacote (app.getVersion()). Manter em sincronia com o
   // desktop/package.json a cada release.
-  var CURRENT_VERSION = '25.32.0';
+  var CURRENT_VERSION = '25.34.0';
 
   /* "v25.10.0" / "25.10" / "BoardViewer Plus v25.06" -> [25,10,0]
    * ou null quando não há número de versão reconhecível. */
@@ -67,6 +67,8 @@
    * [{name, url, size}] }. Só aceita download de github.com. */
   function sanitizeRelease(raw) {
     if (!raw || typeof raw !== 'object') return null;
+    // Rascunho/pré-release não é atualização p/ o usuário (v25.34)
+    if (raw.draft || raw.prerelease) return null;
     var tag = String(raw.tag_name || raw.tag || '');
     var version = parseVersion(tag) || parseVersion(raw.name);
     if (!version) return null;
@@ -147,15 +149,37 @@
   };
   /* Melhor asset da release p/ este sistema, ou null (aí o botão
    * vira "abrir a release" em vez de baixar o pacote errado). */
+  /* Arquitetura citada no nome do asset: 'arm64' | 'x64' | '' (neutro).
+   * Baixar pacote da arquitetura errada só gera erro ao abrir (v25.34). */
+  function assetArch(name) {
+    var n = String(name || '').toLowerCase();
+    if (/arm64|aarch64/.test(n)) return 'arm64';
+    if (/x86_64|amd64|x64/.test(n)) return 'x64';
+    if (/ia32|i386|i686/.test(n)) return 'ia32';
+    return '';
+  }
   function pickAsset(release, info) {
     if (!release || !Array.isArray(release.assets)) return null;
     var kind = packageKind(info);
     var patterns = ASSET_PATTERNS[kind] || [];
+    var want = String((info && info.arch) || '').toLowerCase();
+    if (want === 'aarch64') want = 'arm64';
+    if (want === 'amd64' || want === 'x86_64') want = 'x64';
     for (var i = 0; i < patterns.length; i++) {
+      var neutral = null, fallbackX64 = null;
       for (var j = 0; j < release.assets.length; j++) {
-        if (patterns[i].test(release.assets[j].name))
-          return release.assets[j];
+        var asset = release.assets[j];
+        if (!patterns[i].test(asset.name)) continue;
+        var arch = assetArch(asset.name);
+        if (want) {
+          if (arch === want) return asset;
+          if (!arch && !neutral) neutral = asset;
+          // arquitetura explícita diferente: nunca serve
+        } else if (!arch) return asset;
+        else if (arch === 'x64' && !fallbackX64) fallbackX64 = asset;
       }
+      if (neutral) return neutral;
+      if (fallbackX64) return fallbackX64;
     }
     return null;
   }

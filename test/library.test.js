@@ -57,3 +57,15 @@ eq(evil.size, 0);
 eq(L.sanitizeEntry({ name: 'x.exe' }), null);
 
 console.log('library.test.js: ' + n + ' verificações OK');
+
+// v25.34: nome seguro no Windows (reservado, '..', ponto final, longo)
+eq(L.safeFileName('..'), 'boardview.brd');
+eq(L.safeFileName('.'), 'boardview.brd');
+eq(L.safeFileName('CON.brd'), 'CON_.brd');
+eq(L.safeFileName('nul'), 'nul_');
+eq(L.safeFileName('com1.brd'), 'com1_.brd');
+eq(L.safeFileName('placa.brd.'), 'placa.brd');
+eq(L.safeFileName('placa.brd '), 'placa.brd');
+ok(L.safeFileName('a'.repeat(300) + '.brd').length <= 200, 'nome longo cortado');
+ok(L.safeFileName('a'.repeat(300) + '.brd').endsWith('.brd'), 'extensão preservada');
+console.log('regressão v25.34 library ok');

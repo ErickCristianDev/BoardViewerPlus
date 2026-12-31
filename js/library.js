@@ -104,7 +104,21 @@
    * atravessando pastas), sem caracteres que o Windows recusa. */
   function safeFileName(name) {
     var base = String(name || '').split(/[\\/]/).pop()
-      .replace(/[<>:"|?*\x00-\x1f]/g, '_').trim();
+      .replace(/[<>:"|?*\x00-\x1f]/g, '_').trim()
+      .replace(/[. ]+$/, ''); // Windows ignora ponto/espaço no fim
+    if (!base || base === '.' || base === '..') return 'boardview.brd';
+    // Nomes reservados do Windows (CON, NUL, COM1…) não gravam (v25.34)
+    var dot = base.indexOf('.');
+    var stem = dot === -1 ? base : base.slice(0, dot);
+    if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(stem))
+      base = stem + '_' + (dot === -1 ? '' : base.slice(dot));
+    // Teto de 200 chars preservando a extensão (limite do sistema)
+    if (base.length > 200) {
+      var extAt = base.lastIndexOf('.');
+      var ext = extAt > 0 && base.length - extAt <= 16
+        ? base.slice(extAt) : '';
+      base = base.slice(0, 200 - ext.length).replace(/[. ]+$/, '') + ext;
+    }
     return base || 'boardview.brd';
   }
   /* Se já existe um igual na pasta, não sobrescreve o do usuário:

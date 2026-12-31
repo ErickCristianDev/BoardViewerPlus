@@ -114,7 +114,9 @@
         return b.replace(/\./g, '') + '.' + c;
       });
     var low = norm.toLowerCase().replace(',', '.').replace(/ω/g, 'Ω');
-    var m = low.match(/(-?[\d.]+)\s*(mv|v|kΩ|megΩ|milΩ|Ω|ohm|ohms|kohm|diodo|diode|k|m)?(?![a-zΩ])/);
+    // Âncora total (v25.34): "1e3", "lixo3", "3.3.3", "--3" não viram
+    // medição plausível por acidente — melhor pedir p/ digitar de novo
+    var m = low.match(/^(-?\d+(?:\.\d+)?)\s*(mv|v|kΩ|megΩ|milΩ|Ω|ohm|ohms|kohm|diodo|diode|k|m)?$/);
     if (!m || m[1] === '.' || m[1] === '-') return null;
     var v = parseFloat(m[1]), unit = m[2] || '';
     if (isNaN(v)) return null;

@@ -57,3 +57,12 @@ assert.ok(txt.includes('[rede] GND'));
 console.log('exportação ok');
 
 console.log('Todos os testes de notas (v12) passaram ✔');
+
+// v25.34: mesmos designadores, valores diferentes = outra placa;
+// chave legada continua calculável p/ migração sem perder notas
+const revA = { format: 'BRD2', parts: [{ name: 'PR1', value: '10k' }], pins: [{}, {}] };
+const revB = { format: 'BRD2', parts: [{ name: 'PR1', value: '1k' }], pins: [{}, {}] };
+assert.notStrictEqual(N.boardKey('placa.brd', revA), N.boardKey('placa.brd', revB));
+assert.strictEqual(N.legacyBoardKey('placa.brd', revA),
+                   N.legacyBoardKey('placa.brd', revB));
+console.log('regressão v25.34 notes ok');

@@ -81,3 +81,21 @@ assert.strictEqual(U.releaseFromTag('lixo'), null);
 console.log('fallback ok');
 
 console.log('update.test.js: tudo passando');
+
+// v25.34: rascunho/pré-release não é atualização; asset da arquitetura certa
+assert.strictEqual(U.evaluate({ tag_name: 'v99.0.0', draft: true, assets: [] },
+  U.CURRENT_VERSION, { platform: 'linux', appImage: true }).status, 'unknown');
+assert.strictEqual(U.evaluate({ tag_name: 'v99.0.0', prerelease: true, assets: [] },
+  U.CURRENT_VERSION, { platform: 'linux', appImage: true }).status, 'unknown');
+const relArch = { assets: [
+  { name: 'BoardViewerPlus-99.0.0-arm64.AppImage' },
+  { name: 'BoardViewerPlus-99.0.0-x86_64.AppImage' } ] };
+assert.ok(U.pickAsset(relArch, { platform: 'linux', appImage: true, arch: 'x64' })
+  .name.includes('x86_64'));
+assert.ok(U.pickAsset(relArch, { platform: 'linux', appImage: true, arch: 'arm64' })
+  .name.includes('arm64'));
+assert.strictEqual(U.pickAsset({ assets: [{ name: 'x-arm64.deb' }] },
+  { platform: 'linux', distro: 'deb', arch: 'x64' }), null);
+assert.ok(U.pickAsset(relArch, { platform: 'linux', appImage: true })
+  .name.includes('x86_64')); // sem arch conhecida: não entrega arm64
+console.log('regressão v25.34 update ok');
