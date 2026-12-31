@@ -1,7 +1,7 @@
 // BoardViewer Plus — wrapper desktop (Electron), código original.
 // Abre a mesma interface web do projeto (../index.html) numa janela
 // nativa. Sem nodeIntegration: a página roda isolada, como no navegador.
-const { app, BrowserWindow, Menu, shell, ipcMain, dialog, screen } =
+const { app, BrowserWindow, Menu, shell, ipcMain, dialog, screen, session } =
   require('electron');
 const fs = require('fs');
 const path = require('path');
@@ -17,6 +17,11 @@ let BoardUpdate = null;
 for (const p of ['./js/update.js', '../js/update.js']) {
   try { BoardUpdate = require(p); break; } catch (e) { /* tenta o outro */ }
 }
+// Lógica pura da biblioteca local (v25.14), a mesma da página/testes.
+let BoardLibrary = null;
+for (const p of ['./js/library.js', '../js/library.js']) {
+  try { BoardLibrary = require(p); break; } catch (e) { /* tenta o outro */ }
+}
 
 let mainWindow = null;
 let rendererReady = false;
@@ -26,7 +31,7 @@ let pendingOpenFiles = [];
 // página e de BoardParser.SUPPORTED_EXTENSIONS): diálogo nativo,
 // associação de arquivo e abrir por argumento/duplo clique.
 const BOARD_EXTENSIONS = ['brd', 'bvr', 'bv', 'bdv', 'asc', 'cad', 'gencad',
-  'pcb', 'ad', 'cst', 'fz', 'cae', 'f2b', 'kicad_pcb', 'ipc', 'd356', '356',
+  'pcb', 'ad', 'cst', 'tvw', 'fz', 'cae', 'f2b', 'kicad_pcb', 'ipc', 'd356', '356',
   'pos', 'csv', 'txt', 'gbr', 'ger', 'pho', 'art', 'gtl', 'gbl', 'gts',
   'gbs', 'gto', 'gbo', 'gtp', 'gbp', 'gm1', 'gko', 'oln', 'gml', 'gpi',
   'gpb', 'gpt', 'top', 'bot', 'smt', 'smb', 'sst', 'ssb', 'cmp', 'sol',
@@ -231,7 +236,9 @@ ipcMain.handle('bv:fetch', async (_event, url) => {
   if (u.protocol !== 'https:' || !FETCH_HOSTS.has(u.hostname)) {
     throw new Error('Host não permitido: ' + u.hostname);
   }
-  const res = await fetch(u, {
+  // Fetch da sessão do Chromium (não o do Node): respeita o proxy
+  // do sistema e reaproveita cookies já validados (AcervoFS).
+  const res = await session.defaultSession.fetch(u.toString(), {
     headers: {
       'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) ' +
         'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36 ' +
@@ -240,9 +247,14 @@ ipcMain.handle('bv:fetch', async (_event, url) => {
         ? { Referer: 'https://acervofs.com.br/boardview' } : {}),
     },
     redirect: 'follow',
+    signal: AbortSignal.timeout(30000),
   });
-  const finalHost = new URL(res.url).hostname;
-  if (!FETCH_HOSTS.has(finalHost) && !finalHost.endsWith('.archive.org')) {
+  // session.fetch nem sempre devolve res.url; sem ela, vale o host
+  // inicial já validado acima.
+  let finalHost = '';
+  try { finalHost = new URL(res.url).hostname; } catch (e) { /* sem url */ }
+  if (finalHost && !FETCH_HOSTS.has(finalHost) &&
+      !finalHost.endsWith('.archive.org')) {
     throw new Error('Redirecionamento para host não permitido: ' + finalHost);
   }
   const len = Number(res.headers.get('content-length') || 0);
@@ -255,6 +267,10 @@ ipcMain.handle('bv:fetch', async (_event, url) => {
       'content-type': res.headers.get('content-type') || '',
       'content-length': String(body.byteLength),
       'content-disposition': res.headers.get('content-disposition') || '',
+      // Sem estes a página não sabia que o 403 do GitHub era cota
+      // esgotada nem quando ela volta (v25.14).
+      'x-ratelimit-remaining': res.headers.get('x-ratelimit-remaining') || '',
+      'x-ratelimit-reset': res.headers.get('x-ratelimit-reset') || '',
     },
     body,
   };
@@ -293,6 +309,114 @@ ipcMain.handle('bv:open-dialog', async () => {
   });
   if (result.canceled) return [];
   return result.filePaths.map(readBoardFile);
+});
+
+/* Biblioteca local de boardviews (v25.14): pasta do usuário (padrão
+ * Documentos/BoardViewerPlus/Boardviews, ou a que ele escolher —
+ * guardada em userData/library.json) com índice recursivo dos
+ * arquivos suportados. Nenhum boardview vem embutido: a pasta é do
+ * usuário, o app só lista, busca e abre. Todo caminho vindo da
+ * página é conferido p/ ficar dentro da pasta (nada de ../). */
+function libraryConfigFile() {
+  return path.join(app.getPath('userData'), 'library.json');
+}
+function libraryDir() {
+  try {
+    const saved = JSON.parse(fs.readFileSync(libraryConfigFile(), 'utf8'));
+    if (saved && typeof saved.dir === 'string' && saved.dir)
+      return saved.dir;
+  } catch (e) { /* primeira vez: pasta padrão */ }
+  let docs = app.getPath('documents');
+  // Linux sem XDG de documentos devolve a própria home: aí a pasta
+  // padrão vira ~/Documents/BoardViewerPlus/Boardviews mesmo assim.
+  if (docs === app.getPath('home')) docs = path.join(docs, 'Documents');
+  return path.join(docs, 'BoardViewerPlus', 'Boardviews');
+}
+function saveLibraryDir(dir) {
+  fs.mkdirSync(path.dirname(libraryConfigFile()), { recursive: true });
+  fs.writeFileSync(libraryConfigFile(), JSON.stringify({ dir }));
+}
+const LIBRARY_MAX_FILES = 5000;
+const LIBRARY_MAX_DEPTH = 8;
+function scanLibrary(dir) {
+  fs.mkdirSync(dir, { recursive: true });
+  const entries = [];
+  let truncated = false;
+  const walk = (current, depth) => {
+    if (truncated || depth > LIBRARY_MAX_DEPTH) return;
+    let items = [];
+    try { items = fs.readdirSync(current, { withFileTypes: true }); }
+    catch (e) { return; }
+    for (const item of items) {
+      if (truncated) return;
+      if (item.name.startsWith('.') || item.name === 'node_modules') continue;
+      const full = path.join(current, item.name);
+      if (item.isDirectory()) { walk(full, depth + 1); continue; }
+      if (!item.isFile()) continue;
+      if (BoardLibrary && !BoardLibrary.isSupported(item.name)) continue;
+      if (entries.length >= LIBRARY_MAX_FILES) { truncated = true; return; }
+      try {
+        const stat = fs.statSync(full);
+        entries.push({
+          name: item.name,
+          rel: path.relative(dir, full).split(path.sep).join('/'),
+          size: stat.size, mtime: stat.mtimeMs,
+        });
+      } catch (e) { /* arquivo sumiu no meio da varredura */ }
+    }
+  };
+  walk(dir, 0);
+  return { dir, entries, truncated };
+}
+function libraryPath(rel) {
+  const dir = libraryDir();
+  const full = path.resolve(dir, String(rel || ''));
+  if (full !== dir && !full.startsWith(dir + path.sep))
+    throw new Error('Arquivo fora da pasta da biblioteca.');
+  return full;
+}
+ipcMain.handle('bv:library-list', () => scanLibrary(libraryDir()));
+ipcMain.handle('bv:library-choose', async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: 'Escolher a pasta da biblioteca de boardviews',
+    defaultPath: libraryDir(),
+    properties: ['openDirectory', 'createDirectory'],
+  });
+  if (result.canceled || !result.filePaths.length) return null;
+  saveLibraryDir(result.filePaths[0]);
+  return scanLibrary(result.filePaths[0]);
+});
+ipcMain.handle('bv:library-open', (_event, rel) => {
+  const full = libraryPath(rel);
+  if (!fs.statSync(full).isFile()) throw new Error('Não é um arquivo.');
+  return readBoardFile(full);
+});
+ipcMain.handle('bv:library-import', (_event, files) => {
+  const dir = libraryDir();
+  fs.mkdirSync(dir, { recursive: true });
+  const taken = fs.readdirSync(dir);
+  const added = [];
+  let skipped = 0;
+  for (const file of files || []) {
+    const name = BoardLibrary
+      ? BoardLibrary.safeFileName(file && file.name)
+      : path.basename(String((file && file.name) || ''));
+    if (!name || (BoardLibrary && !BoardLibrary.isSupported(name)) ||
+        !file.body) { skipped++; continue; }
+    const bytes = Buffer.from(file.body);
+    if (bytes.length > 80 * 1024 * 1024) { skipped++; continue; }
+    const finalName = BoardLibrary
+      ? BoardLibrary.uniqueName(name, taken) : name;
+    fs.writeFileSync(path.join(dir, finalName), bytes);
+    taken.push(finalName);
+    added.push(finalName);
+  }
+  return { dir, added, skipped };
+});
+ipcMain.handle('bv:library-reveal', () => {
+  const dir = libraryDir();
+  fs.mkdirSync(dir, { recursive: true });
+  return shell.openPath(dir);
 });
 
 /* Atualização automática / launcher (v25.10): checa a Release mais

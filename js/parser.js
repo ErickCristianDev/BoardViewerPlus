@@ -14,6 +14,8 @@
  *   - GenCAD ($HEADER/$BOARD/$SHAPES/$COMPONENTS/$SIGNALS) — .cad/.gencad
  *   - AD Protel/Altium ASCII (|KIND=Protel_Advanced_PCB) — .pcb/.ad
  *   - CST binário (seções de peças/redes/CPad)         — .cst
+ *   - TVW Tebo-ICT View (binário LE, multicamada;     — .tvw
+ *     Lenovo/LCFC, Gigabyte…)
  *   - KiCad (S-expression (kicad_pcb …), mm)           — .kicad_pcb
  *   - EAGLE XML 6+ (<eagle><drawing><board>, mm)       — .brd
  *   - IPC-D-356/356A (317 through / 327 SMD, netlist
@@ -1446,6 +1448,344 @@
     return board;
   }
 
+  /* ---------------- TVW (Tebo-ICT View) ----------------
+   * Binário little-endian multicamada (Lenovo/LCFC, Gigabyte…):
+   * cabeçalho com strings Pascal ofuscadas por cifra de substituição
+   * dependente da posição, camadas (silk/mask/cobre/furação/contorno)
+   * com tabela de formas D-code, pads/linhas/arcos/superfícies,
+   * tabela de nomes de redes, registro de probes/fixtures (pulado),
+   * componentes com pinos e decals (não precisamos dos decals).
+   * O elo pino→rede: pin.handle/8 = índice do pad na camada da peça
+   * (part.layer é o índice da camada; tipo 1=TOP, 2=BOTTOM) e
+   * pad.net = índice na tabela de redes. Coordenadas Fixed32 em
+   * centésimos de mil → convertidas p/ µm (raw × 0,254), como
+   * KiCad/EAGLE, p/ medir sair em mm. Estrutura conferida no
+   * eagleview de Pavel Kovalenko (MIT) e num arquivo real de
+   * ThinkPad T14 Gen 3 (LCFC JT4C0): 20 camadas, 2.787 redes,
+   * 4.463 componentes, 13.156 pinos. Sem compressão nem chave:
+   * só a ofuscação das strings do cabeçalho. */
+  function decodeTVWString(s) {
+    var out = '';
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charCodeAt(i);
+      if (c >= 97 && c <= 106) {           // a–j
+        var x = c - (i % 3) - 4;
+        if (x < 97) x += 10;
+        out += String.fromCharCode(154 - x);
+      } else if (c >= 107 && c <= 122) {   // k–z
+        var y = c - (i % 10) - 5;
+        out += String.fromCharCode(y < 107 ? y + 16 : y);
+      } else if (c >= 65 && c <= 90) {     // A–Z
+        var z = c + (i % 10) + 5;
+        out += String.fromCharCode(z > 90 ? z - 26 : z);
+      } else if (c >= 48 && c <= 57) {     // 0–9
+        var w = c + (i % 3) + 4;
+        if (w > 57) w -= 10;
+        out += String.fromCharCode(w + 49);
+      } else out += s[i];
+    }
+    return out;
+  }
+  function isTVW(bytes) {
+    if (!bytes || bytes.length < 24) return false;
+    var n = bytes[0];
+    if (n < 10 || n > 40 || 1 + n > bytes.length) return false;
+    var s = new TextDecoder('latin1').decode(bytes.subarray(1, 1 + n));
+    return decodeTVWString(s).indexOf('Tebo-ictview') === 0;
+  }
+  function parseTVW(bytes) {
+    var board = emptyBoard('TVW');
+    var dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    var p = 0, SCALE = 0.254; // centésimo de mil -> µm
+    function err(msg) { throw new Error('Arquivo TVW ' + msg + ' (posição ' + p + ').'); }
+    function need(n) { if (p + n > bytes.length) err('truncado'); }
+    function u8() { need(1); return bytes[p++]; }
+    function bool8() { var v = u8(); if (v > 1) err('corrompido: flag ' + v); return v; }
+    function u32() { need(4); var v = dv.getUint32(p, true); p += 4; return v; }
+    function s32() { need(4); var v = dv.getInt32(p, true); p += 4; return v; }
+    function skip(n) { need(n); p += n; }
+    function vec() { var x = s32(), y = s32(); return { x: x, y: y }; }
+    function pstr() {
+      var n = u8(); need(n);
+      var s = new TextDecoder('utf-8').decode(bytes.subarray(p, p + n));
+      p += n; return s;
+    }
+    function count(what) {
+      var n = u32();
+      if (n > 4000000) err('corrompido: ' + what + ' = ' + n);
+      return n;
+    }
+
+    /* cabeçalho */
+    var type = decodeTVWString(pstr());
+    if (type.indexOf('Tebo-ictview') !== 0)
+      throw new Error('Arquivo .tvw não reconhecido como Tebo-ICT View ' +
+        '(cabeçalho “' + type.slice(0, 24) + '”).');
+    u32();                                    // constante 1
+    var customer = decodeTVWString(pstr());   // ex.: LianBao
+    u8();
+    var date = decodeTVWString(pstr());
+    skip(3); u32(); u32(); u32();             // tamanhos desconhecidos
+    var layerCount = count('nº de camadas');
+    if (!layerCount || layerCount > 128) err('corrompido: camadas = ' + layerCount);
+
+    function shapeSize() { // retorna {w,h} crus; avança o registro inteiro
+      if (u32() !== 1) err('corrompido: forma sem marcador');
+      var size = vec(), kind = u32();
+      if (kind === 0) skip(8);                       // redonda
+      else if (kind === 1 || kind === 3) skip(8);    // retângulo / cantos
+      else if (kind === 5) {                         // polígono
+        u32(); pstr(); vec(); vec();
+        var subs = count('sub-objetos de forma');
+        for (var i = 0; i < subs; i++) {
+          var t = u32();
+          if (t === 2) { skip(12); skip(count('vértices') * 8); }
+          else if (t === 5) { skip(12); vec(); vec(); s32(); }
+          else err('corrompido: sub-objeto de forma ' + t);
+        }
+      } else err('corrompido: tipo de forma ' + kind);
+      return size;
+    }
+    function skipPads(layer, shapes) {
+      var n = count('pads'); if (!n) return;
+      if (u32() !== 2) err('corrompido: seção de pads');
+      var keep = layer.type === 1 || layer.type === 2;
+      for (var i = 0; i < n; i++) {
+        var net = s32(), dcode = u32(), pos = vec();
+        var exposed = bool8(), copper = bool8(), tp = u8(), hole = false;
+        if (dcode < 10 || dcode - 10 >= shapes.length)
+          err('corrompido: D-code ' + dcode);
+        if (copper) {
+          var something = bool8();
+          if (tp === 1) skip(12);
+          if (exposed || something) { vec(); vec(); }
+          hole = !!bool8(); u8();
+          if (hole) { skip(7); vec(); u8(); }
+        }
+        if (keep) {
+          var sh = shapes[dcode - 10];
+          layer.pads.push({ net: net, x: pos.x, y: pos.y, hole: hole,
+            r: Math.max(sh.x, sh.y) * SCALE / 2 });
+        }
+      }
+    }
+    function skipLines() {
+      var n = count('linhas'); if (!n) return;
+      if (u32() !== 0) err('corrompido: seção de linhas');
+      skip(n * 24);
+    }
+    function skipArcs() {
+      var n = count('arcos'); if (!n) return;
+      if (u32() !== 0) err('corrompido: seção de arcos');
+      skip(n * 28);
+    }
+    function skipSurfaces() {
+      var n = count('superfícies'); if (!n) return;
+      if (u32() !== 2) err('corrompido: seção de superfícies');
+      for (var i = 0; i < n; i++) {
+        s32(); skip(count('arestas') * 8); s32();
+        var voids = count('recortes');
+        for (var j = 0; j < voids; j++) { u32(); skip(count('arestas') * 8); }
+        if (voids) u32();
+      }
+    }
+    function skipUnknownItems() {
+      var n = count('textos da camada'), i;
+      u32();
+      for (i = 0; i < n; i++) { pstr(); vec(); skip(24); skip(3); u32(); }
+      if (n && u32() !== 0) err('corrompido: fim dos textos');
+      if (u32() !== 7) err('corrompido: marcador da camada');
+    }
+    function skipTestpoints() {
+      var i, n = count('test points');
+      for (i = 0; i < n; i++) { bool8(); skip(16); vec(); s32(); bool8(); skip(12); }
+      if (u32() !== 0 || u32() !== 4) err('corrompido: seção de test points');
+      for (var sec = 0; sec < 2; sec++) {
+        n = count('test points'); u32();
+        for (i = 0; i < n; i++) {
+          skip(12); vec(); vec(); vec(); bool8(); bool8(); bool8();
+          u32(); s32(); bool8(); bool8(); bool8(); s32();
+        }
+      }
+      n = count('sequência de teste');
+      var param = u32();
+      for (i = 0; i < n; i++) { u32(); u32(); bool8(); }
+      if (param === 1) skip(12);
+    }
+    function layerHeader() {
+      var magic1 = u32(), magic2 = u32();
+      if (magic1 !== 2 || magic2 !== 1) err('corrompido: cabeçalho de camada');
+      var name = pstr(); pstr(); pstr();       // nome, nome inicial, caminho CAD
+      var type = u32(); u32(); u32();          // tipo, cores
+      return { name: name, type: type, pads: [], segs: [] };
+    }
+    function logicLayer() {
+      var layer = layerHeader(), shapes = [], maxD = u32(), i;
+      if (maxD) {
+        if (maxD < 10 || maxD > 100000) err('corrompido: D-codes = ' + maxD);
+        for (i = 0; i < maxD - 10; i++) shapes.push(shapeSize());
+        var order = u32();
+        if (order !== 1 && order !== 2) err('corrompido: ordem da camada ' + order);
+        if (u32() !== 0 || u32() !== 1) err('corrompido: flags da camada');
+        skipPads(layer, shapes);
+        skipLines(); skipArcs(); skipSurfaces();
+        if (order === 2) { skip(16); skipLines(); skipArcs(); if (u32() !== 0) err('corrompido: fim da camada'); }
+      }
+      skipUnknownItems();
+      skipTestpoints();
+      return layer;
+    }
+    function throughLayer() {
+      var layer = layerHeader();
+      if (u32() !== 0 || u32() !== 0) err('corrompido: camada de furação');
+      var tools = count('ferramentas de furação');
+      if (!tools) err('corrompido: sem ferramentas de furação');
+      for (var i = 0; i < tools - 1; i++) { bool8(); bool8(); u32(); skip(20); skip(3); }
+      if (u8() !== 0) err('corrompido: furação');
+      var drills = count('furos'); u32(); skip(16);
+      for (var j = 0; j < drills; j++) {
+        var code = u8();
+        if (code === 0x08) { s32(); u32(); vec(); }                 // furo
+        else if (code === 0x0a) {                                   // segmento
+          s32(); u32(); var a = vec(), b = vec(); u32();
+          if (layer.type === 12) layer.segs.push([a, b]);           // contorno
+        } else if (code === 0x0b) { s32(); u32(); vec(); vec(); u32(); } // arco
+        else err('corrompido: código de furação ' + code);
+      }
+      return layer;
+    }
+    function loadLayer() {
+      var kind = 0;
+      for (var i = 0; i < 4 && !kind; i++) kind = u32();
+      if (kind === 3) return logicLayer();
+      if (kind === 1) return throughLayer();
+      err('corrompido: tipo de objeto ' + kind);
+    }
+
+    var layers = [], li;
+    for (li = 0; li < layerCount; li++) layers.push(loadLayer());
+    skip(16);                                   // 4 dwords zero
+
+    /* tabela de redes */
+    var netCount = count('redes');
+    if (u32() !== netCount) err('corrompido: tabela de redes');
+    var nets = [];
+    for (li = 0; li < netCount; li++) nets.push(pstr());
+
+    /* probes/fixtures: só pular, com a estrutura certa p/ não desalinhar */
+    function probeBox() { s32(); vec(); vec(); }
+    function fixtureData() {
+      u32(); skip(24); skip(3);
+      var items = count('itens de fixture'), i;
+      for (i = 0; i < items; i++) if (bool8()) { s32(); skip(20); u32(); }
+      var boxes = count('caixas de fixture');
+      u32(); vec(); vec();
+      for (i = 0; i < boxes; i++) { u8(); skip(16); }
+    }
+    function probeData() {
+      fixtureData(); vec(); vec();
+      var boxes = count('caixas de probe');
+      for (var i = 0; i < boxes; i++) { u32(); probeBox(); probeBox(); }
+    }
+    u32(); u32(); u32(); pstr(); u32();         // ProbeDB
+    var packs = count('pacotes de probe');
+    for (var pi = 0; pi < packs; pi++) {
+      var probes = count('probes');
+      for (var pj = 0; pj < probes; pj++) {
+        bool8(); u32(); pstr(); skip(15 * 4);
+        if (bool8()) probeData();
+        u32(); bool8(); bool8(); bool8(); u8(); skip(12); probeBox(); probeBox();
+      }
+    }
+    u32(); u32();                               // fixtures: 0, 7874
+    for (li = 0; li < 8; li++) pstr();          // grades
+    for (var fi = 0; fi < 2; fi++) {            // topo e fundo
+      if (u32() !== 3) err('corrompido: fixture');
+      pstr(); u32();
+      var variants = count('variantes de fixture');
+      for (var vi = 0; vi < variants; vi++) {
+        pstr(); pstr(); bool8(); bool8(); fixtureData();
+      }
+      vec();                                    // área de trabalho
+    }
+    /* bloco de metadados da placa */
+    u32(); u32(); vec(); u32(); u32(); bool8(); bool8(); u8(); u8();
+    skip(16); skip(6); u32(); u32(); u32(); u32(); u8(); u8();
+
+    /* componentes e pinos */
+    var partCount = count('componentes'); u32();
+    for (var ci = 0; ci < partCount; ci++) {
+      var name = pstr(), bmin = vec(), bmax = vec();
+      vec();                                    // centro
+      var angle = s32(); u32();                 // rotação (graus), decal
+      u32(); u32(); s32();                      // tipo, zero, altura
+      var flag0 = bool8();
+      var value = pstr(); pstr(); pstr();       // valor, tolerâncias
+      var desc = pstr();                        // pacote/footprint
+      if (flag0) { pstr(); u32(); }             // serial
+      var pinCount = count('pinos da peça');
+      var layerIdx = u32(); u32();
+      var layer = layers[layerIdx] || { type: 0, pads: [] };
+      var side = layer.type === 1 ? 'top' : layer.type === 2 ? 'bottom' : 'both';
+      var part = { name: name, side: side, type: 'SMD', value: value,
+        package: desc, rotation: angle,
+        p1: { x: Math.min(bmin.x, bmax.x) * SCALE, y: Math.min(bmin.y, bmax.y) * SCALE },
+        p2: { x: Math.max(bmin.x, bmax.x) * SCALE, y: Math.max(bmin.y, bmax.y) * SCALE } };
+      var partIdx = board.parts.length;
+      board.parts.push(part);
+      var extTotal = 0;
+      for (var ki = 0; ki < pinCount; ki++) {
+        var handle = u32(); u32(); u32();       // handle, zero, id
+        var pinName = pstr();
+        extTotal += u32();                      // contatos do outro lado
+        var pad = layer.pads[Math.floor(handle / 8)];
+        if (!pad) continue;
+        if (pad.hole) part.type = 'ThroughHole';
+        board.pins.push({ x: pad.x * SCALE, y: pad.y * SCALE,
+          net: nets[pad.net] || '', side: side, name: pinName,
+          part: partIdx, radius: pad.r || undefined });
+      }
+      if (extTotal > 0) { // contatos espelhados do outro lado: só pular
+        u32(); u32();
+        for (var ei = 0; ei < extTotal; ei++) { u32(); u32(); u32(); pstr(); }
+      }
+    }
+
+    /* contorno: encadeia os segmentos da camada OUTLINE (tipo 12) */
+    var segs = [];
+    layers.forEach(function (l) { if (l.type === 12) segs = segs.concat(l.segs); });
+    if (segs.length > 2) {
+      var byPoint = {}, used = {}, best = [];
+      segs.forEach(function (s, i) {
+        [s[0], s[1]].forEach(function (pt) {
+          var k = pt.x + ',' + pt.y;
+          (byPoint[k] = byPoint[k] || []).push(i);
+        });
+      });
+      segs.forEach(function (s, i) {
+        if (used[i]) return;
+        used[i] = 1;
+        var loop = [s[0], s[1]], cur = s[1], guard = segs.length + 2;
+        while ((cur.x !== loop[0].x || cur.y !== loop[0].y) && guard-- > 0) {
+          var next = (byPoint[cur.x + ',' + cur.y] || []).filter(function (j) { return !used[j]; })[0];
+          if (next === undefined) break;
+          used[next] = 1;
+          cur = (segs[next][0].x === cur.x && segs[next][0].y === cur.y) ? segs[next][1] : segs[next][0];
+          loop.push(cur);
+        }
+        if (loop.length > best.length) best = loop;
+      });
+      if (best.length > 2)
+        board.outline = best.map(function (pt) {
+          return { x: pt.x * SCALE, y: pt.y * SCALE };
+        });
+    }
+    if (board.outline.length <= 2) outlineFromPins(board, 2000);
+    board.tvw = { customer: customer, date: date,
+      layers: layers.map(function (l) { return l.name; }) };
+    return board;
+  }
+
   /* ---------------- FZ / CAE ----------------
    * Container: [4 bytes LE][zlib do conteúdo][4 bytes LE][zlib da
    * descrição][4 bytes LE = tamanho do bloco de descrição]. O conteúdo
@@ -1740,6 +2080,7 @@
           throw new Error('Arquivo Allegro binário: nem o OpenBoardView suporta. ' +
             'Use o Allegro FREE Physical Viewer ou exporte para GenCAD/.brd.');
       }
+      if (ext === 'tvw' || isTVW(u8)) return finish(parseTVW(u8));
       if (ext === 'cst') return finish(parseCST(u8));
       // CST sem extensão/renomeado: fareja a seção CPad e só aceita se
       // o parse fechar com pinos (binário qualquer não vira CST)
@@ -1800,7 +2141,7 @@
     if (!board) throw new Error('Formato não reconhecido. Suportados: BRD/BRD2 (.brd), ' +
       'BVR1/BVR3 (.bvr), BDV/ASC (.bv) e ASC solto (format.asc+pins.asc juntos), ' +
       'GenCAD e CAD (.cad), AD Protel/Altium ASCII (.pcb), ' +
-      'CST (.cst), KiCad (.kicad_pcb), EAGLE XML (.brd), IPC-D-356 (.ipc/.d356), Pick & Place/centroid (.pos/.csv), Gerber RS-274X (.gbr/.gtl/.gbl), furação Excellon (.drl) e FZ/CAE (.fz/.cae, criptografado exige a chave nas configurações).');
+      'CST (.cst), TVW Tebo-ICT (.tvw), KiCad (.kicad_pcb), EAGLE XML (.brd), IPC-D-356 (.ipc/.d356), Pick & Place/centroid (.pos/.csv), Gerber RS-274X (.gbr/.gtl/.gbl), furação Excellon (.drl) e FZ/CAE (.fz/.cae, criptografado exige a chave nas configurações).');
     return finish(board);
   }
 
@@ -1842,7 +2183,7 @@
   }
 
   var SUPPORTED_EXTENSIONS = ['brd', 'bvr', 'bv', 'bdv', 'asc', 'cad',
-    'gencad', 'pcb', 'ad', 'cst', 'fz', 'cae', 'f2b', 'kicad_pcb', 'ipc',
+    'gencad', 'pcb', 'ad', 'cst', 'tvw', 'fz', 'cae', 'f2b', 'kicad_pcb', 'ipc',
     'd356', '356', 'pos', 'csv', 'txt'].concat(GERBER_EXTS,
     ['drl', 'xln', 'exc', 'nc', 'ncd', 'tap', 'drd']);
   var api = { SUPPORTED_EXTENSIONS: SUPPORTED_EXTENSIONS,
@@ -1851,7 +2192,7 @@
               parseBVR3: parseBVR3, parseBDV: parseBDV, decodeBDV: decodeBDV,
               parseASCSet: parseASCSet,
               parseBRD: parseBRD, decodeBRD: decodeBRD, parseCAD: parseCAD,
-              parseGenCAD: parseGenCAD, parseAD: parseAD, parseCST: parseCST, parseKiCad: parseKiCad, parseEagle: parseEagle, parseIPC356: parseIPC356, parsePickPlace: parsePickPlace,
+              parseGenCAD: parseGenCAD, parseAD: parseAD, parseCST: parseCST, parseTVW: parseTVW, parseKiCad: parseKiCad, parseEagle: parseEagle, parseIPC356: parseIPC356, parsePickPlace: parsePickPlace,
               parseGerber: parseGerber, parseExcellon: parseExcellon,
               parseFZ: parseFZ, parseFZAsync: parseFZAsync, parseFZText: parseFZText,
               parseFZKey: parseFZKey, checkFZKey: checkFZKey,

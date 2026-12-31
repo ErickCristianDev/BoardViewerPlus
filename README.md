@@ -15,6 +15,131 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
 
 ## ✨ Recursos
 
+- **🗺️ Setores da placa (v25.18)**: janela própria na barra
+  (**Setores**, tecla `O`) que mostra **quais setores são
+  responsáveis por quais funcionamentos** — entrada/carregador,
+  primárias 3V/5V, CPU/VCORE, vídeo, memória, PCH, EC/SIO, BIOS,
+  áudio, rede, sem fio, USB, HDMI/tela, bateria,
+  ventilador/térmico, teclado/touchpad e armazenamento —
+  **inferidos** das redes dos pinos, do valor/referência das
+  peças e da posição (passivo colado num CI âncora tende a ser
+  do setor dele). **Clicar num setor destaca as peças dele na
+  placa** (cor do setor + enquadramento) e abre a ficha: o que
+  o setor faz, **sintoma típico quando falha**, **onde medir
+  primeiro**, peças principais, rails e sinais clicáveis,
+  evidências e confiança da inferência, com cobertura da
+  classificação e exportação em TXT. É guia p/ se localizar,
+  não o esquema oficial. Lógica pura em `js/sectors.js`
+
+- **📐 Esquema elétrico sincronizado (v25.17)**: igual aos
+  programas pagos de reparo — abra o **PDF do esquema elétrico**
+  (ou uma imagem dele) junto da placa e **alterne entre os dois
+  ou divida a tela** lado a lado, com divisor arrastável
+  (botão **Esquema** na barra, tecla `E` alterna
+  placa/dividida/esquema, `Shift+E` abre o PDF; também dá p/
+  soltar **boardview + PDF juntos** na janela). **Selecionar um
+  componente ou rede no boardview procura a referência no
+  esquema, destaca e centraliza** a ocorrência (‹ › navega entre
+  as ocorrências em todas as páginas, com contador), e
+  **clicar numa referência/rede no esquema seleciona de volta
+  na placa**. Tem busca de texto no PDF, zoom/pan com a roda e
+  arrastando, navegação de páginas e enquadrar. O PDF é
+  desenhado pelo **pdf.js da Mozilla embutido local**
+  (`js/vendor/pdfjs/`, Apache-2.0, sem CDN — só carrega quando
+  um esquema é aberto). Limite honesto: esquema **escaneado**
+  (PDF só com imagem, sem camada de texto) abre e dá zoom, mas
+  não tem busca nem sincronização — o app avisa; imagem idem.
+  Exemplo p/ testar: `examples/esquema-exemplo.pdf`. Lógica pura
+  em `js/schematic.js`
+
+- **🧩 Modelos compatíveis com a placa (v25.16)**: janela própria
+  na barra (**Modelos**, tecla `J`) que lê o **nome do arquivo
+  aberto** — marca, OEM e códigos da placa (`JT4C0/JT6C0` da
+  LCFC, `LA-9981P` da Compal, `DA0...` da Quanta, `820-...` da
+  Apple, `NM-...`, `11309-4M`…) — e mostra os **modelos que usam
+  esta placa** e as **placas da mesma família** (candidatas a
+  intercambiáveis), cada linha com **nível de confiança**
+  (✔ confirmado / ◐ provável / ? inferido / ★ você confirmou) e
+  **fonte do dado**: nome do arquivo, **biblioteca local** (outro
+  arquivo seu com o mesmo código = mesma placa; código irmão =
+  família, só candidata), **busca online pública** pelo código
+  (Archive.org + GitHub, botão na janela) ou **seu cadastro**.
+  Sem inventar compatibilidade: família não é garantia de troca
+  (conferir revisão, conectores, alimentação e BIOS), dá p/
+  **adicionar modelo manualmente**, **esconder um resultado
+  errado** e tudo fica **salvo por placa** (pelo código, arquivo
+  renomeado não perde), com exportação em TXT. Lógica pura em
+  `js/compat.js`
+
+- **🔎 Procura online de boardview refeita (v25.15)**: o que
+  quebrava foi diagnosticado e corrigido — o **AcervoFS** agora usa
+  a **busca própria do site** (`/busca?q=`) com **variantes do
+  código da placa** (só o código, sem hífen, marca+código), em vez
+  de só varrer a listagem da marca; o **Enginerys** busca pelas
+  variantes e não filtra mais **.tvw/.zip** de boardview; o
+  **Archive.org** busca por título/marca e filtra pelo nome do
+  arquivo; o **GitHub** parou de gastar a cota pública com busca
+  de código (exige login), usa **cache de 6h** e poucas árvores.
+  Cada fonte tem **timeout próprio** e a tela mostra **o que cada
+  fonte achou ou por que falhou** (cota do GitHub com horário de
+  volta, 403 do AcervoFS, rede). Baixar **salva na biblioteca
+  local e abre direto** (caixinha ligada por padrão), página de
+  erro disfarçada de download vira aviso claro, e compactado
+  (.zip/.rar/.7z) baixa p/ extrair. Só boardview, sem
+  esquemático/PDF e sem contornar verificação/login/paywall
+
+- **📚 Biblioteca local de boardviews (v25.14)**: como a busca nas
+  fontes públicas nem sempre acha, o app ganhou uma **pasta própria
+  de boardviews** (janela **Biblioteca** na barra, `Ctrl+Shift+L`):
+  no desktop ela é uma pasta de verdade — padrão
+  `Documentos/BoardViewerPlus/Boardviews`, ou a que você escolher
+  (fica lembrada) — listada **recursiva** (organize em subpastas
+  por marca), com **busca por marca/modelo/código** sem depender
+  de hífen/acento, formato e tamanho de cada arquivo e **abrir
+  com um clique**. **Arrastar arquivos p/ janela importa** (copia
+  p/ pasta, sem sobrescrever: repetido ganha “(2)”), e na busca
+  pública cada resultado ganhou **“Salvar na biblioteca”** p/
+  baixar direto p/ pasta. Nenhum boardview de terceiro vem
+  embutido no app — a pasta é sua, o app só organiza. No
+  navegador a biblioteca vale p/ sessão (arrastar, buscar, abrir).
+  Junto, o **Navegador desafogou**: ficaram só busca +
+  **Componentes/Redes**; Alimentações/Bancada/Notas/Comparar/
+  Auditoria são só as janelas da barra (contagens no título de
+  cada janela). Lógica pura em `js/library.js`
+
+- **🪟 Janelas de ferramentas (v25.13)**: as opções que ficavam
+  escondidas nas abas do Navegador e só no Inspetor ganharam
+  **janela própria com botão na barra de ferramentas** (ícone +
+  dica): **⚡ Alimentações**, **🔧 Bancada** (Modo Sonda, sequência
+  de partida, caça-curto, medições), **◆ Notas**, **⇄ Comparar**,
+  **✓ Auditoria** e **▦ Inspetor** (ficha técnica, volts esperados
+  e Pin | Netname). São **janelas flutuantes**: arrasta pelo
+  título, **redimensiona pelo canto**, fecha no × ou no botão da
+  barra, várias abertas ao mesmo tempo — cada uma com **sua lista
+  e seu filtro**, atualizando juntas sem uma apagar a outra (e sem
+  apagar o que você está digitando numa medição). **Posição,
+  tamanho e quais estavam abertas ficam salvos** entre sessões;
+  duplo clique no título ou **Exibir → Restaurar janelas** volta
+  ao padrão; **`Esc`** fecha a janela da frente. O Navegador
+  (componentes/redes) continua no painel esquerdo, com botão
+  próprio na barra (na v25.14 as antigas abas saíram de vez:
+  só Componentes/Redes) e os atalhos (`B`, `V`, `U`, `3`–`7`, `I`…) abrem a
+  janela correspondente. **Procurar boardview**, **Exportar** e
+  **Configurações** já eram janelas com botão na barra e
+  continuam assim. Em tela pequena a janela **cabe na tela** sem
+  perder o tamanho salvo. Lógica pura em `js/windows.js`
+
+- **🧩 Formato .tvw (Tebo-ICT View) (v25.12)**: abre o boardview
+  binário multicamada das placas **Lenovo/LCFC** (e Gigabyte) que
+  faltava — componentes com **valor, pacote, rotação e lado**,
+  pinos ligados à **rede** pelo pad da camada (TOP/BOTTOM),
+  **contorno real** encadeado da camada OUTLINE e medição em mm.
+  Detecção por extensão **e por conteúdo** (cabeçalho
+  “Tebo-ictview”), sem chave nem descompressão: é binário
+  estruturado com strings do cabeçalho ofuscadas. Conferido no
+  arquivo real do ThinkPad T14 Gen 3 (LCFC JT4C0): **20 camadas,
+  4.463 componentes, 13.156 pinos, 2.787 redes** na tabela
+
 - **🎯 Modo Sonda (v25.11)**: a Bancada abre com uma **fila guiada
   de medição** — monte pelos **pinos do componente** (na ordem certa
   de conferir: GND → entrada → EN → gate/SW → saída → FB → PGOOD),
@@ -437,6 +562,7 @@ e implementamos no navegador todos os viáveis sem chave:
 | CAD | `.cad` | `###Panel Added` com `COMP`/`C_PIN`/`NET`/`N_VIA` | ✅ testado |
 | AD (Protel/Altium ASCII) | `.pcb`, `.ad` | `\|KIND=Protel_Advanced_PCB` com `RECORD=Net/Component/Pad/Track` | ✅ testado |
 | CST binário | `.cst` | seções binárias de peças/redes/`CPad` | ✅ testado |
+| TVW (Tebo-ICT View) | `.tvw` | binário LE multicamada (Lenovo/LCFC, Gigabyte): cabeçalho ofuscado “Tebo-ictview”, camadas com D-codes/pads, tabela de redes, componentes/pinos (`handle/8` = pad da camada), contorno da camada OUTLINE | ✅ testado no arquivo real do ThinkPad T14 Gen 3 (4.463 peças, 13.156 pinos) |
 | FZ-zlib | `.fz` | 4 bytes LE de tamanho + zlib + texto colunar `A!schema`/`S!dados` (variante dominante em Quanta/ASRock) | ✅ testado — abre direto, sem chave |
 | FZ / CAE criptografado | `.fz`, `.cae` | mesmo container, mas o arquivo inteiro é cifrado com **RC6** (ASUS/ASRock) | ✅ testado com chave sintética — exige a **sua** chave de 44 palavras (ver abaixo); nenhuma chave vem embutida |
 | XZZPCB | `.xzz`, `.pcb` | criptografado **DES**, exige a chave XZZ | ❌ sem a chave não abre |
@@ -602,6 +728,11 @@ BoardViewerPlus/
 ├── js/update.js        # atualização automática: versão/pacote por sistema (também roda no Node)
 ├── js/lab.js           # continuidade real/isolamento, assinatura de pinagem, placa boa (também roda no Node)
 ├── js/probe.js         # Modo Sonda: papéis dos pinos, melhor ponto, fila guiada (também roda no Node)
+├── js/windows.js       # janelas de ferramentas: registro/layout salvo (também roda no Node)
+├── js/compat.js        # modelos compatíveis: identidade da placa, fontes e confiança (também roda no Node)
+├── js/sectors.js       # setores da placa: quem faz o quê, inferido (também roda no Node)
+├── js/schematic.js     # esquema elétrico sincronizado: busca no PDF + tela dividida (também roda no Node)
+├── js/vendor/pdfjs/    # pdf.js da Mozilla embutido local (Apache-2.0, build legacy)
 ├── examples/           # exemplos .brd, .bvr, .cad, .kicad_pcb, EAGLE, .ipc e .pos
 ├── desktop/            # executável desktop (Electron + electron-builder)
 │   ├── main.js         #   janela nativa que abre o index.html
@@ -620,10 +751,237 @@ BoardViewerPlus/
 ├── test/volts.test.js   # testes dos volts esperados por peça/pino
 ├── test/update.test.js  # testes da atualização automática
 ├── test/lab.test.js     # testes de continuidade/assinatura/placa boa
-└── test/probe.test.js   # testes do Modo Sonda (papéis, ponto de sonda, fila)
+├── test/probe.test.js   # testes do Modo Sonda (papéis, ponto de sonda, fila)
+├── test/windows.test.js # testes das janelas de ferramentas/layout
+├── test/compat.test.js  # testes dos modelos compatíveis/fontes/confiança
+├── test/sectors.test.js # testes dos setores da placa inferidos
+└── test/schematic.test.js # testes da busca/sincronização com o esquema
 ```
 
 ## 📝 Changelog
+
+### v25.18 (setores da placa: quem faz o quê)
+- **Pedido do Erick** (p/ um amigo): saber quais setores são
+  responsáveis por quais funcionamentos da placa
+- **Janela 🗺️ Setores da placa** na barra de ferramentas
+  (tecla `O`/`9`, menus Exibir/Ferramentas, padrão das outras
+  janelas: arrasta, redimensiona, layout salvo)
+- **17 setores funcionais inferidos** das redes dos pinos, do
+  valor/referência e da posição: entrada/carregador, primárias
+  3V/5V, CPU/VCORE, vídeo (GPU/iGPU), memória, PCH/chipset,
+  EC/SIO, BIOS/SPI, áudio, rede, sem fio, USB/USB-C, HDMI/tela
+  (eDP/LVDS), bateria, ventilador/térmico, teclado/touchpad e
+  armazenamento — com os nomes reais de cada fabricante
+  (VCC3M/VCC5M da Lenovo, VINT20/VSYS do carregador, MBAT_PWR…)
+  e conflitos resolvidos (carregador × bateria, GPU × HDMI,
+  EC × PCH; quem só consome o rail não vira o setor que gera)
+- **Clicar num setor destaca as peças dele na placa** na cor do
+  setor, enquadra a região e mostra: o que faz, sintoma típico,
+  onde medir primeiro, peças principais (clique seleciona),
+  rails e sinais (clique destaca a rede), evidências, confiança
+  e cobertura da classificação; setores não detectados são
+  listados como tal; exportação em TXT
+- **Inferido, marcado como tal** — guia de localização, não
+  substitui o esquema. No `.tvw` do ThinkPad T14 do Erick:
+  17/17 setores detectados, ~25% das 4.463 peças classificadas
+  (o resto é passivo genérico sem assinatura)
+- Lógica pura em `js/sectors.js` + `test/sectors.test.js`
+- Versão desktop 25.18.0 (numeração menor: …, 25.16, 25.17, 25.18)
+
+### v25.17 (esquema elétrico sincronizado com o boardview)
+- **Pedido do Erick**: "se você tiver o esquema eletrico você
+  conseguir alternar entre os dois ou dividir a tela entre os
+  dois, ou quando selecionar o componente no bdv já selecionar
+  no esquema eletrico também"
+- **Três modos de tela** no palco: só placa, **tela dividida**
+  placa | esquema com **divisor arrastável** (proporção salva) e
+  só esquema — botão **Esquema** na barra, tecla `E` alterna,
+  `Shift+E` abre o PDF, menus Arquivo/Exibir/Ferramentas
+- **Abrir esquema**: PDF (inclusive protegido por senha, pede a
+  senha) ou imagem (PNG/JPG/WebP/GIF/BMP), pelo botão, arrastando
+  p/ o painel ou soltando **boardview + PDF juntos** na janela;
+  sem esquema, o painel explica como abrir
+- **Sincronização placa → esquema**: selecionar componente, pino
+  ou rede procura a referência na camada de texto de **todas as
+  páginas** (índice em segundo plano), destaca as ocorrências,
+  centraliza e mostra contador com ‹ › p/ navegar; variantes de
+  rail casam (`+3V3` acha `3.3V`), fronteira respeitada
+  (`PU4103` não casa `PU41030`), referência quebrada em dois
+  textos vizinhos (`PU` + `4104`) também casa; caixa
+  **seguir seleção** desliga quando não quiser
+- **Esquema → placa**: clicar numa referência/rede no PDF (ou no
+  destaque) seleciona o componente/rede no boardview
+- **Busca de texto** no esquema, zoom com a roda no cursor,
+  pan arrastando, páginas ‹ ›/número, enquadrar; PDF desenhado
+  pelo **pdf.js embutido local** (`js/vendor/pdfjs/`, build
+  legacy p/ o Chromium do Electron, Apache-2.0, ~1,9 MB só
+  carregados ao abrir o primeiro esquema, sem CDN/rede)
+- **Limites honestos**: PDF escaneado sem camada de texto e
+  imagem abrem com zoom/pan, sem busca/sincronização (o app
+  avisa); fontes não embutidas e imagens JBIG2/JPEG2000 podem
+  renderizar com fallback do pdf.js
+- Exemplo `examples/esquema-exemplo.pdf` (2 páginas) + lógica
+  pura em `js/schematic.js` e `test/schematic.test.js`
+- Versão desktop 25.17.0 (numeração menor: …, 25.15, 25.16, 25.17)
+
+### v25.16 (modelos compatíveis com a placa)
+- **Janela 🧩 Modelos compatíveis** na barra de ferramentas
+  (tecla `J`, menu Exibir/Ferramentas, no padrão das outras
+  janelas: arrasta, redimensiona, layout salvo), pedido do Erick
+- **Identidade pelo nome do arquivo**: marca (inclusive pela
+  série: ThinkPad→Lenovo, Aspire→Acer…), OEM (LCFC, Compal,
+  Quanta, Wistron, Inventec, Pegatron…) e códigos de placa
+  (`JT4C0/JT6C0/JP4C0/JP6C0`, `LA-xxxxP`, `NM-Xnnn`, `DA0...`,
+  `820-nnnnn`, `BA41-nnnnn`, `6050A...`, `MS-xxxx`, `nnnnn-nL`,
+  desktop `H81M-E`…) e modelos citados (inclusive irmão sem
+  repetir a série: “ThinkPad T14 Gen 3 T16 Gen 1”)
+- **Fontes cruzadas, sem inventar**: modelo do próprio arquivo
+  (✔ confirmado), **biblioteca local** com código igual (✔ mesma
+  placa) ou código da mesma família (? inferido, com aviso de
+  conferir antes de trocar), **busca online pública** pelo código
+  no Archive.org + GitHub (◐ provável: título com o código não é
+  prova) e **cadastro manual** do Erick (★, manda em tudo)
+- **Adicionar/corrigir**: adicionar modelo + nota, esconder
+  resultado errado e mostrar de volta, remover do cadastro —
+  salvo por placa no navegador (chave pelo código), exporta TXT
+- Lógica pura em `js/compat.js` + `test/compat.test.js` (arquivo
+  real do ThinkPad T14/T16, códigos por marca/OEM, família,
+  fontes/confiança, cadastro e parsers online)
+- Versão desktop 25.16.0 (numeração menor: …, 25.14, 25.15, 25.16)
+
+### v25.15 (procura online de boardview refeita)
+- **Diagnóstico do que quebrava** (pedido do Erick: “a procura
+  online tenta melhorar”): (1) AcervoFS só era varrido pela
+  listagem da marca (12 páginas) — código sem marca ou fora das
+  primeiras páginas nunca aparecia; (2) GitHub gastava a cota
+  pública (60/h por IP, já esgotada no teste) com busca de código
+  que exige login + até 7 árvores por busca, e a ponte desktop
+  escondia os cabeçalhos de cota, então o 403 virava erro genérico;
+  (3) fonte travada travava a busca toda; (4) .tvw/.zip do
+  Enginerys eram filtrados e sumiam; (5) Archive.org buscava texto
+  livre e não achava pelo código
+- **Correções**: AcervoFS pela **busca do site** com variantes
+  (`LA-9981P`, `LA9981P`, marca+código; listagem só p/ busca de
+  marca), Enginerys/Archive.org/GitHub também por variantes,
+  GitHub **sem busca de código**, cache de 6h e no máximo
+  acervo-índice + 3 árvores, **timeout de 20s por fonte**,
+  resultado com **resumo por fonte** e erro claro de cada uma,
+  download conferido (HTML de verificação vira erro, nome do
+  `content-disposition` aproveitado), compactado marcado e
+  **salvar na biblioteca local ao baixar** (caixinha, padrão
+  ligada) abrindo direto em seguida. Conferido nas fontes reais:
+  `LA-9981P` (AcervoFS 2 diretos + Enginerys), `NM-A271` (.tvw),
+  `ASUS H81M-E` (AcervoFS .fz) e download direto do Archive.org
+  (`LAB551P_R10.bdv`, 592 KB); AcervoFS continua 403 no fetch
+  comum e baixa pelo fluxo do navegador no desktop, sem contornar
+  a verificação
+- Testes novos em `test/file-search.test.js` (19 no arquivo:
+  variantes, cache do GitHub, timeout por fonte, .tvw/.zip,
+  download-HTML, Archive.org por título/fora do ar); smoke no
+  Electron com busca real de `LA-9981P` dentro do app (30
+  arquivos, resumo por fonte e caixinha da biblioteca na tela,
+  screenshot conferido, sem erro de console) — a ponte desktop
+  passou a usar o fetch da sessão do Chromium (proxy do sistema
+  e cookies), pois o fetch do Node falhava atrás de proxy
+- Versão desktop 25.15.0 (numeração menor: …, 25.13, 25.14, 25.15)
+
+### v25.14 (biblioteca local de boardviews + Navegador enxuto)
+- **Biblioteca local** (pedido do Erick: procurar boardview nas
+  fontes “não funciona”, melhor “criar uma pasta com todos os
+  boardviews disponíveis”): janela própria **📚 Biblioteca** na
+  barra de ferramentas (`Ctrl+Shift+L`, também no menu Arquivo).
+  No desktop, pasta do usuário (padrão
+  `Documentos/BoardViewerPlus/Boardviews`, escolhível e lembrada
+  em `userData/library.json`) varrida **recursiva** (subpastas por
+  marca, teto de 5.000 arquivos/8 níveis, ocultas fora) só com
+  extensões suportadas; busca por nome/modelo **sem acento nem
+  separador** (“la 9981” acha `LA-9981P.brd`), formato/tamanho/
+  pasta em cada linha e **clique abre** pelo mesmo caminho do
+  arquivo local. **Arrastar p/ janela ou “Adicionar arquivos…”**
+  copia p/ pasta sem sobrescrever (repetido vira “(2)”); botões
+  **Escolher pasta…**, **Abrir a pasta** e **Baixar das fontes
+  públicas…**, e cada resultado da busca pública ganhou
+  **“Salvar na biblioteca”**. Todo caminho é conferido no
+  processo principal p/ ficar dentro da pasta. Nenhum boardview
+  de terceiro embutido — a pasta é do usuário. No navegador,
+  biblioteca da sessão (arrastar/buscar/abrir)
+- **Navegador desafogado**: saíram as abas Aliment./Bancada/
+  Notas/Comparar/Auditoria (screenshot do Erick com o painel
+  lotado) — ficaram **busca + Componentes/Redes**; as funções
+  vivem nas janelas da barra (v25.13) e as contagens foram p/
+  título de cada janela
+- Novo `js/library.js` (lógica pura + janela injetada) +
+  `test/library.test.js` (29 verificações); IPC
+  `bv:library-*` no desktop; smoke no Electron com pasta de
+  mentira (listou subpastas, PDF fora, filtro “la 9981”, clique
+  abriu o `.brd`, importar copiou p/ pasta, Navegador só com
+  Componentes/Redes) com screenshot conferido, sem erro de
+  console
+- Versão desktop 25.14.0 (numeração menor: …, 25.12, 25.13, 25.14)
+
+### v25.13 (janelas de ferramentas na barra)
+- **Reorganização da interface** (pedido do Erick: “não seria
+  melhor todas as opções estarem em janelas diferentes na barra
+  de ferramentas, em vez de só colocadas no inspetor e tals?”):
+  Alimentações, Bancada (Modo Sonda/sequência de partida/
+  caça-curto/medições/lista de troca), Notas, Comparar,
+  Auditoria e Inspetor (ficha/volts/pinos) viram **janelas
+  flutuantes próprias**, com **botão com ícone e dica na barra
+  de ferramentas** (aceso enquanto a janela está aberta),
+  também em **Exibir → Janela: …** e nas antigas abas do
+  Navegador, que viraram lançadores
+- Janela **arrastável pelo título** (duplo clique restaura),
+  **redimensionável pelo canto**, fecha no ×, no botão da barra
+  ou com **`Esc`** (a da frente primeiro); **várias abertas ao
+  mesmo tempo**, cada uma com lista e filtro próprios
+  (`renderListInto`), atualizando juntas — sem apagar texto
+  sendo digitado dentro da janela. **Layout salvo** no navegador
+  (aberta/fechada, posição, tamanho, ordem) e restaurado ao
+  abrir; tela pequena **limita a exibição** sem encolher o
+  tamanho salvo. **Exibir → Restaurar janelas** volta ao padrão
+- O Inspetor é o **mesmo painel** de sempre: aberto em janela,
+  ele mora nela (o painel direito mostra como trazer de volta);
+  fechando, volta p/ o painel sem perder estado. Navegador
+  ganhou botão próprio na barra; Procurar/Exportar/
+  Configurações seguem como janelas modais com botão na barra.
+  Atalhos preservados: `B`/`V`/`U`/`3`–`7` abrem a janela, `I`
+  alterna a do Inspetor, `P` continua pintando todos os rails
+- Novo `js/windows.js` (lógica pura: registro das janelas,
+  cascata, limites na tela, saneamento do layout salvo) +
+  `test/windows.test.js`; smoke no Electron (abrir 3 janelas
+  pela barra, arrastar a Bancada, Inspetor ida/volta, layout
+  restaurado ao reabrir, `Esc` fecha a da frente, tela de
+  420px sem vazar) com screenshot conferido, sem erro de console
+- Versão desktop 25.13.0 (numeração menor: …, 25.11, 25.12, 25.13)
+
+### v25.12 (formato .tvw Tebo-ICT: Lenovo/LCFC)
+- **Parser TVW original** em `js/parser.js` (`parseTVW`): binário
+  little-endian multicamada do Tebo-ICT View, comum em placas
+  **Lenovo/LCFC** recentes (e Gigabyte) — pedido do Erick com o
+  arquivo real do **ThinkPad T14 Gen 3 / T16 Gen 1 (LCFC
+  JT4C0/JT6C0/JP4C0/JP6C0)**, que não abria
+- Lê cabeçalho (strings Pascal ofuscadas por cifra dependente da
+  posição: “Tebo-ictview files.”, cliente “LianBao”, data), as
+  **20 camadas** (silk/mask/TOP/internas/BOTTOM/furação/OUTLINE/
+  assembly/place-bound) com tabela de formas D-code e
+  pads/linhas/arcos/superfícies, tabela de **2.787 redes**,
+  registro de probes/fixtures (pulado com a estrutura certa) e
+  **4.463 componentes / 13.156 pinos** com valor, pacote,
+  rotação, lado (índice da camada: tipo 1=TOP, 2=BOTTOM) e rede
+  de cada pino pelo elo `handle/8` → pad → rede; **contorno
+  real** encadeado dos 413 segmentos da camada OUTLINE
+  (263,5 × 142,3 mm); coordenadas em centésimos de mil
+  convertidas p/ µm (medir em mm). Sem compressão nem chave de
+  fabricante — só a ofuscação do cabeçalho. Estrutura conferida
+  no eagleview de Pavel Kovalenko (MIT)
+- **Detecção** por extensão `.tvw` e por conteúdo (renomeado
+  abre igual); filtro de abrir do navegador/desktop, associação
+  de arquivos e busca de boardview ganharam `.tvw`
+- Testes em `test/parser.test.js`: TVW sintético mínimo
+  (componente/pinos/redes/contorno/sniff/truncado) + arquivo real
+  do Erick quando presente (contagens e pinagem do PU0701)
+  + smoke no Electron abrindo o arquivo real
+- Versão desktop 25.12.0 (numeração menor: …, 25.10, 25.11, 25.12)
 
 ### v25.11 (Modo Sonda: papéis dos pinos, melhor ponto e fila guiada)
 - Novo `js/probe.js` (lógica pura, sem DOM): **papel de cada pino**
@@ -1515,6 +1873,13 @@ BoardViewerPlus/
 - [OpenBoardView](https://github.com/OpenBoardView/OpenBoardView) — projeto
   original de Chloridite e contribuidores, licença MIT. Foi a referência de
   funcionalidades e de como os formatos texto são estruturados.
+- [eagleview](https://github.com/nitrocaster/eagleview) de Pavel
+  Kovalenko (MIT) — referência da estrutura do formato TVW
+  (Tebo-ICT View) para o parser da v25.12.
+- [pdf.js](https://mozilla.github.io/pdf.js/) da Mozilla
+  (Apache-2.0) — renderização e camada de texto do PDF do
+  esquema elétrico (v25.17), embutido em `js/vendor/pdfjs/`
+  com a licença junto.
 - BoardViewer Plus — versão web por **Erick Cristian**
   ([@ErickCristianDev](https://github.com/ErickCristianDev)).
 

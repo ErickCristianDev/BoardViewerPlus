@@ -447,6 +447,8 @@ body.density-comfortable input[type=search]{padding:8px 10px}
 .fs-search-row input[type=search]{flex:1;margin-top:0!important}
 .fs-status{margin-top:12px;font-size:12.5px;line-height:1.5;color:var(--muted)}
 .fs-status.fs-error{color:#f87171}
+.fs-save-lib-check{display:flex;align-items:center;gap:6px;margin-top:12px;
+  font-size:12.5px;color:var(--muted);cursor:pointer}
 .fs-results{display:grid;grid-template-columns:1fr;gap:8px;margin-top:14px}
 .fs-file{display:flex;justify-content:space-between;align-items:center;gap:12px;
   background:var(--panel2);border:1px solid var(--border-soft);border-radius:var(--radius);
@@ -660,3 +662,190 @@ body[data-ui-theme="light"] .rotctl{background:rgba(255,255,255,.94)}
 .item-list li.probe-item.probe-ok{border-left-color:#35c26a}
 .item-list li.probe-item.probe-falha{border-left-color:#f87171}
 .item-list li.probe-item.probe-pulado{border-left-color:var(--faint);opacity:.75}
+
+/* ===== Janelas de ferramentas (v25.13) =====
+   Cada função (Alimentações, Bancada, Notas, Comparar, Auditoria,
+   Inspetor) abre numa janela flutuante própria a partir da barra do
+   topo: arrasta pelo título, redimensiona pelo canto inferior
+   direito, fecha no ×/botão da barra. Posição/tamanho salvos. */
+.tool-win.active{background:var(--sel);border-color:var(--sel-border);color:#fff}
+.tool-win.active .ico{color:#fff}
+.win{position:fixed;z-index:70;display:flex;flex-direction:column;min-width:260px;min-height:220px;
+  max-width:calc(100vw - 16px);max-height:calc(100vh - var(--topbar-h) - 16px);
+  background:var(--panel);border:1px solid var(--border);border-radius:6px;
+  box-shadow:0 12px 36px rgba(0,0,0,.55);overflow:hidden;resize:both}
+.win[hidden]{display:none}
+.win.front{border-color:var(--sel-border)}
+.win-head{flex:none;height:34px;display:flex;align-items:center;gap:7px;padding:0 6px 0 12px;
+  background:var(--panel2);border-bottom:1px solid var(--border-soft);cursor:move;
+  user-select:none;touch-action:none}
+.win.front .win-head{background:var(--panel3)}
+.win-icon{flex:none;font-size:14px;line-height:1}
+.win-title{flex:1;min-width:0;font-size:12.5px;font-weight:600;color:var(--text-strong);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.win-count{color:var(--faint);font-size:11px;font-weight:400}
+.win-close{flex:none;width:26px;height:24px;border:0;border-radius:var(--radius);
+  background:none;color:var(--muted);font-size:15px;line-height:1;cursor:pointer}
+.win-close:hover{background:#c42b1c;color:#fff}
+.win-body{flex:1;min-height:0;display:flex;flex-direction:column;padding:8px;overflow:hidden}
+.win-body .item-list{flex:1;min-height:0}
+.win-body .pin-panel{flex:1;min-height:0;overflow-y:auto}
+.win-filter{flex:none;margin-bottom:6px}
+.inspector-placeholder{border:1px dashed var(--border);border-radius:var(--radius);
+  padding:12px;text-align:center;color:var(--muted);font-size:12.5px}
+.inspector-placeholder p{margin:0 0 8px}
+body.dragging-window{user-select:none}
+body.dragging-window *{cursor:move!important}
+@media (max-width:720px){
+  /* tela pequena: janela vira folha quase cheia, sem vazar */
+  .win{min-width:0;max-width:calc(100vw - 12px)}
+}
+
+/* Biblioteca local de boardviews (v25.13): janela própria na barra,
+ * lista da pasta do usuário com busca e abrir com um clique. */
+.library-modal{max-width:680px}
+.lib-intro{margin:0 0 10px;word-break:break-all}
+.lib-bar{display:flex;gap:8px}
+.lib-search{flex:1;min-width:0;background:var(--input-bg);border:1px solid transparent;
+  border-radius:var(--radius);color:var(--text-strong);padding:7px 9px;font-size:12.5px;outline:none}
+.lib-search:focus{border-color:var(--sel-border)}
+.lib-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.lib-status{margin:8px 0 0;font-size:12px;min-height:15px}
+.lib-status.lib-error{color:var(--danger)}
+.lib-drop{margin-top:10px;border:1px dashed var(--border);border-radius:var(--radius);
+  padding:10px;text-align:center;color:var(--muted);font-size:12px}
+#libraryModal.lib-dragging .lib-drop{border-color:var(--accent);color:var(--text-strong)}
+.lib-list{margin-top:10px;display:flex;flex-direction:column;gap:6px;
+  max-height:46vh;overflow-y:auto}
+.lib-file{display:flex;justify-content:space-between;align-items:center;gap:12px;
+  width:100%;text-align:left;background:var(--panel2,var(--panel));
+  border:1px solid var(--border);border-radius:var(--radius);
+  padding:8px 10px;cursor:pointer;color:var(--text)}
+.lib-file:hover{background:var(--panel3);border-color:var(--sel-border)}
+.lib-file-main{min-width:0}
+.lib-file strong{display:block;color:var(--text-strong);font-size:12.5px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lib-file small{color:var(--muted);font-size:11.5px;word-break:break-all}
+.lib-open{flex-shrink:0;color:var(--accent);font-size:12px;font-weight:600}
+.lib-empty{margin:6px 0}
+.win .item-list{overflow-x:hidden}
+.win .item-list li{max-width:100%}
+.win .item-list .meta{overflow:hidden;text-overflow:ellipsis}
+.library-modal .modal-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.library-modal .modal-head h2{margin:0}
+
+/* Modelos compatíveis com a placa (v25.16): confiança + fonte por linha */
+.item-list li.compat-head{display:block;cursor:default;white-space:normal}
+.compat-head strong{white-space:normal}
+.item-list li.compat-item .meta{white-space:normal}
+.compat-head .power-hint{margin:6px 0}
+.compat-actions{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.compat-status{margin:4px 0;font-size:12px;color:var(--muted)}
+.compat-form{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.compat-form input{flex:1 1 140px;min-width:0;background:var(--input-bg);
+  border:1px solid transparent;border-radius:var(--radius);
+  color:var(--text-strong);padding:6px 8px;font-size:12.5px;outline:none}
+.compat-form input:focus{border-color:var(--sel-border)}
+.item-list li.compat-item{align-items:flex-start}
+.compat-main{flex:1;min-width:0}
+.compat-detail{font-size:11.5px;color:var(--muted);white-space:normal}
+.compat-badge{font-size:10px;font-weight:700;border:1px solid var(--border-soft);
+  border-radius:2px;padding:0 5px;white-space:nowrap;vertical-align:1px}
+.compat-badge.conf-confirmado{color:#35c26a;border-color:#35c26a}
+.compat-badge.conf-provavel{color:#e8b93e;border-color:#e8b93e}
+.compat-badge.conf-inferido{color:var(--faint)}
+.compat-badge.conf-manual{color:#c792ea;border-color:#c792ea}
+
+/* Setores da placa (v25.18): quem faz o quê, inferido */
+.item-list li.sector-item{align-items:flex-start;cursor:pointer}
+.item-list li.sector-item .meta{white-space:normal}
+.sector-chips{display:flex;flex-wrap:wrap;gap:4px;margin:5px 0 2px}
+.sector-chips .bench-chip{cursor:pointer}
+
+/* ===== Esquema elétrico sincronizado (v25.17) =====
+   Três modos no palco: só placa (padrão), tela dividida
+   placa|esquema com divisor arrastável e só esquema. */
+.stage{--sch-split:50%}
+.stage.sch-split #board,.stage.sch-split #crosshair{
+  width:calc(var(--sch-split) - 3px)}
+.stage.sch-split .zoomctl{right:calc(100% - var(--sch-split) + 13px)}
+.stage.sch-split .rotctl{left:calc(var(--sch-split) / 2)}
+.stage.sch-full #board,.stage.sch-full #crosshair,
+.stage.sch-full .hud,.stage.sch-full .zoomctl,.stage.sch-full .rotctl,
+.stage.sch-full .drop-hint{display:none}
+#schDivider{position:absolute;top:0;bottom:0;z-index:45;width:6px;
+  left:calc(var(--sch-split) - 3px);cursor:col-resize;touch-action:none;
+  background:var(--border)}
+#schDivider:hover,#schDivider:active{background:var(--sel-border)}
+#schPane{position:absolute;top:0;bottom:0;right:0;z-index:44;
+  display:flex;flex-direction:column;min-width:0;
+  background:var(--panel);border-left:1px solid var(--border)}
+.stage.sch-split #schPane{left:calc(var(--sch-split) + 3px)}
+.stage.sch-full #schPane{left:0}
+#schPane[hidden]{display:none}
+#schPane.sch-dragover{outline:2px dashed var(--sel-border);outline-offset:-6px}
+.sch-head{flex:none;display:flex;align-items:center;gap:6px;padding:4px 6px;
+  background:var(--panel2);border-bottom:1px solid var(--border-soft);
+  font-size:12px;user-select:none}
+.sch-title{font-weight:700;color:var(--text-strong);white-space:nowrap}
+.sch-file{flex:1;min-width:0;color:var(--muted);white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.sch-modes{display:flex;border:1px solid var(--border);border-radius:var(--radius);
+  overflow:hidden;flex:none}
+.sch-modes button{background:var(--panel3);color:var(--muted);border:0;
+  padding:3px 8px;font-size:11.5px;cursor:pointer}
+.sch-modes button + button{border-left:1px solid var(--border)}
+.sch-modes button.active{background:var(--sel);color:#fff}
+.sch-btn{background:var(--panel3);color:var(--text);border:1px solid var(--border);
+  border-radius:var(--radius);padding:3px 8px;font-size:11.5px;cursor:pointer;
+  white-space:nowrap}
+.sch-btn:hover{background:var(--panel2);color:var(--text-strong)}
+.sch-close{font-size:14px;line-height:1;padding:2px 7px}
+.sch-bar{flex:none;display:flex;align-items:center;gap:4px;flex-wrap:wrap;
+  padding:4px 6px;background:var(--panel2);
+  border-bottom:1px solid var(--border-soft);font-size:11.5px}
+.sch-bar input[type=search]{flex:1 1 150px;min-width:110px;width:auto}
+.sch-count{min-width:34px;text-align:center;color:var(--muted);
+  font-variant-numeric:tabular-nums}
+.sch-sep{width:1px;height:18px;background:var(--border-soft);margin:0 2px}
+.sch-page{display:inline-flex;align-items:center;gap:2px;color:var(--muted);
+  font-variant-numeric:tabular-nums}
+.sch-page input{width:46px;background:var(--input-bg);color:var(--text-strong);
+  border:1px solid transparent;border-radius:var(--radius);padding:3px 4px;
+  font-size:11.5px;text-align:center;outline:none}
+.sch-page input:focus{border-color:var(--sel-border)}
+.sch-zoom{min-width:40px;text-align:center;color:var(--muted);
+  font-variant-numeric:tabular-nums}
+.sch-follow{display:inline-flex;align-items:center;gap:4px;color:var(--muted);
+  cursor:pointer;white-space:nowrap}
+.sch-view{position:relative;flex:1;min-height:0;overflow:hidden;
+  background:#3a3a3a;cursor:grab;touch-action:none}
+.sch-view.sch-dragging{cursor:grabbing}
+body[data-ui-theme="light"] .sch-view{background:#c9ced6}
+.sch-pagewrap{position:absolute;left:0;top:0;transform-origin:0 0;
+  box-shadow:0 2px 14px rgba(0,0,0,.55);background:#fff}
+#schCanvas{display:block}
+#schImg{display:block;max-width:none}
+#schImg[hidden],#schCanvas[hidden]{display:none}
+.sch-highlights{position:absolute;inset:0;pointer-events:none}
+.sch-hit{position:absolute;border:2px solid rgba(255,170,0,.85);
+  background:rgba(255,200,0,.28);border-radius:2px;pointer-events:auto;
+  cursor:pointer}
+.sch-hit.current{border-color:#e81123;background:rgba(255,60,60,.30);
+  box-shadow:0 0 0 2px rgba(232,17,35,.35)}
+.sch-empty{position:absolute;inset:0;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:8px;text-align:center;
+  padding:24px;background:var(--panel);color:var(--muted);cursor:default}
+.sch-empty[hidden]{display:none}
+.sch-empty h3{margin:0;color:var(--text-strong);font-size:16px}
+.sch-empty p{margin:0;max-width:460px;font-size:12.5px;line-height:1.5}
+.sch-status{flex:none;min-height:22px;padding:3px 8px;font-size:11.5px;
+  color:var(--muted);background:var(--panel2);
+  border-top:1px solid var(--border-soft);white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.sch-status:empty{display:none}
+@media (max-width:760px){
+  .sch-title,.sch-file{display:none}
+  .sch-follow{font-size:0}
+  .sch-follow input{font-size:12px}
+}

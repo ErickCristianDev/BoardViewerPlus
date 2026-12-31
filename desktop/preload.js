@@ -43,4 +43,12 @@ contextBridge.exposeInMainWorld('bvDesktop', {
     ipcRenderer.on('bv:check-update-request', listener);
     return () => ipcRenderer.removeListener('bv:check-update-request', listener);
   },
+  // Biblioteca local de boardviews (v25.14): pasta do usuário com
+  // índice recursivo, abrir com clique e importar arrastando. O
+  // main valida que todo caminho fica dentro da pasta escolhida.
+  libraryList: () => ipcRenderer.invoke('bv:library-list'),
+  libraryChoose: () => ipcRenderer.invoke('bv:library-choose'),
+  libraryOpen: (rel) => ipcRenderer.invoke('bv:library-open', String(rel)),
+  libraryImport: (files) => ipcRenderer.invoke('bv:library-import', files),
+  libraryReveal: () => ipcRenderer.invoke('bv:library-reveal'),
 });

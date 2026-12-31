@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>BoardViewer Plus — visualizador de placas</title>
-<meta name="description" content="Visualizador de arquivos boardview (.brd, .bvr, .bv, .cad, .pcb, .cst, .fz, .kicad_pcb, EAGLE XML, IPC-D-356, Pick & Place .pos/.csv) moderno, direto no navegador. Inspirado no OpenBoardView.">
+<meta name="description" content="Visualizador de arquivos boardview (.brd, .bvr, .bv, .cad, .pcb, .cst, .tvw, .fz, .kicad_pcb, EAGLE XML, IPC-D-356, Pick & Place .pos/.csv) moderno, direto no navegador. Inspirado no OpenBoardView.">
 <link rel="stylesheet" href="css/style.css">
 <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
 </head>
@@ -20,6 +20,7 @@
       <div class="menu-drop" id="menuFile" role="menu" hidden>
         <label class="menu-item" for="fileInput" role="menuitem">Abrir arquivo…<span class="menu-key">Ctrl+O</span></label>
         <button class="menu-item" type="button" data-file-search role="menuitem">Procurar boardview…<span class="menu-key">Ctrl+K</span></button>
+        <button class="menu-item" type="button" data-schematic-open role="menuitem">Abrir esquema elétrico (PDF/imagem)…<span class="menu-key">Shift+E</span></button>
         <button class="menu-item" type="button" data-action="demoBtn" role="menuitem">Placa de demonstração</button>
         <div class="menu-sep"></div>
         <button class="menu-item" type="button" data-action="exportBtn" role="menuitem">Exportar… (PNG, PDF, relatório, CSV)<span class="menu-key">Ctrl+E</span></button>
@@ -54,7 +55,21 @@
         <button class="menu-item check-item" type="button" data-part-style="classic" role="menuitemradio" title="Estilo anterior: contorno fino, pinos em círculo vazado com número e nome cinza grande"><span class="tick"></span>Peças: Clássico (BoardViewer)</button>
         <button class="menu-item check-item" type="button" data-part-style="realistic" role="menuitemradio" title="Corpo proporcional com terminais metálicos, polaridade e faixa do cátodo"><span class="tick"></span>Peças: Realista (corpo e terminais)</button>
         <div class="menu-sep"></div>
-        <button class="menu-item check-item" type="button" data-panel="left" role="menuitemcheckbox"><span class="tick"></span>Painel esquerdo</button>
+        <button class="menu-item check-item" type="button" data-window-check="power" role="menuitemcheckbox"><span class="tick"></span>Janela: ⚡ Alimentações</button>
+        <button class="menu-item check-item" type="button" data-window-check="bench" role="menuitemcheckbox"><span class="tick"></span>Janela: 🔧 Bancada (sonda/sequência)</button>
+        <button class="menu-item check-item" type="button" data-window-check="notes" role="menuitemcheckbox"><span class="tick"></span>Janela: ◆ Notas de reparo</button>
+        <button class="menu-item check-item" type="button" data-window-check="compare" role="menuitemcheckbox"><span class="tick"></span>Janela: ⇄ Comparar placas</button>
+        <button class="menu-item check-item" type="button" data-window-check="audit" role="menuitemcheckbox"><span class="tick"></span>Janela: ✓ Auditoria</button>
+        <button class="menu-item check-item" type="button" data-window-check="compat" role="menuitemcheckbox"><span class="tick"></span>Janela: 🧩 Modelos compatíveis com a placa</button>
+        <button class="menu-item check-item" type="button" data-window-check="sectors" role="menuitemcheckbox"><span class="tick"></span>Janela: 🗺️ Setores da placa (quem faz o quê)</button>
+        <div class="menu-sep"></div>
+        <button class="menu-item check-item" type="button" data-sch-mode-check="board" role="menuitemradio"><span class="tick"></span>Esquema: só a placa<span class="menu-key">E alterna</span></button>
+        <button class="menu-item check-item" type="button" data-sch-mode-check="split" role="menuitemradio"><span class="tick"></span>Esquema: tela dividida placa | esquema</button>
+        <button class="menu-item check-item" type="button" data-sch-mode-check="schematic" role="menuitemradio"><span class="tick"></span>Esquema: só o esquema elétrico</button>
+        <button class="menu-item check-item" type="button" data-window-check="inspector" role="menuitemcheckbox"><span class="tick"></span>Janela: ▦ Inspetor (ficha/volts/pinos)</button>
+        <button class="menu-item" type="button" data-reset-windows role="menuitem">Restaurar janelas (posição/tamanho)</button>
+        <div class="menu-sep"></div>
+        <button class="menu-item check-item" type="button" data-panel="left" role="menuitemcheckbox"><span class="tick"></span>Painel esquerdo (Navegador)</button>
         <button class="menu-item check-item" type="button" data-panel="right" role="menuitemcheckbox"><span class="tick"></span>Painel direito</button>
         <button class="menu-item" type="button" data-reset-layout role="menuitem">Restaurar layout dos painéis</button>
         <div class="menu-sep"></div>
@@ -83,6 +98,10 @@
         <button class="menu-item" type="button" data-audit role="menuitem">Auditoria do boardview (consistência do arquivo)<span class="menu-key">U</span></button>
         <button class="menu-item" type="button" data-note-action="edit" role="menuitem">Anotar seleção (nota de reparo)<span class="menu-key">N</span></button>
         <button class="menu-item" type="button" data-note-action="list" role="menuitem">Ver notas desta placa</button>
+        <button class="menu-item" type="button" data-window="compat" role="menuitem">Modelos compatíveis com a placa<span class="menu-key">J</span></button>
+        <button class="menu-item" type="button" data-window="sectors" role="menuitem">Setores da placa: quem faz o quê<span class="menu-key">O</span></button>
+        <button class="menu-item" type="button" data-schematic-open role="menuitem">Esquema elétrico sincronizado (PDF ao lado da placa)<span class="menu-key">E / Shift+E</span></button>
+        <button class="menu-item" type="button" data-window="inspector" role="menuitem">Janela do Inspetor (ficha, volts e pinos)<span class="menu-key">I</span></button>
         <div class="menu-sep"></div>
         <button class="menu-item" type="button" data-action="settingsBtn" role="menuitem">Chave FZ / CAE…</button>
         <div class="menu-sep"></div>
@@ -101,8 +120,8 @@
   <span class="sep topbar-sep"></span>
   <div class="toolbar" role="toolbar" aria-label="Ferramentas">
   <label class="tool primary" for="fileInput" title="Abrir arquivo de placa"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span class="tool-label">Abrir</span></label>
-  <input type="file" id="fileInput" accept=".brd,.bvr,.bv,.bdv,.asc,.cad,.gencad,.pcb,.ad,.cst,.fz,.cae,.f2b,.kicad_pcb,.ipc,.d356,.356,.pos,.csv,.txt,.gbr,.ger,.pho,.art,.gtl,.gbl,.gts,.gbs,.gto,.gbo,.gtp,.gbp,.gm1,.gko,.oln,.gml,.gpi,.gpb,.gpt,.top,.bot,.smt,.smb,.sst,.ssb,.cmp,.sol,.stc,.sts,.plc,.pls,.drl,.xln,.exc,.nc,.ncd,.tap,.drd" multiple hidden>
-  <input type="file" id="compareInput" accept=".brd,.bvr,.bv,.bdv,.asc,.cad,.gencad,.pcb,.ad,.cst,.fz,.cae,.f2b,.kicad_pcb,.ipc,.d356,.356,.pos,.csv,.txt,.gbr,.ger,.pho,.art,.gtl,.gbl,.gts,.gbs,.gto,.gbo,.gtp,.gbp,.gm1,.gko,.oln,.gml,.gpi,.gpb,.gpt,.top,.bot,.smt,.smb,.sst,.ssb,.cmp,.sol,.stc,.sts,.plc,.pls,.drl,.xln,.exc,.nc,.ncd,.tap,.drd" hidden>
+  <input type="file" id="fileInput" accept=".brd,.bvr,.bv,.bdv,.asc,.cad,.gencad,.pcb,.ad,.cst,.tvw,.fz,.cae,.f2b,.kicad_pcb,.ipc,.d356,.356,.pos,.csv,.txt,.gbr,.ger,.pho,.art,.gtl,.gbl,.gts,.gbs,.gto,.gbo,.gtp,.gbp,.gm1,.gko,.oln,.gml,.gpi,.gpb,.gpt,.top,.bot,.smt,.smb,.sst,.ssb,.cmp,.sol,.stc,.sts,.plc,.pls,.drl,.xln,.exc,.nc,.ncd,.tap,.drd,.pdf,.png,.jpg,.jpeg,.webp" multiple hidden>
+  <input type="file" id="compareInput" accept=".brd,.bvr,.bv,.bdv,.asc,.cad,.gencad,.pcb,.ad,.cst,.tvw,.fz,.cae,.f2b,.kicad_pcb,.ipc,.d356,.356,.pos,.csv,.txt,.gbr,.ger,.pho,.art,.gtl,.gbl,.gts,.gbs,.gto,.gbo,.gtp,.gbp,.gm1,.gko,.oln,.gml,.gpi,.gpb,.gpt,.top,.bot,.smt,.smb,.sst,.ssb,.cmp,.sol,.stc,.sts,.plc,.pls,.drl,.xln,.exc,.nc,.ncd,.tap,.drd" hidden>
   <button class="tool tool-tiny-hide" id="fileSearchBtn" type="button" data-file-search title="Procurar arquivo boardview pelo modelo da placa (Ctrl+K)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><span class="tool-label">Procurar</span></button>
   <button class="tool tool-secondary" id="demoBtn" type="button" title="Placa de demonstração"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 4 20 12 6 20" fill="currentColor" stroke="none"/></svg><span class="tool-label">Demo</span></button>
   <span class="sep"></span>
@@ -110,7 +129,15 @@
   <button class="tool tool-narrow-hide" id="rotateBtn" type="button" title="Rotacionar 90° (R; Shift+R volta; Alt+arrastar gira livre)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6"/></svg><span class="tool-label">Girar</span></button>
   <button class="tool tool-narrow-hide" id="fitBtn" type="button" title="Enquadrar placa (X, Home ou 0)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span class="tool-label">Enquadrar</span></button>
   <button class="tool tool-tiny-hide" id="measureBtn" type="button" title="Medir distância entre 2 pinos (M)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17 17 3l4 4L7 21zM8 16l1.5 1.5M11 13l1.5 1.5M14 10l1.5 1.5"/></svg><span class="tool-label">Medir</span></button>
-  <button class="tool" id="powerBtn" type="button" title="Alimentações principais: ver todos os rails coloridos (P)"><svg class="ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5z"/></svg><span class="tool-label">Aliment.</span></button>
+  <button class="tool tool-win" id="powerBtn" type="button" data-window="power" aria-pressed="false" title="Janela de Alimentações: rails, árvore, checklist e diagnóstico (P pinta todos os rails)"><svg class="ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5z"/></svg><span class="tool-label">Aliment.</span></button>
+  <button class="tool tool-win" type="button" data-window="bench" aria-pressed="false" title="Janela da Bancada: Modo Sonda, sequência de partida, caça-curto e medições (B)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4.5 4.5 0 0 0-6 6L3 18l3 3 5.7-5.7a4.5 4.5 0 0 0 6-6L14 13l-3-3z"/></svg><span class="tool-label">Bancada</span></button>
+  <button class="tool tool-win" type="button" data-window="notes" aria-pressed="false" title="Janela de Notas de reparo desta placa (N anota a seleção)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l5 5v13H6z"/><path d="M14 3v6h6M9 13h6M9 17h6"/></svg><span class="tool-label">Notas</span></button>
+  <button class="tool tool-win tool-tiny-hide" type="button" data-window="compare" aria-pressed="false" title="Janela Comparar: outra placa, doadora ou revisão (V)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h13M17 12l4 4-4 4M21 16H8"/></svg><span class="tool-label">Comparar</span></button>
+  <button class="tool tool-win tool-tiny-hide" type="button" data-window="audit" aria-pressed="false" title="Janela de Auditoria: consistência do arquivo boardview (U)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="m9 12 2 2 4-4"/></svg><span class="tool-label">Auditoria</span></button>
+  <button class="tool tool-win tool-tiny-hide" type="button" data-window="compat" aria-pressed="false" title="Janela Modelos compatíveis: modelos que usam esta placa e placas da mesma família, com confiança e fonte (J)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="11" rx="1"/><path d="M3 18l-1 3h20l-1-3M10 11h4"/></svg><span class="tool-label">Modelos</span></button>
+  <button class="tool tool-win tool-tiny-hide" type="button" data-window="sectors" aria-pressed="false" title="Janela Setores da placa: quais setores fazem o quê (entrada, primárias, CPU, vídeo, EC…), inferidos das redes — clique destaca na placa (O)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="1"/><path d="M3 12h18M12 3v9M8 21v-9"/></svg><span class="tool-label">Setores</span></button>
+  <button class="tool tool-win" type="button" data-window="inspector" aria-pressed="false" title="Janela do Inspetor: ficha técnica, volts esperados e pinos da seleção (I)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M4 8h16M9 8v13"/></svg><span class="tool-label">Inspetor</span></button>
+  <button class="tool tool-narrow-hide" id="navigatorBtn" type="button" title="Mostrar/ocultar o Navegador (componentes e redes)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span class="tool-label">Navegador</span></button>
   <span class="sep"></span>
   <button class="tool" id="exportBtn" type="button" title="Exportar: PNG, PDF, relatório de reparo e CSVs (Ctrl+E)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 11l5 5 5-5M4 21h16"/></svg><span class="tool-label">Exportar</span></button>
   <button id="csvPartsBtn" type="button" hidden></button>
@@ -169,11 +196,9 @@
     <div class="tabs" role="tablist">
       <button class="tab active" id="tabParts" type="button">Componentes <span id="partCount"></span></button>
       <button class="tab" id="tabNets" type="button">Redes <span id="netCount"></span></button>
-      <button class="tab" id="tabPower" type="button" title="Alimentações principais (P)">⚡ Aliment. <span id="powerCount"></span></button>
-      <button class="tab" id="tabBench" type="button" title="Bancada: Modo Sonda (fila guiada, Y), sequência de partida/plano de medição, caça-curto, medições, lista de troca/compra e caminho entre redes (B)">🔧 Bancada <span id="benchCount"></span></button>
-      <button class="tab" id="tabNotes" type="button" title="Anotações de reparo desta placa (N anota a seleção)">◆ Notas <span id="noteCount"></span></button>
-      <button class="tab" id="tabCompare" type="button" title="Comparar com outra placa: doadora ou outra revisão (V)">⇄ Comparar <span id="compareCount"></span></button>
-      <button class="tab" id="tabAudit" type="button" title="Auditoria: consistência do arquivo boardview (U)">✓ Auditoria <span id="auditCount"></span></button>
+      <!-- Alimentações/Bancada/Notas/Comparar/Auditoria saíram daqui
+           (v25.14): cada uma é janela própria na barra de ferramentas,
+           o Navegador fica só busca + componentes/redes. -->
     </div>
     <div id="favBar" class="fav-bar" hidden></div>
     <div id="listPane">
@@ -192,7 +217,7 @@
       <div class="drop-card">
         <div class="drop-icon"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M10 7V3M14 7V3M10 21v-4M14 21v-4M7 10H3M7 14H3M21 10h-4M21 14h-4"/></svg></div>
         <h2>Arraste um arquivo boardview aqui</h2>
-        <p>Formatos: <strong>.brd</strong> (BRD/BRD2/EAGLE XML), <strong>.bvr</strong> (BVR1/BVR3), <strong>.bv</strong> (BDV/ASC), <strong>.asc</strong> solto (selecione <strong>format.asc + pins.asc + nails.asc</strong> juntos), <strong>.cad</strong> (GenCAD/CAD), <strong>.pcb</strong> (AD ASCII), <strong>.cst</strong>, <strong>.kicad_pcb</strong> (KiCad), <strong>.ipc/.d356</strong> (IPC-D-356), <strong>.pos/.csv</strong> (Pick &amp; Place/centroid), <strong>.gbr/.gtl/.gbl</strong> (Gerber; X2 traz rede/componente nos pads), <strong>.drl</strong> (furação Excellon) e <strong>.fz/.cae</strong> (criptografado pede a chave em Ferramentas → Chave FZ)</p>
+        <p>Formatos: <strong>.brd</strong> (BRD/BRD2/EAGLE XML), <strong>.bvr</strong> (BVR1/BVR3), <strong>.bv</strong> (BDV/ASC), <strong>.asc</strong> solto (selecione <strong>format.asc + pins.asc + nails.asc</strong> juntos), <strong>.cad</strong> (GenCAD/CAD), <strong>.pcb</strong> (AD ASCII), <strong>.cst</strong>, <strong>.tvw</strong> (Tebo-ICT, Lenovo/LCFC), <strong>.kicad_pcb</strong> (KiCad), <strong>.ipc/.d356</strong> (IPC-D-356), <strong>.pos/.csv</strong> (Pick &amp; Place/centroid), <strong>.gbr/.gtl/.gbl</strong> (Gerber; X2 traz rede/componente nos pads), <strong>.drl</strong> (furação Excellon) e <strong>.fz/.cae</strong> (criptografado pede a chave em Ferramentas → Chave FZ)</p>
         <p>ou use <strong>Arquivo → Placa de demonstração</strong> para testar sem arquivo.</p>
       </div>
     </div>
@@ -219,6 +244,10 @@
       <button class="panel-collapse" id="collapseRight" type="button" title="Recolher painel direito">›</button>
     </div>
     <div class="panel-scroll">
+      <div id="inspectorPlaceholder" class="inspector-placeholder" hidden>
+        <p>▦ O Inspetor está numa <strong>janela própria</strong>.</p>
+        <button class="btn" id="inspectorBackBtn" type="button">Trazer de volta p/ cá</button>
+      </div>
       <div id="pinPanel" class="pin-panel">
         <div id="details" class="details">
           <p class="muted">Clique num componente ou pino da placa, ou busque pelo nome/rede.</p>
@@ -240,7 +269,8 @@
       <details class="panel-section">
         <summary>Atalhos</summary>
         <ul class="keys">
-          <li><kbd>Ctrl+F</kbd> ou <kbd>/</kbd> buscar componente/rede · <kbd>Ctrl+O</kbd> abrir · <kbd>Ctrl+K</kbd> procurar boardview · <kbd>Ctrl+E</kbd> exportar</li>
+          <li><kbd>Ctrl+F</kbd> ou <kbd>/</kbd> buscar componente/rede · <kbd>Ctrl+O</kbd> abrir · <kbd>Ctrl+K</kbd> procurar boardview · <kbd>Ctrl+Shift+L</kbd> biblioteca local (sua pasta de boardviews) · <kbd>Ctrl+E</kbd> exportar</li>
+          <li><strong>Navegador</strong> (painel esquerdo) é só busca + <strong>Componentes/Redes</strong>; Alimentações, Bancada, Notas, Comparar e Auditoria são janelas próprias na barra do topo</li>
           <li><kbd>Espaço</kbd> ou <kbd>F</kbd> virar lado (topo/baixo) · <kbd>Shift+M</kbd> espelhar vista</li>
           <li><kbd>R</kbd> girar 90° · <kbd>Shift+R</kbd> voltar 90° · <kbd>[</kbd> <kbd>]</kbd> girar ±15° · <kbd>Shift+[</kbd> <kbd>Shift+]</kbd> ±1°</li>
           <li>Rotação livre 0–360°: controle ⟳ sobre a placa, <strong>Alt+arrastar</strong> ou botão do meio (Shift encaixa de 15 em 15°)</li>
@@ -249,12 +279,13 @@
           <li><kbd>M</kbd> medir distância entre 2 pinos</li>
           <li><kbd>P</kbd> alimentações principais · <kbd>Shift+P</kbd> mostrar/ocultar pinos · <kbd>Shift+F</kbd> filtro primárias/secundárias</li>
           <li><kbd>T</kbd> árvore de alimentações · <kbd>K</kbd> checklist de medição · <kbd>G</kbd> diagnóstico (LED de carga/sem vídeo)</li>
-          <li><kbd>B</kbd> bancada · <kbd>V</kbd> comparar · <kbd>U</kbd> auditoria · <kbd>N</kbd> anotar seleção</li>
+          <li><kbd>B</kbd> janela da Bancada · <kbd>V</kbd> Comparar · <kbd>U</kbd> Auditoria · <kbd>N</kbd> anotar seleção · <kbd>I</kbd> janela do Inspetor</li>
+          <li><strong>Janelas de ferramentas</strong> (botões na barra do topo): Alimentações, Bancada, Notas, Comparar, Auditoria e Inspetor abrem em <strong>janela própria</strong> — arraste pelo título, redimensione pelo canto, feche no × ou no botão da barra; posição/tamanho ficam salvos. <kbd>Esc</kbd> fecha a janela da frente</li>
           <li><kbd>Y</kbd> Modo Sonda: fila guiada de medição na Bancada (papel de cada pino, melhor ponto, OK/falha)</li>
           <li>Na <kbd>B</kbd>ancada: <strong>sequência de partida</strong> (entrada → ACIN/ACOK → primárias → enables → PGOOD → reset → clock → BIOS) com o próximo passo a medir; clicar num sinal (EN/PGOOD/PLTRST#…) mostra a ficha dele no Inspetor</li>
           <li><kbd>Alt+←</kbd>/<kbd>Alt+→</kbd> voltar/avançar seleção · <kbd>H</kbd> favoritar (★ fica salvo na placa)</li>
           <li><kbd>Shift+T</kbd> marcar componente na lista de troca/compra (ficha técnica no Inspetor, lista na Bancada)</li>
-          <li><kbd>L</kbd> lista de redes · <kbd>Shift+K</kbd> componentes · <kbd>1</kbd>–<kbd>7</kbd> abas · <kbd>I</kbd> painel Inspetor</li>
+          <li><kbd>L</kbd> lista de redes · <kbd>Shift+K</kbd> componentes · <kbd>1</kbd>–<kbd>2</kbd> abas · <kbd>3</kbd>–<kbd>7</kbd> janelas</li>
           <li><kbd>C</kbd> mira em cruz do cursor · <kbd>Ctrl+,</kbd> configurações · <kbd>?</kbd> esta ajuda</li>
           <li>Arrastar a <strong>borda dos painéis</strong> ajusta a largura (duplo clique = padrão); botão na borda da janela reabre painel recolhido</li>
           <li>Arrastar move a placa · clique seleciona componente/pino</li>
@@ -321,6 +352,9 @@
       <li><kbd>T</kbd> árvore de alimentações · <kbd>K</kbd> checklist de medição · <kbd>G</kbd> diagnóstico (LED de carga/sem vídeo) · <kbd>F</kbd> alternar filtro Todas/Entrada/Primárias/Secundárias/GND</li>
       <li><kbd>C</kbd> mira em cruz do cursor (liga/desliga)</li>
       <li><kbd>N</kbd> anotar seleção (nota de reparo) · aba ◆ Notas lista tudo</li>
+      <li><kbd>J</kbd> modelos compatíveis com a placa (confiança + fonte de cada um)</li>
+      <li><kbd>O</kbd> setores da placa: quem faz o quê (inferido) — clicar num setor destaca as peças dele</li>
+          <li><kbd>E</kbd> esquema elétrico: alterna só placa / <strong>tela dividida</strong> / só esquema · <kbd>Shift+E</kbd> abrir o PDF do esquema — selecionar na placa destaca a referência no esquema, clicar no esquema seleciona na placa</li>
       <li><kbd>Ctrl+,</kbd> ou <kbd>,</kbd> configurações da interface</li>
       <li><kbd>Ctrl+E</kbd> exportar (PNG, PDF, relatório, CSV)</li>
       <li>Arrastar move a placa · clique seleciona componente/pino</li>
@@ -334,7 +368,7 @@
     </ul>
     <p class="muted" id="aboutText">BoardViewer Plus — visualizador de placas boardview inspirado no
       OpenBoardView (MIT), com código web original. Abre .brd (incl. EAGLE XML), .bvr, .bv/.bdv, .asc solto,
-      .cad (GenCAD/CAD), .pcb (AD ASCII), .cst, .kicad_pcb (KiCad), .ipc/.d356 (IPC-D-356), .pos/.csv (Pick &amp; Place/centroid) e .fz/.cae (criptografado pede a sua chave).</p>
+      .cad (GenCAD/CAD), .pcb (AD ASCII), .cst, .tvw (Tebo-ICT), .kicad_pcb (KiCad), .ipc/.d356 (IPC-D-356), .pos/.csv (Pick &amp; Place/centroid) e .fz/.cae (criptografado pede a sua chave).</p>
     <div class="modal-actions">
       <span class="spacer"></span>
       <button class="btn primary" id="closeHelpBtn" type="button">Fechar</button>
@@ -549,7 +583,12 @@
 <script src="js/lab.js"></script>
 <script src="js/update.js"></script>
 <script src="js/probe.js"></script>
+<script src="js/windows.js"></script>
+<script src="js/compat.js"></script>
+<script src="js/sectors.js"></script>
 <script src="js/app.js"></script>
+<script src="js/library.js"></script>
+<script src="js/schematic.js"></script>
 <script src="js/file-search.js"></script>
 </body>
 </html>

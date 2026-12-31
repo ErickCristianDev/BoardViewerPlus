@@ -31,7 +31,12 @@
     swapList: [], swapKey: '', // ficha técnica + lista de troca (v25.05)
     labQuery: '', labDraft: '', refDraft: '', // laboratório de bancada (v25.07)
     reference: {}, refKey: '', // valores de placa boa (v25.07)
-    probeQueue: [], probeKey: '', probeIdx: 0, _probePoints: [] // Modo Sonda (v25.11)
+    probeQueue: [], probeKey: '', probeIdx: 0, _probePoints: [], // Modo Sonda (v25.11)
+    compatStore: { entries: [], hidden: [] }, compatKey: '', // modelos compatíveis (v25.16)
+    compatLibrary: null, compatLibraryLoading: false,
+    compatOnline: [], compatStatus: '', compatBusy: false,
+    compatDraftModel: '', compatDraftNote: '',
+    sectorId: '', sectorCache: null, sectorCacheBoard: null // setores (v25.18)
   };
 
 
@@ -565,7 +570,7 @@
   }
   function fmtDist(a, b) {
     var d = Math.hypot(a.x - b.x, a.y - b.y);
-    var scaled = /BVR|BDV|ASC|CAD|GenCAD|KiCad|EAGLE|IPC|Pick|Gerber|Excellon/.test(state.board.format); // unidades ~µm
+    var scaled = /BVR|BDV|ASC|CAD|GenCAD|KiCad|EAGLE|IPC|Pick|Gerber|Excellon|TVW/.test(state.board.format); // unidades ~µm
     if (scaled) return (d / 1000).toFixed(2) + ' mm (' + Math.round(d) + ' un.)';
     if (/^(FZ|CAE)$/.test(state.board.format)) // coordenadas em thou
       return (d * 0.0254).toFixed(2) + ' mm (' + Math.round(d) + ' thou)';
@@ -768,6 +773,94 @@
         ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 1.2; ctx.stroke();
       });
     });
+  }
+
+
+  /* ---------- setores da placa (v25.18) ----------
+   * Agrupa as peças por setor funcional inferido (js/sectors.js);
+   * clicar num setor pinta as peças dele na cor do setor. */
+  function sectorAnalysis() {
+    if (!state.board || !window.BoardSectors) return null;
+    if (state.sectorCacheBoard !== state.board) {
+      state.sectorCacheBoard = state.board;
+      state.sectorCache = window.BoardSectors.analyze(state.board);
+    }
+    return state.sectorCache;
+  }
+  function activeSector() {
+    var a = sectorAnalysis();
+    if (!a || !state.sectorId) return null;
+    return a.sectors.filter(function (s) { return s.id === state.sectorId; })[0] || null;
+  }
+  function drawSectorOverlay(r) {
+    var sec = activeSector();
+    if (!sec || !sec.parts.length) return;
+    var b = state.board;
+    ctx.save();
+    sec.parts.forEach(function (i) {
+      var part = b.parts[i];
+      if (!part || !visibleSide(part.side)) return;
+      var rc = partRect(part); if (!rc) return;
+      if (rc.x + rc.w < -40 || rc.y + rc.h < -40 ||
+          rc.x > r.width + 40 || rc.y > r.height + 40) return;
+      polyPath(rc.pts);
+      ctx.fillStyle = hexA(sec.color, 0.30); ctx.fill();
+      ctx.strokeStyle = sec.color; ctx.lineWidth = 1.8; ctx.stroke();
+    });
+    if (sec.centroid) {
+      var c = toScreen(sec.centroid);
+      if (c.x > -80 && c.y > -40 && c.x < r.width + 80 && c.y < r.height + 40) {
+        var label = sec.icon + ' ' + sec.title + ' · ' + sec.count + ' peças';
+        ctx.font = '700 12px system-ui'; ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        var tw = ctx.measureText(label).width;
+        ctx.fillStyle = 'rgba(8,12,18,.88)';
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(c.x - tw / 2 - 9, c.y - 13, tw + 18, 26, 7);
+        else ctx.rect(c.x - tw / 2 - 9, c.y - 13, tw + 18, 26);
+        ctx.fill();
+        ctx.strokeStyle = sec.color; ctx.lineWidth = 1.6; ctx.stroke();
+        ctx.fillStyle = '#fff'; ctx.fillText(label, c.x, c.y + 0.5);
+      }
+    }
+    ctx.restore();
+  }
+  function fitSector(sec) {
+    if (!sec || !sec.parts.length) return;
+    var pts = [];
+    sec.parts.forEach(function (i) {
+      var part = state.board.parts[i];
+      var box = window.BoardViewMath.partBox(part);
+      if (box) pts.push({ x: box.x1, y: box.y1 }, { x: box.x2, y: box.y2 });
+    });
+    if (!pts.length) return;
+    var os = pts.map(orient);
+    var xs = os.map(function (p) { return p.x; });
+    var ys = os.map(function (p) { return p.y; });
+    var w = Math.max.apply(null, xs) - Math.min.apply(null, xs) || 1;
+    var h = Math.max.apply(null, ys) - Math.min.apply(null, ys) || 1;
+    var r = canvas.getBoundingClientRect();
+    var target = Math.min(r.width / w, r.height / h) * 0.72;
+    state.scale = Math.max(state.fitScale * 0.8,
+      Math.min(state.fitScale * 6, target));
+    var cx = (Math.min.apply(null, xs) + Math.max.apply(null, xs)) / 2;
+    var cy = (Math.min.apply(null, ys) + Math.max.apply(null, ys)) / 2;
+    state.ox = r.width / 2 - cx * state.scale;
+    state.oy = r.height / 2 + cy * state.scale;
+  }
+  function selectSector(id) {
+    state.sectorId = state.sectorId === id ? '' : id;
+    var sec = activeSector();
+    if (sec) {
+      // lado onde está a maioria das peças do setor
+      var side = sec.sides.bottom > sec.sides.top ? 'bottom' : 'top';
+      if (side !== state.side) setSide(side);
+      fitSector(sec);
+      toast(sec.icon + ' ' + sec.title + ': ' + sec.count +
+        ' peças destacadas (confiança ' + sec.confidence +
+        ', inferido das redes/posição).', true);
+    }
+    renderList(); draw(); updateStatus();
   }
 
   /* ---------- estilo BoardViewer clássico (v5) ---------- */
@@ -1368,7 +1461,8 @@
       toast('Selecione um componente, pino ou rede primeiro, aí aperte N para anotar.');
       return;
     }
-    ensurePanel('right');
+    if (windowOpen('inspector')) openWindow('inspector');
+    else ensurePanel('right');
     renderDetails();
     var ta = $('noteText');
     if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
@@ -1387,6 +1481,7 @@
         if (cNet) cNet.pins.forEach(function (i) { cNetPins[i] = true; cNetList.push(i); });
       }
       drawClassic(r, b, cNetPins, cNetList, zoomPct);
+      drawSectorOverlay(r);
       drawNotes();
       $('hud').textContent = state.fileName + ' · ' + b.format + ' · ' +
         b.parts.length + ' componentes · ' + b.pins.length + ' pinos · ' +
@@ -1577,6 +1672,7 @@
 
     drawAllPartVolts(r, b);
     drawPowerOverlay(r);
+    drawSectorOverlay(r);
     drawNotes();
     if (state.measurePins.length) {
       var mp = state.measurePins.map(function (i) { return toScreen(b.pins[i]); });
@@ -1611,7 +1707,7 @@
 
   function fmtCoord(v) {
     if (!state.board) return '—';
-    if (/BVR|BDV|ASC|CAD|GenCAD|KiCad|EAGLE|IPC|Pick|Gerber|Excellon/.test(state.board.format)) return (v / 1000).toFixed(2) + ' mm';
+    if (/BVR|BDV|ASC|CAD|GenCAD|KiCad|EAGLE|IPC|Pick|Gerber|Excellon|TVW/.test(state.board.format)) return (v / 1000).toFixed(2) + ' mm';
     if (/^(FZ|CAE)$/.test(state.board.format)) return (v * 0.0254).toFixed(2) + ' mm';
     return Math.round(v) + ' un.';
   }
@@ -1622,7 +1718,10 @@
     var sbRot = $('sbRot');
     if (sbRot) sbRot.textContent = '⟳ ' + fmtAngle(state.rotation) +
       (state.mirror ? ' · espelhado' : '');
-    $('sbSel').textContent = state.allPower ? '⚡ Alimentações (' + filteredRails().length + ' de ' + state.rails.length + ' rails)'
+    var secStatus = activeSector();
+    $('sbSel').textContent = secStatus
+      ? secStatus.icon + ' Setor: ' + secStatus.title + ' (' + secStatus.count + ' peças)'
+      : state.allPower ? '⚡ Alimentações (' + filteredRails().length + ' de ' + state.rails.length + ' rails)'
       : state.selRail ? '⚡ Alimentação: ' + state.selRail
       : state.selNet ? 'Rede: ' + state.selNet
       : state.selPart >= 0 && state.board && state.board.parts[state.selPart]
@@ -1638,6 +1737,39 @@
   }
 
   /* ---------- seleção e detalhes ---------- */
+  /* Esquema elétrico sincronizado (v25.17): selecionar na placa
+   * procura a referência/rede no PDF do esquema (js/schematic.js);
+   * o clique no esquema volta por __selectFromSchematic sem
+   * disparar a busca de novo (senão pularia de ocorrência). */
+  var suppressSchematicSync = false;
+  function syncSchematic(label) {
+    if (suppressSchematicSync || !window.__schematicSync) return;
+    window.__schematicSync(label || '');
+  }
+  window.__selectFromSchematic = function (label) {
+    if (!state.board || !label) return false;
+    var up = String(label).toUpperCase();
+    suppressSchematicSync = true;
+    try {
+      for (var i = 0; i < state.board.parts.length; i++) {
+        if (state.board.parts[i].name.toUpperCase() === up) {
+          selectPart(i, true);
+          toast('Selecionado na placa a partir do esquema: ' +
+            state.board.parts[i].name, true);
+          return true;
+        }
+      }
+      for (var j = 0; j < state.nets.length; j++) {
+        if (state.nets[j].name.toUpperCase() === up) {
+          selectNet(state.nets[j].name, true);
+          toast('Rede selecionada na placa a partir do esquema: ' +
+            state.nets[j].name, true);
+          return true;
+        }
+      }
+      return false;
+    } finally { suppressSchematicSync = false; }
+  };
   function selectPart(i, center, keepRail) {
     state.selPart = i; state.selPin = -1; state.selKind = i >= 0 ? 'part' : '';
     if (!keepRail) state.selRail = '';
@@ -1653,6 +1785,7 @@
     }
     recordSelection();
     renderDetails(); renderList(); draw();
+    syncSchematic(i >= 0 && state.board ? state.board.parts[i].name : '');
   }
   function selectPin(i, center) {
     state.selPin = i; state.selKind = i >= 0 ? 'pin' : '';
@@ -1666,6 +1799,8 @@
     }
     recordSelection();
     renderDetails(); renderList(); draw();
+    syncSchematic(i >= 0 && state.board && state.board.parts[state.selPart]
+      ? state.board.parts[state.selPart].name : '');
   }
   function selectNet(name, center) {
     state.selNet = name; state.selPin = -1; state.selKind = name ? 'net' : '';
@@ -1679,6 +1814,7 @@
     }
     recordSelection();
     renderDetails(); renderList(); draw();
+    syncSchematic(name || '');
   }
   function selectRail(name) {
     // não centraliza: a ideia é ver o caminho inteiro do rail na placa
@@ -1694,18 +1830,17 @@
   }
   function setAllPower(on) {
     state.allPower = on;
-    $('powerBtn').classList.toggle('active', on);
     if (on) setTab('power');
-    renderList(); draw(); updateStatus();
+    renderList(); draw(); updateStatus(); syncWindowButtons();
   }
   function setPowerFilter(filter) {
     state.powerFilter = filter;
-    if (state.tab !== 'power') setTab('power'); else renderList();
+    if (!windowOpen('power')) setTab('power'); else renderList();
     draw(); updateStatus();
   }
   function setPowerView(view) {
     state.powerView = view;
-    if (state.tab !== 'power') setTab('power'); else renderList();
+    if (!windowOpen('power')) setTab('power'); else renderList();
   }
   function savePowerChecks() {
     try { localStorage.setItem(state.checksKey, JSON.stringify(state.powerChecks)); }
@@ -1713,9 +1848,9 @@
   }
   function clearSelection() {
     state.selPart = -1; state.selPin = -1; state.selNet = ''; state.selKind = '';
-    state.selRail = ''; state.allPower = false;
-    var pb = $('powerBtn'); if (pb) pb.classList.remove('active');
-    renderDetails(); renderList(); draw();
+    state.selRail = ''; state.allPower = false; state.sectorId = '';
+    renderDetails(); renderList(); draw(); syncWindowButtons();
+    syncSchematic('');
   }
 
   /* ---------- navegação de bancada (v25.03): histórico, favoritos,
@@ -2672,6 +2807,356 @@
       });
       ul.appendChild(li);
     });
+  }
+
+
+  /* ---------- modelos compatíveis com a placa (v25.16) ----------
+   * Pedido de Erick: janela própria mostrando quais modelos usam
+   * esta placa e quais placas são da mesma família, sempre com
+   * nível de confiança e fonte (nome do arquivo, biblioteca local,
+   * busca online pública ou cadastro manual dele) — sem inventar
+   * compatibilidade. Lógica pura em js/compat.js. */
+  function compatAnalysis() {
+    if (!window.BoardCompat)
+      return { identity: {}, entries: [], hiddenCount: 0 };
+    return window.BoardCompat.analyze({
+      fileName: state.fileName,
+      library: state.compatLibrary || [],
+      manual: state.compatStore,
+      online: state.compatOnline
+    });
+  }
+  function saveCompatStore() {
+    try {
+      localStorage.setItem(state.compatKey,
+        JSON.stringify(state.compatStore));
+    } catch (e) { /* vale só nesta sessão */ }
+  }
+  /* Biblioteca local (desktop): nomes dos arquivos p/ cruzar o
+   * código da placa. No navegador não há pasta: fica só o resto. */
+  function ensureCompatLibrary() {
+    if (state.compatLibrary || state.compatLibraryLoading) return;
+    var desktop = window.bvDesktop;
+    if (!desktop || !desktop.libraryList) { state.compatLibrary = []; return; }
+    state.compatLibraryLoading = true;
+    desktop.libraryList().then(function (out) {
+      state.compatLibrary = ((out && out.entries) || [])
+        .map(function (e) { return e.rel || e.name; });
+    }).catch(function () {
+      state.compatLibrary = [];
+    }).then(function () {
+      state.compatLibraryLoading = false;
+      if (windowOpen('compat')) renderList();
+    });
+  }
+  function compatFetchJson(url) {
+    if (window.bvDesktop && window.bvDesktop.fetch) {
+      return window.bvDesktop.fetch(url).then(function (r) {
+        if (r.status < 200 || r.status >= 300)
+          throw new Error('HTTP ' + r.status);
+        return JSON.parse(new TextDecoder().decode(new Uint8Array(r.body)));
+      });
+    }
+    var ctrl = window.AbortController ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 15000) : null;
+    return fetch(url, ctrl ? { signal: ctrl.signal } : undefined)
+      .then(function (r) {
+        if (timer) clearTimeout(timer);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      });
+  }
+  /* Busca online pública pelo código da placa: Archive.org e
+   * GitHub (títulos/nomes com o código). Erro de uma fonte não
+   * derruba a outra; nada de login/paywall. */
+  function searchCompatOnline() {
+    if (!window.BoardCompat || state.compatBusy) return;
+    var id = window.BoardCompat.identify(state.fileName);
+    var queries = window.BoardCompat.searchQueries(id);
+    if (!queries.length) {
+      state.compatStatus = 'Sem código/modelo no nome do arquivo p/ buscar online.';
+      renderList(); return;
+    }
+    state.compatBusy = true;
+    state.compatStatus = 'Buscando “' + queries[0] + '” no Archive.org e no GitHub…';
+    renderList();
+    var q = encodeURIComponent(queries[0]);
+    var jobs = [
+      compatFetchJson('https://archive.org/advancedsearch.php?q=' +
+        encodeURIComponent('title:(' + queries[0] + ')') +
+        '&fl%5B%5D=identifier&fl%5B%5D=title&rows=25&output=json')
+        .then(window.BoardCompat.parseArchiveResults)
+        .catch(function (e) { return { error: 'Archive.org: ' + e.message }; }),
+      compatFetchJson('https://api.github.com/search/repositories?q=' + q +
+        '&per_page=15')
+        .then(window.BoardCompat.parseGithubResults)
+        .catch(function (e) { return { error: 'GitHub: ' + e.message }; })
+    ];
+    Promise.all(jobs).then(function (results) {
+      var hits = [], errors = [];
+      results.forEach(function (r) {
+        if (Array.isArray(r)) hits = hits.concat(r);
+        else if (r && r.error) errors.push(r.error);
+      });
+      state.compatOnline = hits;
+      state.compatBusy = false;
+      var found = compatAnalysis().entries.filter(function (e) {
+        return e.source === 'Archive.org' || e.source === 'GitHub';
+      }).length;
+      state.compatStatus = hits.length
+        ? hits.length + ' resultado(s) online, ' + found +
+          ' com o código da placa.' +
+          (errors.length ? ' (' + errors.join(' · ') + ')' : '')
+        : 'Nada online com esse código.' +
+          (errors.length ? ' ' + errors.join(' · ') : '');
+      renderList();
+    });
+  }
+  function renderCompatList(ul, q) {
+    ul.innerHTML = '';
+    if (!window.BoardCompat) return;
+    ensureCompatLibrary();
+    var head = document.createElement('li');
+    head.className = 'compat-head';
+    if (!state.board) {
+      head.innerHTML = '<p class="power-hint">Abra um boardview primeiro: ' +
+        'a janela lê o nome do arquivo (marca, modelo e código da placa) ' +
+        'e cruza com a sua biblioteca local e com a busca online.</p>';
+      ul.appendChild(head);
+      return;
+    }
+    var result = compatAnalysis(), id = result.identity;
+    var idText = [id.brand, id.oem && id.oem !== id.brand
+        ? 'OEM ' + id.oem : '',
+      id.codes.length ? 'código ' + id.codes.join(' / ') : 'sem código no nome',
+      id.models.length ? 'modelo ' + id.models.join(' · ') : '']
+      .filter(Boolean).join(' · ');
+    head.innerHTML =
+      '<strong>🧩 ' + esc(idText || state.fileName) + '</strong>' +
+      '<p class="power-hint">Cada linha diz a <strong>confiança</strong> e a ' +
+      '<strong>fonte</strong>. “Família” é só candidata: antes de trocar a ' +
+      'placa, confira revisão, conectores, alimentação e BIOS. Você pode ' +
+      'adicionar um modelo que conhece e esconder um resultado errado — ' +
+      'fica salvo p/ esta placa.</p>' +
+      '<div class="compat-actions">' +
+        '<button type="button" class="btn" id="compatOnlineBtn"' +
+          (state.compatBusy ? ' disabled' : '') + '>🌐 Buscar online pelo código</button>' +
+        '<button type="button" class="btn" id="compatExportBtn">⬇ Exportar (.txt)</button>' +
+        (result.hiddenCount
+          ? '<button type="button" class="btn" id="compatUnhideBtn">↩ Mostrar ' +
+            result.hiddenCount + ' escondido(s)</button>' : '') +
+      '</div>' +
+      (state.compatStatus
+        ? '<p class="compat-status">' + esc(state.compatStatus) + '</p>' : '') +
+      '<div class="compat-form">' +
+        '<input type="text" id="compatModelInput" placeholder="Modelo compatível (ex.: ThinkPad P14s Gen 3)" value="' +
+          esc(state.compatDraftModel) + '">' +
+        '<input type="text" id="compatNoteInput" placeholder="Nota (opcional): revisão, BIOS…" value="' +
+          esc(state.compatDraftNote) + '">' +
+        '<button type="button" class="btn primary" id="compatAddBtn">＋ Adicionar</button>' +
+      '</div>';
+    ul.appendChild(head);
+    head.querySelector('#compatOnlineBtn')
+      .addEventListener('click', searchCompatOnline);
+    head.querySelector('#compatExportBtn').addEventListener('click', function () {
+      downloadText((state.fileName || 'placa').replace(/\.[^.]+$/, '') +
+        '-modelos-compativeis.txt',
+        window.BoardCompat.exportText(id, result.entries,
+          new Date().toLocaleString('pt-BR')));
+    });
+    var unhide = head.querySelector('#compatUnhideBtn');
+    if (unhide) unhide.addEventListener('click', function () {
+      window.BoardCompat.unhideAll(state.compatStore);
+      saveCompatStore(); renderList();
+    });
+    var modelInput = head.querySelector('#compatModelInput');
+    var noteInput = head.querySelector('#compatNoteInput');
+    modelInput.addEventListener('input', function () {
+      state.compatDraftModel = modelInput.value;
+    });
+    noteInput.addEventListener('input', function () {
+      state.compatDraftNote = noteInput.value;
+    });
+    function addManual() {
+      var added = window.BoardCompat.addManual(state.compatStore,
+        modelInput.value, noteInput.value);
+      if (!added) { toast('Escreva o modelo p/ adicionar.', false); return; }
+      state.compatDraftModel = ''; state.compatDraftNote = '';
+      saveCompatStore(); renderList();
+      toast(added.model + ' salvo como compatível desta placa.', true);
+    }
+    head.querySelector('#compatAddBtn').addEventListener('click', addManual);
+    [modelInput, noteInput].forEach(function (input) {
+      input.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') addManual();
+      });
+    });
+
+    var entries = result.entries.filter(function (e) {
+      return !q || (e.model + ' ' + e.relation + ' ' + e.source + ' ' +
+        (e.code || '')).toLowerCase().indexOf(q) !== -1;
+    });
+    if (!entries.length) {
+      var none = document.createElement('li');
+      none.innerHTML = '<span class="meta">' + (q
+        ? 'Nada bate com o filtro.'
+        : 'Nenhum modelo identificado pelo nome do arquivo. ' +
+          'Busque online pelo código ou adicione manualmente acima.') +
+        '</span>';
+      ul.appendChild(none);
+      return;
+    }
+    entries.forEach(function (entry) {
+      var li = document.createElement('li');
+      li.className = 'compat-item';
+      var manual = entry.confidence === 'manual';
+      li.innerHTML =
+        '<span class="compat-main"><strong>' + esc(entry.model) + '</strong> ' +
+        '<span class="compat-badge conf-' +
+          esc(window.BoardCompat.norm(entry.confidence)) + '">' +
+          esc(window.BoardCompat.confidenceLabel(entry.confidence)) + '</span><br>' +
+        '<span class="meta">' + esc(entry.relation) + ' · fonte: ' +
+          esc(entry.source) + (entry.code ? ' · ' + esc(entry.code) : '') +
+          '</span><br><span class="compat-detail">' + esc(entry.detail || '') +
+          '</span></span>' +
+        '<button type="button" class="note-del" title="' +
+          (manual ? 'Remover do seu cadastro'
+                  : 'Esconder: não é compatível (correção sua)') +
+          '" aria-label="' + (manual ? 'Remover ' : 'Esconder ') +
+          esc(entry.model) + '">×</button>';
+      li.querySelector('.note-del').addEventListener('click', function (e) {
+        e.stopPropagation();
+        if (manual) window.BoardCompat.removeManual(state.compatStore, entry.model);
+        else window.BoardCompat.hideModel(state.compatStore, entry.model);
+        saveCompatStore(); renderList();
+        toast(manual ? entry.model + ' removido do cadastro.'
+                     : entry.model + ' escondido p/ esta placa.', true);
+      });
+      ul.appendChild(li);
+    });
+  }
+
+
+  /* ---------- setores da placa (v25.18) ---------- */
+  function renderSectorsList(ul, q) {
+    ul.innerHTML = '';
+    var head = document.createElement('li');
+    head.className = 'compat-head';
+    if (!state.board || !window.BoardSectors) {
+      head.innerHTML = '<p class="power-hint">Abra um boardview primeiro: ' +
+        'a janela agrupa as peças por setor funcional (entrada, ' +
+        'primárias, CPU, vídeo, EC…) inferido das redes, do valor ' +
+        'das peças e da posição delas na placa.</p>';
+      ul.appendChild(head);
+      return;
+    }
+    var a = sectorAnalysis();
+    head.innerHTML =
+      '<strong>🗺️ Quem faz o quê nesta placa</strong>' +
+      '<p class="power-hint"><strong>Inferido</strong> pelas redes, valor e ' +
+      'posição das peças — guia p/ se localizar, não é o esquema oficial. ' +
+      a.classified + '/' + a.total + ' componentes classificados (' +
+      a.coverage + '%); o resto é passivo genérico sem assinatura clara. ' +
+      'Clique num setor p/ destacar as peças dele na placa.</p>' +
+      '<div class="compat-actions">' +
+        '<button type="button" class="btn" id="sectorsExportBtn">⬇ Exportar (.txt)</button>' +
+        (state.sectorId
+          ? '<button type="button" class="btn" id="sectorsClearBtn">✕ Limpar destaque</button>'
+          : '') +
+      '</div>';
+    ul.appendChild(head);
+    head.querySelector('#sectorsExportBtn').addEventListener('click', function () {
+      downloadText((state.fileName || 'placa').replace(/\.[^.]+$/, '') +
+        '-setores.txt',
+        window.BoardSectors.exportText(a, state.fileName,
+          new Date().toLocaleString('pt-BR')));
+    });
+    var clearBtn = head.querySelector('#sectorsClearBtn');
+    if (clearBtn) clearBtn.addEventListener('click', function () {
+      state.sectorId = ''; renderList(); draw(); updateStatus();
+    });
+
+    var list = a.detected.filter(function (s) {
+      return !q || (s.title + ' ' + s.desc + ' ' +
+        s.main.map(function (p) { return p.name; }).join(' ') + ' ' +
+        s.rails.map(function (r) { return r.name; }).join(' '))
+        .toLowerCase().indexOf(q) !== -1;
+    });
+    if (!list.length) {
+      var none = document.createElement('li');
+      none.innerHTML = '<span class="meta">' + (q
+        ? 'Nada bate com o filtro.'
+        : 'Nenhum setor identificado: as redes deste arquivo não ' +
+          'trazem nomes reconhecíveis.') + '</span>';
+      ul.appendChild(none);
+      return;
+    }
+    list.forEach(function (sec) {
+      var active = sec.id === state.sectorId;
+      var li = document.createElement('li');
+      li.className = 'sector-item' + (active ? ' selected' : '');
+      li.style.borderLeft = '4px solid ' + sec.color;
+      var html =
+        '<span class="compat-main"><strong>' + sec.icon + ' ' +
+        esc(sec.title) + '</strong> <span class="meta">' + sec.count +
+        ' peças · confiança ' + esc(sec.confidence) + '</span><br>' +
+        '<span class="compat-detail">' + esc(sec.desc) + '</span>';
+      if (active) {
+        html += '<br><span class="compat-detail"><strong>Sintoma típico:</strong> ' +
+          esc(sec.symptom) + '</span>' +
+          '<br><span class="compat-detail"><strong>Medir primeiro:</strong> ' +
+          esc(sec.measure) + '</span>';
+        if (sec.evidence.length)
+          html += '<br><span class="meta">Evidências: ' +
+            esc(sec.evidence.join(' · ')) + '</span>';
+        if (sec.main.length)
+          html += '<span class="sector-chips">' + sec.main.map(function (p) {
+            return '<button type="button" class="bench-chip sector-part" ' +
+              'data-part="' + p.index + '" title="' +
+              esc((p.value || 'sem valor') + ' · ' + p.pins + ' pinos · ' +
+                p.via) + '">' + esc(p.name) +
+              (p.value ? ' <span class="meta">' + esc(p.value) + '</span>' : '') +
+              '</button>';
+          }).join('') + '</span>';
+        if (sec.rails.length)
+          html += '<br><span class="meta">Rails: </span>' +
+            '<span class="sector-chips">' + sec.rails.map(function (r) {
+              return '<button type="button" class="bench-chip sector-net" ' +
+                'data-net="' + esc(r.name) + '">⚡ ' + esc(r.name) + '</button>';
+            }).join('') + '</span>';
+        if (sec.signals.length)
+          html += '<br><span class="meta">Sinais: </span>' +
+            '<span class="sector-chips">' + sec.signals.map(function (r) {
+              return '<button type="button" class="bench-chip sector-net" ' +
+                'data-net="' + esc(r.name) + '">' + esc(r.name) + '</button>';
+            }).join('') + '</span>';
+      }
+      html += '</span>';
+      li.innerHTML = html;
+      li.addEventListener('click', function () { selectSector(sec.id); });
+      li.querySelectorAll('.sector-part').forEach(function (btn) {
+        btn.addEventListener('click', function (e) {
+          e.stopPropagation();
+          selectPart(parseInt(btn.getAttribute('data-part'), 10), true);
+        });
+      });
+      li.querySelectorAll('.sector-net').forEach(function (btn) {
+        btn.addEventListener('click', function (e) {
+          e.stopPropagation();
+          selectNet(btn.getAttribute('data-net'), false);
+        });
+      });
+      ul.appendChild(li);
+    });
+    var missing = a.sectors.filter(function (s) { return !s.detected; });
+    if (missing.length && !q) {
+      var foot = document.createElement('li');
+      foot.className = 'compat-head';
+      foot.innerHTML = '<span class="meta">Não detectados neste arquivo: ' +
+        esc(missing.map(function (s) { return s.title; }).join(' · ')) +
+        ' (pode não existir na placa ou as redes não entregam).</span>';
+      ul.appendChild(foot);
+    }
   }
 
   /* ---------- bancada de diagnóstico (v22) ---------- */
@@ -3755,27 +4240,28 @@
     var ul = $('itemList'), b = state.board;
     $('partCount').textContent = b ? '(' + b.parts.length + ')' : '';
     $('netCount').textContent = b ? '(' + state.nets.length + ')' : '';
-    $('powerCount').textContent = b ? '(' + state.rails.length + ')' : '';
-    var nc = $('noteCount');
-    if (nc) nc.textContent = b ? '(' + window.BoardNotes.list(state.notes).length + ')' : '';
-    var cc = $('compareCount');
-    if (cc) cc.textContent = state.compareDiff
-      ? '(' + state.compareDiff.summary.totalDiffs + ')' : '';
-    var bc = $('benchCount');
-    if (bc) bc.textContent = b && window.BoardBench ? '(' + window.BoardBench.listMeasurements(state.measurements).length + ')' : '';
-    var ac = $('auditCount');
-    if (ac) {
-      var au = b ? auditOf() : null;
-      ac.textContent = au ? '(' + (au.summary.errors + au.summary.warnings) + ')' : '';
-    }
-    if (!b) { ul.innerHTML = ''; return; }
-    var q = $('listFilter').value.trim().toLowerCase();
-    if (state.tab === 'power') { renderPowerList(ul, q); return; }
-    if (state.tab === 'notes') { renderNotesList(ul, q); return; }
-    if (state.tab === 'bench') { renderBenchList(ul, q); return; }
-    if (state.tab === 'compare') { renderCompareList(ul, q); return; }
-    if (state.tab === 'audit') { renderAuditList(ul, q); return; }
-    var items = state.tab !== 'nets'
+    // contagens das funções moram no título de cada janela
+    // (syncWindowCounts), não mais em abas do Navegador (v25.14)
+    renderListInto(ul, state.tab, $('listFilter').value);
+    renderWindowLists();
+    syncWindowCounts();
+  }
+  /* Uma lista por destino (v25.13): o Navegador mostra componentes/
+   * redes e cada janela de ferramenta mostra a sua função, todas
+   * atualizando juntas sem uma apagar a outra. */
+  function renderListInto(ul, tab, qRaw) {
+    var b = state.board;
+    if (!ul) return;
+    if (!b && tab !== 'compat') { ul.innerHTML = ''; return; }
+    var q = String(qRaw || '').trim().toLowerCase();
+    if (tab === 'power') { renderPowerList(ul, q); return; }
+    if (tab === 'notes') { renderNotesList(ul, q); return; }
+    if (tab === 'bench') { renderBenchList(ul, q); return; }
+    if (tab === 'compare') { renderCompareList(ul, q); return; }
+    if (tab === 'audit') { renderAuditList(ul, q); return; }
+    if (tab === 'compat') { renderCompatList(ul, q); return; }
+    if (tab === 'sectors') { renderSectorsList(ul, q); return; }
+    var items = tab !== 'nets'
       ? b.parts.map(function (p, i) {
           return { label: p.name, cat: window.BoardAudit ? window.BoardAudit.classifyPart(p.name) : 'other',
                    meta: (window.BoardNotes.get(state.notes, 'part', p.name) ? '◆ nota · ' : '') + (p.value ? p.value + ' · ' : '') + p.side + ' · ' + partPins(i).length + ' pinos',
@@ -3786,7 +4272,7 @@
                    sel: n.name === state.selNet, act: function () { selectNet(n.name, true); } };
         });
     ul.innerHTML = '';
-    if (state.tab !== 'nets' && window.BoardAudit) {
+    if (tab !== 'nets' && window.BoardAudit) {
       var chips = document.createElement('li');
       chips.className = 'cmp-head';
       var cats = [{ id: 'all', label: 'Tudo', count: b.parts.length }]
@@ -3804,7 +4290,7 @@
       ul.appendChild(chips);
     }
     items.filter(function (it) {
-        if (state.tab !== 'nets' && state.partCategory !== 'all' &&
+        if (tab !== 'nets' && state.partCategory !== 'all' &&
             it.cat !== state.partCategory) return false;
         return !q || it.label.toLowerCase().indexOf(q) !== -1 ||
           it.meta.toLowerCase().indexOf(q) !== -1;
@@ -3873,7 +4359,8 @@
     state.side = 'top'; state.rotation = 0; state.mirror = false; syncRotationUI();
     state.selPart = -1; state.selPin = -1; state.selNet = ''; state.selKind = '';
     state.selRail = ''; state.allPower = false;
-    var pb0 = $('powerBtn'); if (pb0) pb0.classList.remove('active');
+    state.sectorId = ''; state.sectorCache = null; state.sectorCacheBoard = null;
+    syncWindowButtons();
     state.measure = false; state.measurePins = [];
     var mb = $('measureBtn'); if (mb) mb.classList.remove('active');
     // caixa de cada componente a partir dos pinos (p/ peças sem p1/p2)
@@ -3936,6 +4423,20 @@
         ? window.BoardNav.sanitizeFavorites(JSON.parse(localStorage.getItem(state.favKey) || '[]'))
         : [];
     } catch (e) { state.favorites = []; }
+    // modelos compatíveis (v25.16): cadastro manual salvo por placa
+    // (chave pelo código da placa quando o nome traz um)
+    state.compatOnline = []; state.compatStatus = ''; state.compatBusy = false;
+    state.compatDraftModel = ''; state.compatDraftNote = '';
+    if (window.BoardCompat) {
+      state.compatKey = window.BoardCompat.boardKey(
+        window.BoardCompat.identify(name));
+      try {
+        state.compatStore = window.BoardCompat.sanitizeStore(
+          localStorage.getItem(state.compatKey));
+      } catch (e) {
+        state.compatStore = { entries: [], hidden: [] };
+      }
+    }
     renderFavorites(); syncNavButtons();
     state.partCategory = 'all'; state.auditCache = null;
     state.compareDiff = state.compareBoard && window.BoardCompare
@@ -4046,14 +4547,25 @@
   function openFiles(files) {
     files = Array.prototype.slice.call(files || []);
     if (!files.length) return;
+    // Esquema elétrico (v25.17): PDF/imagem solto abre no painel do
+    // esquema; boardview + PDF juntos abrem os dois, lado a lado.
+    var schematic = files.filter(function (f) {
+      return window.BoardSchematic &&
+        window.BoardSchematic.isSchematicName(f.name);
+    });
+    if (schematic.length && window.__openSchematicFile) {
+      window.__openSchematicFile(schematic[0]);
+      files = files.filter(function (f) { return schematic.indexOf(f) === -1; });
+      if (!files.length) return;
+    }
     var asc = files.filter(function (f) {
       return ASC_SET.indexOf(f.name.toLowerCase()) !== -1;
     });
     if (!asc.length) {
       if (files.length > 1)
         toast('Você soltou ' + files.length + ' arquivos: abri o primeiro (' +
-          files[0].name + '). Para abrir vários juntos, só o conjunto ASC ' +
-          '(format.asc + pins.asc + nails.asc).', true);
+          files[0].name + '). Juntos só o conjunto ASC ' +
+          '(format.asc + pins.asc + nails.asc) e boardview + esquema (PDF).', true);
       openFile(files[0]);
       return;
     }
@@ -4397,25 +4909,308 @@
   });
   $('tabParts').addEventListener('click', function () { setTab('parts'); });
   $('tabNets').addEventListener('click', function () { setTab('nets'); });
-  $('tabPower').addEventListener('click', function () { setTab('power'); });
-  $('tabNotes').addEventListener('click', function () { setTab('notes'); });
-  $('tabBench').addEventListener('click', function () { setTab('bench'); });
-  $('tabCompare').addEventListener('click', function () { setTab('compare'); });
-  $('tabAudit').addEventListener('click', function () { setTab('audit'); });
+  // Alimentações/Bancada/Notas/Comparar/Auditoria não são mais abas
+  // do Navegador (v25.14): abrem pela barra de ferramentas/menus/
+  // atalhos, cada uma na sua janela (v25.13).
   $('compareInput').addEventListener('change', function (e) {
     openCompareFile(e.target.files[0]); e.target.value = '';
   });
-  $('powerBtn').addEventListener('click', function () { setAllPower(!state.allPower); });
+  /* Navegador (componentes/redes) continua no painel esquerdo;
+   * Alimentações/Bancada/Notas/Comparar/Auditoria abrem em janela
+   * própria — setTab continua sendo a porta de entrada de tudo
+   * (menus, atalhos e cliques internos), sem perder o que já tinha. */
   function setTab(tab) {
+    if (window.BoardWindows && window.BoardWindows.isWindowTab(tab)) {
+      openWindow(tab);
+      return;
+    }
     state.tab = tab;
     $('tabParts').classList.toggle('active', tab === 'parts');
     $('tabNets').classList.toggle('active', tab === 'nets');
-    $('tabPower').classList.toggle('active', tab === 'power');
-    $('tabNotes').classList.toggle('active', tab === 'notes');
-    $('tabBench').classList.toggle('active', tab === 'bench');
-    $('tabCompare').classList.toggle('active', tab === 'compare');
-    $('tabAudit').classList.toggle('active', tab === 'audit');
     renderList();
+  }
+
+  /* ---------- janelas de ferramentas (v25.13) ----------
+   * Pedido do Erick: as opções que ficavam escondidas nas abas do
+   * Navegador e só no Inspetor ganham janela própria, com botão na
+   * barra de ferramentas. Janela flutuante: arrasta pelo título,
+   * redimensiona pelo canto, fecha no × ou no botão da barra,
+   * posição/tamanho/aberta ficam salvos entre sessões. Várias
+   * abertas ao mesmo tempo, cada uma com sua lista e seu filtro.
+   * Procurar boardview, Exportar e Configurações já eram janelas
+   * (modais) com botão na barra e continuam assim. */
+  var winLayout = null, winEls = {};
+  function windowOpen(id) {
+    return !!(winLayout && winLayout[id] && winLayout[id].open);
+  }
+  function saveWinLayout() {
+    try {
+      localStorage.setItem('boardviewerplus.windows', JSON.stringify(winLayout));
+    } catch (e) { /* vale só nesta sessão */ }
+  }
+  function syncWindowButtons() {
+    if (!window.BoardWindows) return;
+    document.querySelectorAll('[data-window]').forEach(function (btn) {
+      var id = btn.getAttribute('data-window');
+      var on = windowOpen(id) || (id === 'power' && state.allPower);
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-pressed', windowOpen(id) ? 'true' : 'false');
+    });
+    document.querySelectorAll('[data-window-check]').forEach(function (item) {
+      var on = windowOpen(item.getAttribute('data-window-check'));
+      var tick = item.querySelector('.tick');
+      if (tick) tick.textContent = on ? '✓' : '';
+      item.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+    var nav = $('navigatorBtn');
+    if (nav) nav.classList.toggle('active',
+      typeof panelVisible === 'function' && panelVisible('left'));
+  }
+  function syncWindowCounts() {
+    var b = state.board;
+    var counts = {
+      power: b ? '(' + state.rails.length + ')' : '',
+      bench: b && window.BoardBench
+        ? '(' + window.BoardBench.listMeasurements(state.measurements).length + ')' : '',
+      notes: b ? '(' + window.BoardNotes.list(state.notes).length + ')' : '',
+      compare: state.compareDiff
+        ? '(' + state.compareDiff.summary.totalDiffs + ')' : '',
+      compat: b && window.BoardCompat
+        ? '(' + compatAnalysis().entries.length + ')' : '',
+      sectors: b && window.BoardSectors
+        ? '(' + sectorAnalysis().detected.length + ')' : '',
+      audit: ''
+    };
+    if (b) {
+      var au = auditOf();
+      counts.audit = au ? '(' + (au.summary.errors + au.summary.warnings) + ')' : '';
+    }
+    Object.keys(counts).forEach(function (id) {
+      var el = winEls[id];
+      if (el) el.count.textContent = counts[id];
+    });
+    var insp = winEls.inspector;
+    if (insp) insp.count.textContent = state.board && state.selPart >= 0
+      ? '· ' + state.board.parts[state.selPart].name
+      : state.selNet ? '· ' + state.selNet : '';
+  }
+  function applyWinRect(id) {
+    var el = winEls[id], w = winLayout[id];
+    if (!el || !w) return;
+    // exibição sempre dentro da tela; o tamanho SALVO não encolhe
+    // junto se a janela do app ficar pequena por um tempo
+    var r = window.BoardWindows.clampRect(w, window.innerWidth, window.innerHeight);
+    el.win.style.left = r.x + 'px';
+    el.win.style.top = r.y + 'px';
+    el.win.style.width = r.width + 'px';
+    el.win.style.height = r.height + 'px';
+    el.win.style.zIndex = String(60 + w.z);
+    el.win.classList.toggle('front',
+      window.BoardWindows.frontOpen(winLayout) === id);
+  }
+  function renderWindowLists() {
+    if (!window.BoardWindows || !winLayout) return;
+    window.BoardWindows.DEFS.forEach(function (d) {
+      if (!d.tab || !windowOpen(d.id)) return;
+      var el = winEls[d.id];
+      if (!el || !el.ul) return;
+      // não apaga o que a pessoa está digitando dentro da janela
+      // (medição, sonda, nota): o filtro é a exceção, ele fica fora
+      // da lista e é ele quem pede a atualização
+      var a = document.activeElement;
+      if (a && el.win.contains(a) && !a.classList.contains('win-filter') &&
+          (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' ||
+           a.tagName === 'SELECT')) return;
+      renderListInto(el.ul, d.tab, el.filter ? el.filter.value : '');
+    });
+  }
+  function openWindow(id) {
+    if (!window.BoardWindows || !winLayout || !winLayout[id]) return;
+    winLayout[id].open = true;
+    window.BoardWindows.bringToFront(winLayout, id);
+    var rect = window.BoardWindows.clampRect(winLayout[id],
+      window.innerWidth, window.innerHeight);
+    Object.assign(winLayout[id], rect);
+    var el = winEls[id];
+    if (el) el.win.hidden = false;
+    if (id === 'inspector') moveInspector(true);
+    window.BoardWindows.DEFS.forEach(function (d) { applyWinRect(d.id); });
+    saveWinLayout();
+    syncWindowButtons();
+    renderList();
+  }
+  function closeWindow(id) {
+    if (!winLayout || !winLayout[id]) return;
+    winLayout[id].open = false;
+    var el = winEls[id];
+    if (el) el.win.hidden = true;
+    if (id === 'inspector') moveInspector(false);
+    window.BoardWindows.DEFS.forEach(function (d) { applyWinRect(d.id); });
+    saveWinLayout();
+    syncWindowButtons();
+  }
+  function toggleWindow(id) {
+    if (windowOpen(id)) closeWindow(id); else openWindow(id);
+  }
+  /* O Inspetor é o mesmo painel de detalhes de sempre (ficha, volts,
+   * Pin | Netname, nota): na janela ele mora dentro dela; fechando,
+   * volta p/ o painel direito, sem duplicar nem perder estado. */
+  function moveInspector(toWindow) {
+    var panel = $('pinPanel'), ph = $('inspectorPlaceholder');
+    if (!panel) return;
+    if (toWindow && winEls.inspector) {
+      winEls.inspector.body.appendChild(panel);
+      if (ph) ph.hidden = false;
+    } else {
+      var scroll = document.querySelector('#panelRight .panel-scroll');
+      if (scroll) scroll.insertBefore(panel, ph ? ph.nextSibling : scroll.firstChild);
+      if (ph) ph.hidden = true;
+    }
+  }
+  function resetWindows() {
+    if (!window.BoardWindows) return;
+    var fresh = window.BoardWindows.sanitizeLayout(null,
+      window.innerWidth, window.innerHeight);
+    window.BoardWindows.DEFS.forEach(function (d) {
+      fresh[d.id].open = windowOpen(d.id); // mantém quem está aberta
+    });
+    winLayout = fresh;
+    window.BoardWindows.DEFS.forEach(function (d) { applyWinRect(d.id); });
+    saveWinLayout();
+    syncWindowButtons();
+    toast('Janelas restauradas p/ posição e tamanho padrão.', true);
+  }
+  function initWindows() {
+    if (!window.BoardWindows) return;
+    var raw = null;
+    try { raw = JSON.parse(localStorage.getItem('boardviewerplus.windows') || 'null'); }
+    catch (e) { raw = null; }
+    winLayout = window.BoardWindows.sanitizeLayout(raw,
+      window.innerWidth, window.innerHeight);
+    window.BoardWindows.DEFS.forEach(function (d) {
+      var win = document.createElement('section');
+      win.className = 'win';
+      win.id = 'win-' + d.id;
+      win.setAttribute('role', 'dialog');
+      win.setAttribute('aria-label', 'Janela: ' + d.title);
+      win.hidden = !winLayout[d.id].open;
+      win.innerHTML =
+        '<div class="win-head" title="Arraste p/ mover · duplo clique volta ao padrão">' +
+          '<span class="win-icon" aria-hidden="true">' + d.icon + '</span>' +
+          '<span class="win-title">' + d.title +
+            ' <span class="win-count"></span></span>' +
+          '<button class="win-close" type="button" aria-label="Fechar janela ' +
+            d.title + '" title="Fechar (Esc fecha a da frente)">×</button>' +
+        '</div><div class="win-body"></div>';
+      document.body.appendChild(win);
+      var body = win.querySelector('.win-body');
+      var entry = { win: win, body: body,
+                    count: win.querySelector('.win-count'),
+                    filter: null, ul: null };
+      if (d.tab) {
+        var filter = document.createElement('input');
+        filter.type = 'search';
+        filter.className = 'list-filter win-filter';
+        filter.placeholder = 'Filtrar…';
+        filter.setAttribute('aria-label', 'Filtrar ' + d.title);
+        filter.addEventListener('input', renderList);
+        var ul = document.createElement('ul');
+        ul.className = 'item-list';
+        body.appendChild(filter);
+        body.appendChild(ul);
+        entry.filter = filter; entry.ul = ul;
+      }
+      winEls[d.id] = entry;
+      win.querySelector('.win-close').addEventListener('click', function () {
+        closeWindow(d.id);
+      });
+      win.addEventListener('pointerdown', function () {
+        if (!windowOpen(d.id)) return;
+        window.BoardWindows.bringToFront(winLayout, d.id);
+        window.BoardWindows.DEFS.forEach(function (x) { applyWinRect(x.id); });
+        saveWinLayout();
+      });
+      // arrastar pelo título
+      var head = win.querySelector('.win-head');
+      head.addEventListener('pointerdown', function (e) {
+        if (e.button !== 0 && e.pointerType === 'mouse') return;
+        if (e.target.closest('.win-close')) return;
+        e.preventDefault();
+        var startX = e.clientX, startY = e.clientY;
+        var orig = { x: winLayout[d.id].x, y: winLayout[d.id].y };
+        document.body.classList.add('dragging-window');
+        try { head.setPointerCapture(e.pointerId); } catch (err) { /* ok */ }
+        function onMove(ev) {
+          var rect = window.BoardWindows.clampRect({
+            x: orig.x + ev.clientX - startX,
+            y: orig.y + ev.clientY - startY,
+            width: winLayout[d.id].width, height: winLayout[d.id].height
+          }, window.innerWidth, window.innerHeight);
+          winLayout[d.id].x = rect.x; winLayout[d.id].y = rect.y;
+          applyWinRect(d.id);
+        }
+        function onUp() {
+          head.removeEventListener('pointermove', onMove);
+          head.removeEventListener('pointerup', onUp);
+          head.removeEventListener('pointercancel', onUp);
+          document.body.classList.remove('dragging-window');
+          saveWinLayout(); // lembra a posição entre sessões
+        }
+        head.addEventListener('pointermove', onMove);
+        head.addEventListener('pointerup', onUp);
+        head.addEventListener('pointercancel', onUp);
+      });
+      head.addEventListener('dblclick', function (e) {
+        if (e.target.closest('.win-close')) return;
+        Object.assign(winLayout[d.id], window.BoardWindows.defaultRect(
+          d.id, window.innerWidth, window.innerHeight));
+        applyWinRect(d.id);
+        saveWinLayout();
+      });
+      // redimensionar pelo canto (CSS resize) e lembrar o tamanho
+      if (window.ResizeObserver) {
+        var saveTimer = null;
+        new ResizeObserver(function () {
+          if (win.hidden) return;
+          var w = Math.round(win.offsetWidth), h = Math.round(win.offsetHeight);
+          if (!w || !h) return;
+          if (w === winLayout[d.id].width && h === winLayout[d.id].height) return;
+          // encolheu só p/ caber na tela pequena: não sobrescreve o salvo
+          var clamped = window.BoardWindows.clampRect(winLayout[d.id],
+            window.innerWidth, window.innerHeight);
+          if (w === clamped.width && h === clamped.height) return;
+          winLayout[d.id].width = w; winLayout[d.id].height = h;
+          clearTimeout(saveTimer);
+          saveTimer = setTimeout(saveWinLayout, 250);
+        }).observe(win);
+      }
+      applyWinRect(d.id);
+    });
+    if (windowOpen('inspector')) moveInspector(true);
+    document.querySelectorAll('[data-window]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        closeMenus();
+        toggleWindow(btn.getAttribute('data-window'));
+      });
+    });
+    document.querySelectorAll('[data-window-check]').forEach(function (item) {
+      item.addEventListener('click', function () {
+        toggleWindow(item.getAttribute('data-window-check'));
+        syncWindowButtons();
+      });
+    });
+    document.querySelectorAll('[data-reset-windows]').forEach(function (item) {
+      item.addEventListener('click', function () { closeMenus(); resetWindows(); });
+    });
+    var navBtn = $('navigatorBtn');
+    if (navBtn) navBtn.addEventListener('click', function () {
+      togglePanel('left'); syncWindowButtons();
+    });
+    var backBtn = $('inspectorBackBtn');
+    if (backBtn) backBtn.addEventListener('click', function () {
+      closeWindow('inspector');
+    });
+    syncWindowButtons();
   }
   $('listFilter').addEventListener('input', renderList);
   if ($('navBackBtn')) $('navBackBtn').addEventListener('click', navBack);
@@ -4650,7 +5445,7 @@
         break;
       case 'g': setPowerView('diag'); break;
       case 'l': setTab('nets'); break;
-      case 'i': togglePanel('right'); break;
+      case 'i': toggleWindow('inspector'); break;
       case 'c': setCrosshair(!state.crosshair); break;
       case 'n': focusNoteEditor(); break;
       case 'h': toggleFavoriteCurrent(); break;
@@ -4658,13 +5453,22 @@
       case 'y': setTab('bench'); { var pi = document.querySelector('#probeInput'); if (pi) pi.focus(); } break; // Modo Sonda (v25.11)
       case 'v': setTab('compare'); break;
       case 'u': setTab('audit'); break;
+      case 'j': setTab('compat'); break;
+      case 'o': setTab('sectors'); break;
       case ',': if (window.__openPrefs) window.__openPrefs(); break;
       case 'x': case 'home': case '0': fit(); break;
       case '/': e.preventDefault(); focusSearch(); break;
       case '?': openHelp(); break;
       case 'f1': e.preventDefault(); openHelp(); break;
-      case 'escape':
+      case 'escape': {
         closeMenus();
+        var modalOpen = ['helpModal', 'prefsModal', 'exportModal',
+          'fileSearchModal', 'settings'].some(function (id) {
+            var m = $(id); return m && !m.hidden;
+          });
+        var frontWin = !modalOpen && window.BoardWindows
+          ? window.BoardWindows.frontOpen(winLayout || {}) : null;
+        if (frontWin) { closeWindow(frontWin); break; }
         document.body.classList.remove('show-left-mobile', 'show-right-mobile');
         syncMenuChecks();
         $('helpModal').hidden = true;
@@ -4672,6 +5476,7 @@
         $('exportModal').hidden = true;
         state.measurePins = []; clearSelection();
         break;
+      }
       case 'w': case 'arrowup': e.preventDefault(); state.oy += step; draw(); break;
       case 's': case 'arrowdown': e.preventDefault(); state.oy -= step; draw(); break;
       case 'a': case 'arrowleft': e.preventDefault(); state.ox += step; draw(); break;
@@ -4687,6 +5492,8 @@
       case '5': setTab('notes'); break;
       case '6': setTab('compare'); break;
       case '7': setTab('audit'); break;
+      case '8': setTab('compat'); break;
+      case '9': setTab('sectors'); break;
     }
   });
 
@@ -4868,7 +5675,6 @@
       closeMenus();
       if (item.getAttribute('data-note-action') === 'export') exportNotes();
       else if (item.getAttribute('data-note-action') === 'list') {
-        ensurePanel('left');
         setTab('notes');
       } else focusNoteEditor();
     });
@@ -4876,28 +5682,24 @@
   document.querySelectorAll('[data-power-view]').forEach(function (item) {
     item.addEventListener('click', function () {
       closeMenus();
-      ensurePanel('left');
       setPowerView(item.getAttribute('data-power-view'));
     });
   });
   document.querySelectorAll('[data-compare]').forEach(function (item) {
     item.addEventListener('click', function () {
       closeMenus();
-      ensurePanel('left');
       setTab('compare');
     });
   });
   document.querySelectorAll('[data-audit]').forEach(function (item) {
     item.addEventListener('click', function () {
       closeMenus();
-      ensurePanel('left');
       setTab('audit');
     });
   });
   document.querySelectorAll('[data-bench]').forEach(function (item) {
     item.addEventListener('click', function () {
       closeMenus();
-      ensurePanel('left');
       setTab('bench');
     });
   });
@@ -5081,10 +5883,14 @@
   });
   initPanelResizer('left');
   initPanelResizer('right');
+  initWindows();
   syncMenuChecks();
 
   window.addEventListener('resize', function () {
     applyPanelLayout(); syncMenuChecks(); resize();
+    if (window.BoardWindows && winLayout)
+      window.BoardWindows.DEFS.forEach(function (d) { applyWinRect(d.id); });
+    syncWindowButtons();
   });
   resize();
   // abre já com a demo para a página nunca nascer vazia

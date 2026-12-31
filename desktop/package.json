@@ -143,7 +143,7 @@
     "fileAssociations": [
       {
         "description": "Arquivo de placa (boardview)",
-        "ext": "brd bvr bv bdv asc cad gencad pcb ad cst fz cae f2b kicad_pcb ipc d356 356 pos csv gbr ger pho art gtl gbl gts gbs gto gbo gtp gbp gm1 gko oln gml gpi gpb gpt top bot smt smb sst ssb cmp sol stc sts plc pls drl xln exc nc ncd tap drd",
+        "ext": "brd bvr bv bdv asc cad gencad pcb ad cst tvw fz cae f2b kicad_pcb ipc d356 356 pos csv gbr ger pho art gtl gbl gts gbs gto gbo gtp gbp gm1 gko oln gml gpi gpb gpt top bot smt smb sst ssb cmp sol stc sts plc pls drl xln exc nc ncd tap drd",
         "mimeType": "application/x-boardview",
         "name": "Boardview",
         "role": "Editor"
@@ -179,5 +179,5 @@
     "dist:flatpak": "electron-builder --linux flatpak",
     "dist:rpm": "electron-builder --linux rpm"
   },
-  "version": "25.11.0"
+  "version": "25.18.0"
 }

@@ -42,11 +42,11 @@ ok('score e parse de árvore filtram pelo modelo e extensão', () => {
   assert.ok(FS.scorePath('LA-9981P', 'x/LA9981P.fz') >= 100);
 });
 
-ok('busca completa com mock: código 401 cai para repos+árvores', async () => {
+ok('busca GitHub com mock: repos+árvores, sem busca de código', async () => {
   const calls = [];
   const fetchFn = async (url) => {
     calls.push(url);
-    if (url.includes('/search/code')) return jsonRes(401, { message: 'Requires authentication' });
+    if (url.includes('/search/code')) throw new Error('code search exige login: não deve chamar');
     if (url.includes('/search/repositories')) return jsonRes(200, { items: [
       { full_name: 'dono/placas', default_branch: 'main', description: 'boardviews' }
     ] });
@@ -59,12 +59,13 @@ ok('busca completa com mock: código 401 cai para repos+árvores', async () => {
     ] });
     throw new Error('url inesperada ' + url);
   };
-  const out = await FS.searchGitHub('LA-9981P', fetchFn);
+  const out = await FS.searchGitHub('LA-9981P', fetchFn, { cache: {} });
   assert.strictEqual(out.results.length, 1); // PDF de esquemático filtrado
   assert.strictEqual(out.results[0].name, 'LA-9981P.bdv');
   assert.strictEqual(out.results[0].repo, 'dono/placas');
-  assert.deepStrictEqual(out.warnings, []); // 401 do code search não vira aviso
-  assert.ok(calls.some(u => u.includes('extension%3Abrd') || u.includes('extension:brd')));
+  assert.deepStrictEqual(out.warnings, []);
+  assert.ok(!calls.some(u => u.includes('/search/code')));
+  assert.ok(calls.some(u => u.includes('/search/repositories')));
 });
 
 ok('rate limit vira aviso claro e não derruba a busca', async () => {
@@ -73,14 +74,14 @@ ok('rate limit vira aviso claro e não derruba a busca', async () => {
       { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1798664400' });
     return jsonRes(200, { tree: [] });
   };
-  const out = await FS.searchGitHub('LA-9981P', fetchFn);
+  const out = await FS.searchGitHub('LA-9981P', fetchFn, { cache: {} });
   assert.strictEqual(out.results.length, 0);
   assert.ok(out.warnings.some(w => /Limite da API/.test(w)));
 });
 
 ok('sem internet: aviso claro', async () => {
   const out = await FS.searchGitHub('LA-9981P', async () => { throw new Error('offline'); });
-  assert.ok(out.warnings.some(w => /Sem internet/.test(w)));
+  assert.ok(out.warnings.some(w => /GitHub inacessível/.test(w)));
 });
 
 ok('download com progresso e limite de tamanho', async () => {
@@ -136,15 +137,23 @@ ok('acervofs: parse da listagem e busca por marca/código', async () => {
   assert.ok(Math.abs(parsed[1].size - 1.6 * 1048576) < 2048);
   assert.strictEqual(FS.detectBrand('Acer'), 'acer');
   assert.strictEqual(FS.detectBrand('LA-9981P'), null);
-  const fetchFn = async (url) => ({
-    ok: true, status: 200, headers: { get: () => null },
-    text: async () => html, json: async () => ({})
-  });
+  const urls = [];
+  const fetchFn = async (url) => {
+    urls.push(url);
+    return { ok: true, status: 200, headers: { get: () => null },
+      text: async () => html, json: async () => ({}) };
+  };
   const byBrand = await FS.searchAcervo('Acer', fetchFn);
   assert.strictEqual(byBrand.results.length, 2);
+  assert.ok(urls.some(u => u.includes('marca=acer')));
+  urls.length = 0;
   const byCode = await FS.searchAcervo('Acer LA-4661P', fetchFn);
   assert.strictEqual(byCode.results.length, 1);
   assert.strictEqual(byCode.results[0].title, 'LA-4661P');
+  // código vai p/ busca própria do site, não só listagem da marca
+  assert.ok(urls.some(u => u.includes('/busca?q=LA-4661P')), urls.join(' '));
+  const noBrand = await FS.searchAcervo('LA-4661P', fetchFn);
+  assert.strictEqual(noBrand.results.length, 1);
 });
 
 ok('enginerys: API vira resultado com aviso de Telegram', async () => {
@@ -193,9 +202,11 @@ ok('searchAll junta fontes com AcervoFS primeiro', async () => {
     if (url.includes('/search/')) return jsonRes(200, { items: [] });
     return jsonRes(200, { tree: [] });
   };
-  const out = await FS.searchAll('Acer', fetchFn);
+  const out = await FS.searchAll('Acer', fetchFn, { cache: {} });
   assert.strictEqual(out.results.length, 1);
   assert.strictEqual(out.results[0].source, 'acervofs');
+  assert.strictEqual(out.sources.AcervoFS.count, 1);
+  assert.strictEqual(out.sources.GitHub.count, 0);
 });
 
 ok('acervofs desktop: download pela ponte, sem fetch comum', async () => {
@@ -218,6 +229,97 @@ ok('acervofs desktop: download pela ponte, sem fetch comum', async () => {
   assert.strictEqual(fetchCalled, false);
   assert.deepStrictEqual(Array.from(dl.bytes), [9, 8, 7]);
   assert.ok(progress.length >= 1);
+});
+
+ok('variantes tolerantes: código, sem marca, sem hífen', () => {
+  assert.deepStrictEqual(FS.boardCodes('Acer Aspire V5-471 placa 11309-4M'),
+    ['V5-471', '11309-4M']);
+  const v = FS.queryVariants('Acer Aspire V5-471');
+  assert.ok(v.includes('V5-471') && v.includes('V5471'), v.join('|'));
+  assert.ok(FS.queryVariants('LA-9981P').includes('LA9981P'));
+  assert.ok(FS.scorePath('Acer LA-9981P', 'x/LA9981P.brd') >= 90);
+});
+
+ok('enginerys: .tvw e .zip de boardview não somem mais', async () => {
+  const fetchFn = async () => jsonRes(200, { results: [
+    { title: 'NM-A271 boardview', file_name: 'NM-A271.tvw', type: 'boardview',
+      format: 'tvw', size_bytes: 10, brand: 'Lenovo', boards: ['NM-A271'],
+      page: 'https://enginerys.com/file/a/', telegram_post: 'https://t.me/c/1' },
+    { title: 'V5-471 boardview', file_name: '11309.zip', type: 'boardview',
+      format: 'zip', size_bytes: 10, brand: 'Acer', boards: ['11309-1'],
+      page: 'https://enginerys.com/file/b/', telegram_post: 'https://t.me/c/2' }] });
+  const out = await FS.searchEnginerys('NM-A271', fetchFn);
+  assert.strictEqual(out.results.length, 2);
+  assert.strictEqual(out.results.find(r => r.ext === 'zip').archive, true);
+});
+
+ok('github: cache evita gastar cota repetindo árvore', async () => {
+  let treeCalls = 0;
+  const cache = {};
+  const fetchFn = async (url) => {
+    if (url.includes('/search/repositories')) return jsonRes(200, { items: [] });
+    treeCalls++;
+    return jsonRes(200, { tree: [
+      { type: 'blob', path: 'LA-9981P.brd', size: 10 }] });
+  };
+  const a = await FS.searchGitHub('LA-9981P', fetchFn, { cache });
+  const b = await FS.searchGitHub('LA-9981P', fetchFn, { cache });
+  assert.strictEqual(a.results.length, 1);
+  assert.strictEqual(b.results.length, 1);
+  assert.strictEqual(treeCalls, 1);
+});
+
+ok('fonte travada não trava a busca toda (timeout por fonte)', async () => {
+  const fetchFn = (url) => {
+    if (url.includes('enginerys')) return new Promise(() => {}); // nunca responde
+    if (url.includes('acervofs')) return Promise.resolve({
+      ok: true, status: 200, headers: { get: () => null },
+      text: async () => 'Boardview <a href="/boardview/acer-la-4661p">LA-4661P</a> Aspire .bdv · 549 KB <a href="/baixar/9">Baixar</a>',
+      json: async () => ({}) });
+    if (url.includes('archive.org')) return Promise.resolve(
+      jsonRes(200, { response: { docs: [] } }));
+    if (url.includes('/search/')) return Promise.resolve(jsonRes(200, { items: [] }));
+    return Promise.resolve(jsonRes(200, { tree: [] }));
+  };
+  const out = await FS.searchAll('Acer LA-4661P', fetchFn, { timeout: 50, cache: {} });
+  assert.strictEqual(out.results.length, 1);
+  assert.ok(out.warnings.some(w => /Enginerys demorou/.test(w)));
+  assert.ok(out.sources.Enginerys.error);
+});
+
+ok('download que devolve página HTML vira erro claro', async () => {
+  const html = new TextEncoder().encode('<!DOCTYPE html><html>Just a moment');
+  await assert.rejects(FS.downloadFile(
+    { name: 'LA-9981P.brd', downloadUrl: 'https://x/LA-9981P.brd', size: null },
+    async () => ({ ok: true, status: 200,
+      headers: { get: () => String(html.length) }, body: null,
+      arrayBuffer: async () => html.buffer })),
+    /página web em vez do arquivo/);
+  const dl = FS.checkedDownload({ name: 'x.brd' }, 'LA-9981P R10.cad',
+    new Uint8Array([1, 2, 3]));
+  assert.strictEqual(dl.name, 'LA-9981P R10.cad');
+});
+
+ok('archive.org: busca por título e filtra vizinho', async () => {
+  const urls = [];
+  const fetchFn = async (url) => {
+    urls.push(url);
+    if (url.includes('advancedsearch')) return jsonRes(200, { response: { docs: [
+      { identifier: 'acer-la-b551p-boardview', title: 'Acer LA-B551P boardview' },
+      { identifier: 'filme-qualquer', title: 'Filme qualquer' }] } });
+    return jsonRes(200, { files: [{ name: 'LA-B551P.cad', size: '10' }] });
+  };
+  const out = await FS.searchArchive('Acer LA-B551P', fetchFn);
+  assert.strictEqual(out.results.length, 1);
+  assert.ok(urls[0].includes('title%3A'), urls[0]);
+});
+
+
+ok('archive.org fora do ar: aviso, sem quebrar a busca', async () => {
+  const out = await FS.searchArchive('LA-9981P',
+    async () => { throw new Error('fetch failed'); });
+  assert.strictEqual(out.results.length, 0);
+  assert.ok(/Archive.org inacessível/.test(out.warnings[0]));
 });
 
 (async () => {

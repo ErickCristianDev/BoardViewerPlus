@@ -637,3 +637,85 @@ console.log('Pick&Place ok: .pos KiCad, CSV centroid, unidades e rotação');
   assert.ok(P.SUPPORTED_EXTENSIONS.includes('pho'));
   console.log('extensão maiúscula/desconhecida: detecção por conteúdo ok');
 }
+
+// TVW (Tebo-ICT View): binário multicamada, pino -> pad -> rede
+{
+  const chunks = [];
+  const u8 = v => chunks.push(Buffer.from([v]));
+  const u32 = v => { const b = Buffer.alloc(4); b.writeUInt32LE(v >>> 0); chunks.push(b); };
+  const s32 = v => { const b = Buffer.alloc(4); b.writeInt32LE(v); chunks.push(b); };
+  const vec = (x, y) => { s32(x); s32(y); };
+  const pstr = s => { u8(s.length); chunks.push(Buffer.from(s, 'latin1')); };
+  const zeros = n => chunks.push(Buffer.alloc(n));
+  // cabeçalho (strings ofuscadas: decodificam p/ Tebo-ictview/LianBao)
+  pstr('O95w-28ps49m 02v9o.'); u32(1); pstr('G34vS4z'); u8(0);
+  pstr('Y960v50n cd, cfbd'); zeros(3); u32(22); u32(2); u32(2); u32(2);
+  // camada TOP (lógica): 1 forma, 2 pads
+  u32(3); u32(2); u32(1); pstr('TOP'); pstr('TOP'); pstr('E:\\DFT\\x.cad');
+  u32(1); u32(0); u32(0);
+  u32(11); u32(1); vec(2000, 1000); u32(1); zeros(8);      // forma D10
+  u32(1); u32(0); u32(1);                                  // ordem normal
+  u32(2); u32(2);                                          // pads
+  s32(0); u32(10); vec(10000, 20000); u8(0); u8(1); u8(0); u8(0); u8(0); u8(0);
+  s32(1); u32(10); vec(30000, 20000); u8(0); u8(1); u8(0); u8(0); u8(0); u8(0);
+  u32(0); u32(0); u32(0);                                  // linhas/arcos/superfícies
+  u32(0); u32(0); u32(7);                                  // textos
+  for (let i = 0; i < 9; i++) u32(i === 2 ? 4 : 0);        // test points
+  // camada OUTLINE (furação): retângulo de 4 segmentos
+  u32(1); u32(2); u32(1); pstr('OUTLINE'); pstr('OUTLINE'); pstr('E:\\DFT\\x.cad');
+  u32(12); u32(0); u32(0); u32(0); u32(0); u32(1); u8(0);
+  u32(4); u32(0); zeros(16);
+  [[0, 0, 40000, 0], [40000, 0, 40000, 30000], [40000, 30000, 0, 30000], [0, 30000, 0, 0]]
+    .forEach(sg => { u8(0x0a); s32(-1); u32(1); vec(sg[0], sg[1]); vec(sg[2], sg[3]); u32(0); });
+  zeros(16);                                               // separador
+  u32(2); u32(2); pstr('GND'); pstr('+3V3');               // redes
+  u32(0); u32(0); u32(4); pstr('ProbeDB'); u32(11811); u32(0); // probes
+  u32(0); u32(7874); for (let i = 0; i < 8; i++) pstr(''); // fixtures
+  for (let i = 0; i < 2; i++) { u32(3); pstr('Fixture'); u32(0); u32(0); vec(0, 0); }
+  u32(0); u32(0); vec(0, 0); u32(1); u32(1); u8(0); u8(0); u8(0); u8(0);
+  zeros(16); zeros(6); u32(0); u32(0); u32(0); u32(0); u8(0); u8(0);
+  u32(1); u32(0);                                          // 1 componente
+  pstr('R1'); vec(8000, 18000); vec(32000, 22000); vec(20000, 20000);
+  s32(0); u32(0); u32(3); u32(0); s32(0); u8(0);
+  pstr('10K'); pstr(''); pstr(''); pstr('R0402');
+  u32(2); u32(0); u32(0);                                  // pinos, camada TOP
+  u32(0); u32(0); u32(1); pstr('1'); u32(0);
+  u32(8); u32(0); u32(2); pstr('2'); u32(0);
+  const tvw = Buffer.concat(chunks);
+  const t = P.parseBoard(new Uint8Array(tvw), 'placa.tvw');
+  assert.strictEqual(t.format, 'TVW');
+  assert.strictEqual(t.parts.length, 1);
+  assert.strictEqual(t.parts[0].name, 'R1');
+  assert.strictEqual(t.parts[0].side, 'top');
+  assert.strictEqual(t.parts[0].value, '10K');
+  assert.strictEqual(t.parts[0].package, 'R0402');
+  assert.strictEqual(t.pins.length, 2);
+  assert.strictEqual(t.pins[0].net, 'GND');
+  assert.strictEqual(t.pins[1].net, '+3V3');
+  assert.strictEqual(t.pins[0].x, 10000 * 0.254);           // centésimo de mil -> µm
+  assert.ok(t.outline.length >= 4, 'contorno encadeado da camada OUTLINE');
+  assert.strictEqual(P.parseBoard(new Uint8Array(tvw), 'renomeado.bin').format, 'TVW',
+    'detecção por conteúdo (cabeçalho Tebo-ictview)');
+  assert.ok(P.SUPPORTED_EXTENSIONS.includes('tvw'));
+  assert.throws(() => P.parseTVW(new Uint8Array(tvw.subarray(0, 60))), /TVW/);
+  console.log('TVW sintético ok:', t.parts.length, 'parte,', t.pins.length, 'pinos');
+
+  // arquivo real do Erick (ThinkPad T14 Gen 3, LCFC JT4C0), se presente
+  const real = path.join(__dirname, '..', '..', '..', 'user', 'files',
+    'LENOVO_ThinkPad_T14_Gen_3_T16_Gen_1_LCFC_JT4C0_JT6C0_JP4C0_JP6C0_BOARDVIEW_BDV__.TVW__BOARDVIEW_BDV__.TVW___0_kmnp.tvw');
+  if (fs.existsSync(real)) {
+    const r = P.parseBoard(fs.readFileSync(real), 'thinkpad.tvw');
+    assert.strictEqual(r.format, 'TVW');
+    assert.strictEqual(r.parts.length, 4463);
+    assert.strictEqual(r.pins.length, 13156);
+    assert.strictEqual(r.outline.length, 414);
+    assert.strictEqual(r.tvw.layers.length, 20);
+    assert.strictEqual(r.pins.filter(pn => pn.net === 'GND').length, 3237);
+    const pu = r.parts.findIndex(pn => pn.name === 'PU0701');
+    assert.ok(pu >= 0);
+    assert.deepStrictEqual(r.pins.filter(pn => pn.part === pu).map(pn => pn.net),
+      ['VCC1R8_EN', 'V1R8_SUS_PWRGD', 'VCC1R8_FB', 'GND', 'VCC1R8_SW', 'VCC1R8_VIN']);
+    console.log('TVW real (ThinkPad T14 Gen 3) ok:', r.parts.length, 'partes,',
+      r.pins.length, 'pinos,', r.tvw.layers.length, 'camadas');
+  }
+}

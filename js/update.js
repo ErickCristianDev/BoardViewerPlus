@@ -35,7 +35,7 @@
   // Versão da interface web; no desktop quem manda é a versão do
   // pacote (app.getVersion()). Manter em sincronia com o
   // desktop/package.json a cada release.
-  var CURRENT_VERSION = '25.11.0';
+  var CURRENT_VERSION = '25.17.0';
 
   /* "v25.10.0" / "25.10" / "BoardViewer Plus v25.06" -> [25,10,0]
    * ou null quando não há número de versão reconhecível. */
