@@ -30,7 +30,8 @@
     nearRadius: 15, nearOther: false,
     swapList: [], swapKey: '', // ficha técnica + lista de troca (v25.05)
     labQuery: '', labDraft: '', refDraft: '', // laboratório de bancada (v25.07)
-    reference: {}, refKey: '' // valores de placa boa (v25.07)
+    reference: {}, refKey: '', // valores de placa boa (v25.07)
+    probeQueue: [], probeKey: '', probeIdx: 0, _probePoints: [] // Modo Sonda (v25.11)
   };
 
 
@@ -2292,6 +2293,7 @@
     html += partSheetHtml();
     html += signalSectionHtml();
     html += continuitySectionHtml();
+    html += probeSectionHtml();
     var target = noteTarget();
     if (target && window.BoardNotes) {
       var existing = window.BoardNotes.get(state.notes, target.kind, target.label);
@@ -2315,6 +2317,7 @@
     bindPartSheet(el);
     bindSignalSection(el);
     bindContinuitySection(el);
+    bindProbeSection(el);
     syncNavButtons();
     el.querySelectorAll('[data-part]').forEach(function (chip) {
       chip.addEventListener('click', function () { selectPart(+chip.dataset.part, true, true); });
@@ -2706,6 +2709,272 @@
     a.click();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
   }
+
+  /* ---------- Modo Sonda (v25.11): papéis dos pinos, melhor ponto
+   * de medição e fila guiada (js/probe.js). A fila fica salva por
+   * placa; o valor lido também entra no registro de medições, p/
+   * o plano da sequência de partida avançar junto. ---------- */
+  function saveProbeQueue() {
+    try { localStorage.setItem(state.probeKey, JSON.stringify(state.probeQueue)); }
+    catch (e) { /* sem localStorage: vale só nesta sessão */ }
+  }
+  function startProbeQueue(items, what) {
+    if (!items || !items.length) {
+      toast('Nada p/ montar a fila aqui — selecione um componente ou rede primeiro.');
+      return;
+    }
+    state.probeQueue = items;
+    state.probeIdx = 0;
+    saveProbeQueue();
+    setTab('bench');
+    gotoProbeItem(0, true);
+    toast('🎯 Modo Sonda: fila com ' + items.length + ' ponto(s) — ' + what +
+      '. Meça um por um e marque OK/falha.', true);
+  }
+  function gotoProbeItem(idx, center) {
+    var it = state.probeQueue[idx];
+    if (!it) return;
+    state.probeIdx = idx;
+    if (it.pin >= 0 && state.board.pins[it.pin]) selectPin(it.pin, center);
+    else if (it.part >= 0 && state.board.parts[it.part]) selectPart(it.part, center, true);
+    else if (it.net) { state.benchNet = it.net; selectNet(it.net, center); }
+    renderList();
+  }
+  function markProbe(status) {
+    var PR = window.BoardProbe, it = state.probeQueue[state.probeIdx];
+    if (!PR || !it) return;
+    var input = document.querySelector('#probeInput');
+    var measured = input ? input.value.trim() : '';
+    PR.markQueue(state.probeQueue, it.id, status, measured || it.measured);
+    if (measured && it.net && window.BoardBench) {
+      var entry = window.BoardBench.upsertMeasurement(state.measurements,
+        'net', it.net, measured, expectedVoltsFor(it.net));
+      if (entry) saveMeasurements();
+      var diode = measured.toLowerCase().indexOf('diodo') !== -1
+        ? parseFloat(measured.replace(',', '.')) : NaN;
+      if (isFinite(diode))
+        toast(it.net + ': ' + PR.assessDiode(diode).label,
+          PR.assessDiode(diode).status === 'tipico');
+    }
+    saveProbeQueue();
+    var next = PR.nextPending(state.probeQueue, state.probeIdx + 1);
+    if (next >= 0) gotoProbeItem(next, true);
+    else {
+      var prog = PR.queueProgress(state.probeQueue), f = PR.firstFailure(state.probeQueue);
+      toast('🎯 Fila completa: ' + prog.ok + ' ok · ' + prog.fail + ' falha(s) · ' +
+        prog.skipped + ' pulado(s).' + (f >= 0
+          ? ' Primeira falha: ' + state.probeQueue[f].label + ' — comece por ela.'
+          : ''), prog.fail === 0);
+      renderList();
+    }
+  }
+  function renderProbeSection(ul, focusNet) {
+    var PR = window.BoardProbe;
+    if (!PR || !state.board) return;
+    var title = document.createElement('li');
+    title.className = 'bench-title';
+    var prog = PR.queueProgress(state.probeQueue);
+    title.textContent = '🎯 Modo Sonda — fila guiada de medição' +
+      (prog.total ? ' (' + prog.done + '/' + prog.total + ')' : '');
+    ul.appendChild(title);
+    var box = document.createElement('li');
+    box.className = 'power-head probe-box';
+    var partName = state.selPart >= 0 && state.board.parts[state.selPart]
+      ? state.board.parts[state.selPart].name : '';
+    var html = '<p class="power-hint">Monte a fila e meça ponto a ponto, ' +
+      'na ordem certa de conferir (GND → entrada → EN → saída → PGOOD), ' +
+      'com o papel de cada pino e o melhor ponto p/ encostar a ponta:</p>' +
+      '<div class="bench-chips">' +
+      '<button type="button" class="bench-chip" id="probeFromPart"' +
+      (partName ? '' : ' disabled') + '>🧩 Pinos de ' +
+      esc(partName || 'componente selecionado') + '</button>' +
+      '<button type="button" class="bench-chip" id="probeFromRails">' +
+      '⚡ Rails principais</button>' +
+      '<button type="button" class="bench-chip" id="probeFromNet"' +
+      (focusNet ? '' : ' disabled') + '>📍 Pontos de ' +
+      esc(focusNet || 'rede selecionada') + '</button>' +
+      (prog.total
+        ? '<button type="button" class="bench-chip" id="probeTxt">⬇ Roteiro (.txt)</button>' +
+          '<button type="button" class="bench-chip" id="probeCopy">⧉ Copiar roteiro</button>' +
+          '<button type="button" class="bench-chip" id="probeClear">✕ Limpar fila</button>'
+        : '') + '</div>';
+    if (prog.total) {
+      if (state.probeIdx >= prog.total) state.probeIdx = 0;
+      var it = state.probeQueue[state.probeIdx];
+      html += '<div class="plan-bar" role="progressbar" aria-valuenow="' +
+        prog.percent + '" aria-valuemin="0" aria-valuemax="100" title="' +
+        prog.percent + '% conferido"><span style="width:' + prog.percent +
+        '%"></span></div>' +
+        '<div class="probe-current probe-' + it.status + '">' +
+        '<div class="probe-label">' + (state.probeIdx + 1) + '/' + prog.total +
+        ' · ' + esc(it.label) + '</div>' +
+        '<div class="meta">' + esc(it.roleLabel || it.role) + ' · medir: ' +
+        esc(PR.MEASURE_LABEL[it.measure] || it.measure) + ' · esperado: <strong>' +
+        esc(it.expected || '—') + '</strong>' +
+        (it.probeReason ? '<br>ponto: ' + esc(it.probeReason) : '') +
+        (it.tip ? '<br>💡 ' + esc(it.tip) : '') + '</div>' +
+        '<div class="bench-form probe-form">' +
+        '<input type="text" id="probeInput" placeholder="Valor lido: 3,3V · 0V · 0,45 diodo · OL" value="' +
+        esc(it.measured || '') + '">' +
+        '<button type="button" class="btn primary" id="probeOk">✓ OK</button>' +
+        '<button type="button" class="btn" id="probeFail">✕ Falha</button>' +
+        '<button type="button" class="btn" id="probeSkip">– Pular</button>' +
+        '<button type="button" class="btn" id="probeGo">📍 Localizar</button>' +
+        '</div></div>';
+    }
+    box.innerHTML = html;
+    ul.appendChild(box);
+    var fromPart = box.querySelector('#probeFromPart');
+    if (fromPart && partName) fromPart.addEventListener('click', function () {
+      startProbeQueue(PR.queueFromPart(state.board, state.selPart),
+        'pinos de ' + partName + ' na ordem de conferir');
+    });
+    box.querySelector('#probeFromRails').addEventListener('click', function () {
+      var nets = state.rails.filter(function (r) { return r.kind !== 'gnd'; })
+        .slice(0, 24).map(function (r) { return r.name; });
+      startProbeQueue(PR.queueFromNets(state.board, nets, { side: state.side }),
+        'rails principais, cada um no melhor ponto de sonda');
+    });
+    var fromNet = box.querySelector('#probeFromNet');
+    if (fromNet && focusNet) fromNet.addEventListener('click', function () {
+      startProbeQueue(PR.queueFromNetPoints(state.board, focusNet,
+        { side: state.side, limit: 8 }),
+        'melhores pontos de ' + focusNet);
+    });
+    if (prog.total) {
+      box.querySelector('#probeTxt').addEventListener('click', function () {
+        downloadText((state.fileName || 'placa').replace(/\.[^.]+$/, '') +
+          '-modo-sonda.txt', PR.exportQueue(state.fileName,
+            state.probeQueue, new Date().toLocaleString('pt-BR')));
+      });
+      box.querySelector('#probeCopy').addEventListener('click', function () {
+        copyText(PR.exportQueue(state.fileName, state.probeQueue,
+          new Date().toLocaleString('pt-BR')), 'Roteiro do Modo Sonda');
+      });
+      box.querySelector('#probeClear').addEventListener('click', function () {
+        state.probeQueue = []; state.probeIdx = 0;
+        saveProbeQueue(); renderList();
+      });
+      box.querySelector('#probeOk').addEventListener('click', function () { markProbe('ok'); });
+      box.querySelector('#probeFail').addEventListener('click', function () { markProbe('falha'); });
+      box.querySelector('#probeSkip').addEventListener('click', function () { markProbe('pulado'); });
+      box.querySelector('#probeGo').addEventListener('click', function () {
+        gotoProbeItem(state.probeIdx, true);
+      });
+      var input = box.querySelector('#probeInput');
+      input.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') markProbe('ok');
+        e.stopPropagation();
+      });
+      state.probeQueue.forEach(function (item, k) {
+        var li = document.createElement('li');
+        li.className = 'bench-meas probe-item probe-' + item.status +
+          (k === state.probeIdx ? ' selected' : '');
+        var mark = item.status === 'ok' ? '✓' : item.status === 'falha' ? '✕'
+          : item.status === 'pulado' ? '–' : '☐';
+        li.innerHTML = '<span class="bench-rank">' + (k + 1) + '</span>' +
+          '<span class="bench-main"><strong>' + mark + ' ' + esc(item.label) +
+          '</strong><br><span class="meta">' + esc(item.roleLabel || item.role) +
+          ' · esperado ' + esc(item.expected || '—') +
+          (item.measured ? ' · lido ' + esc(item.measured) : '') +
+          '</span></span>';
+        li.title = 'Clique p/ ir p/ este ponto da fila';
+        li.addEventListener('click', function () { gotoProbeItem(k, true); });
+        ul.appendChild(li);
+      });
+    }
+  }
+
+  /* Inspetor (v25.11): mapa de papéis da peça selecionada e melhor
+   * ponto de sonda da rede selecionada. */
+  function probeSectionHtml() {
+    var PR = window.BoardProbe, b = state.board;
+    if (!PR || !b) return '';
+    var html = '';
+    if (state.selPart >= 0 && b.parts[state.selPart]) {
+      var map = PR.partPinMap(b, state.selPart);
+      if (map && map.rows.length) {
+        html += '<div class="part-sheet probe-sheet">' +
+          '<div class="part-sheet-head">🎯 Papéis dos pinos · ' + esc(map.name) +
+          '<button type="button" class="btn part-swap-btn" id="probePartBtn" ' +
+          'title="Montar a fila guiada com os pinos desta peça, na ordem de conferir">' +
+          '🎯 Medir peça</button></div>' +
+          '<p class="muted part-sheet-hint">' + esc(map.summary) +
+          (map.looksRegulator ? ' · parece regulador/conversor' : '') + '</p>';
+        if (map.missing.length)
+          html += '<ul class="part-sheet-notes">' + map.missing.map(function (m) {
+            return '<li>⚠ ' + esc(m) + '.</li>';
+          }).join('') + '</ul>';
+        html += '<div class="path-chips">' + map.rows.slice(0, 16).map(function (r) {
+          return '<button type="button" class="chip" data-probe-pin="' + r.pin +
+            '" title="' + esc(r.roleLabel + ' · ' + r.net + ' · esperado ' +
+              r.expected + ' · ' + r.tip) + '">' + esc(r.pinName) + ' · ' +
+            esc(r.roleLabel.split(' (')[0]) + '</button>';
+        }).join('') + (map.rows.length > 16
+          ? '<span class="chip">+' + (map.rows.length - 16) + ' pinos…</span>' : '') +
+          '</div></div>';
+      }
+    }
+    if (state.selNet) {
+      var pts = PR.probePoints(b, state.selNet, { side: state.side, limit: 6 });
+      if (pts.length) {
+        var role = PR.pinRole(state.selNet, '');
+        html += '<div class="part-sheet probe-sheet">' +
+          '<div class="part-sheet-head">📍 Melhor ponto p/ medir ' +
+          esc(state.selNet) +
+          '<button type="button" class="btn part-swap-btn" id="probeNetBtn" ' +
+          'title="Fila guiada com os melhores pontos desta rede">🎯 Fila</button></div>' +
+          '<p class="muted part-sheet-hint">' + esc(role.label) + ' · esperado <strong>' +
+          esc(role.expected) + '</strong> · medir: ' +
+          esc(PR.MEASURE_LABEL[role.measure] || role.measure) + '</p>' +
+          '<div class="path-chips">' + pts.map(function (p, k) {
+            return '<button type="button" class="chip" data-probe-point="' + k +
+              '" title="' + esc(p.reason + ' · lado ' + (p.side || '?')) + '">' +
+              (k === 0 ? '★ ' : '') + esc(p.label) +
+              (p.side && p.side !== state.side ? ' (outro lado)' : '') +
+              '</button>';
+          }).join('') + '</div>' +
+          '<p class="muted part-sheet-hint">★ = melhor ponto: test point ' +
+          'primeiro, depois pad de capacitor/resistor, conector e só ' +
+          'então pino de CI.</p></div>';
+        state._probePoints = pts;
+      }
+    }
+    return html;
+  }
+  function bindProbeSection(el) {
+    var PR = window.BoardProbe;
+    if (!PR) return;
+    var partBtn = el.querySelector('#probePartBtn');
+    if (partBtn) partBtn.addEventListener('click', function () {
+      var name = state.board.parts[state.selPart].name;
+      startProbeQueue(PR.queueFromPart(state.board, state.selPart),
+        'pinos de ' + name + ' na ordem de conferir');
+    });
+    var netBtn = el.querySelector('#probeNetBtn');
+    if (netBtn) netBtn.addEventListener('click', function () {
+      startProbeQueue(PR.queueFromNetPoints(state.board, state.selNet,
+        { side: state.side, limit: 8 }), 'melhores pontos de ' + state.selNet);
+    });
+    el.querySelectorAll('[data-probe-pin]').forEach(function (chip) {
+      chip.addEventListener('click', function () {
+        selectPin(+chip.getAttribute('data-probe-pin'), true);
+      });
+    });
+    el.querySelectorAll('[data-probe-point]').forEach(function (chip) {
+      chip.addEventListener('click', function () {
+        var p = (state._probePoints || [])[+chip.getAttribute('data-probe-point')];
+        if (!p) return;
+        if (p.pin >= 0) selectPin(p.pin, true);
+        else {
+          if (p.side && p.side !== 'both' && p.side !== state.side) setSide(p.side);
+          centerOn(p); draw();
+          toast('📍 ' + p.label + ' de ' + p.net + ': ' + p.reason + '.', true);
+        }
+      });
+    });
+  }
+
   /* Laboratório de bancada (v25.07): continuidade/isolar curto,
    * assinatura de pinagem e comparação com placa boa. */
   function renderLabSections(ul, focusNet) {
@@ -2985,6 +3254,9 @@
         setTab('bench');
       });
     });
+
+    // --- Modo Sonda: fila guiada (v25.11) ---
+    renderProbeSection(ul, focusNet);
 
     // --- sequência de partida: plano de medição (v25.06) ---
     if (window.BoardSignals) {
@@ -3637,6 +3909,12 @@
     try { state.measurements = window.BoardBench ? window.BoardBench.parseMeasurements(localStorage.getItem(state.measKey)) : {}; }
     catch (e) { state.measurements = {}; }
     state.benchNet = ''; state.benchFrom = '';
+    state.probeKey = state.notesKey.replace('boardviewerplus.notes.', 'boardviewerplus.probequeue.');
+    state.probeIdx = 0;
+    try {
+      state.probeQueue = window.BoardProbe
+        ? window.BoardProbe.sanitizeQueue(localStorage.getItem(state.probeKey)) : [];
+    } catch (e) { state.probeQueue = []; }
     state.labQuery = ''; state.labDraft = ''; state.refDraft = '';
     state.refKey = state.notesKey.replace('boardviewerplus.notes.', 'boardviewerplus.reference.');
     try {
@@ -4377,6 +4655,7 @@
       case 'n': focusNoteEditor(); break;
       case 'h': toggleFavoriteCurrent(); break;
       case 'b': setTab('bench'); break;
+      case 'y': setTab('bench'); { var pi = document.querySelector('#probeInput'); if (pi) pi.focus(); } break; // Modo Sonda (v25.11)
       case 'v': setTab('compare'); break;
       case 'u': setTab('audit'); break;
       case ',': if (window.__openPrefs) window.__openPrefs(); break;

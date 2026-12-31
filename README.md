@@ -15,6 +15,25 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
 
 ## ✨ Recursos
 
+- **🎯 Modo Sonda (v25.11)**: a Bancada abre com uma **fila guiada
+  de medição** — monte pelos **pinos do componente** (na ordem certa
+  de conferir: GND → entrada → EN → gate/SW → saída → FB → PGOOD),
+  pelos **rails principais** ou pelos **melhores pontos de uma
+  rede**, e meça um por um marcando **✓ OK / ✕ falha / – pular** com
+  o valor lido (que também entra no registro de medições e avança o
+  plano de partida), barra de progresso, **primeira falha** apontada
+  no fim e roteiro exportável/copiável em **TXT**; a fila fica salva
+  por placa. Junto: **papel de cada pino** sem datasheet (entrada,
+  VCC, EN, UGATE/LGATE, PHASE, BOOT, FB, sense, PGOOD, reset, clock,
+  dados, NC…) com **como medir** (volts, diodo, continuidade,
+  osciloscópio) e o esperado — no Inspetor, com resumo da peça e
+  aviso do que **falta no arquivo** num regulador (sem GND/EN/FB) —
+  e o **melhor ponto p/ encostar a ponta** de cada rede (test point
+  primeiro, depois pad de capacitor/resistor, conector e só então
+  pino de CI, preferindo o lado visível). Atalho **`Y`**. Papéis
+  inferidos pelo nome da rede (`js/probe.js`): guia de bancada, não
+  é o esquema/datasheet
+
 - **⬆️ Atualização automática / launcher (v25.10)**: ao abrir, o
   app procura a **Release mais recente no GitHub** e, se houver
   versão nova, mostra um **banner discreto** aqui dentro (sem
@@ -535,6 +554,9 @@ node test/nav.test.js
 node test/parts.test.js
 node test/signals.test.js
 node test/volts.test.js
+node test/update.test.js
+node test/lab.test.js
+node test/probe.test.js
 ```
 
 Eles cobrem BRD2, BVR1, BVR3, BDV/ASC (texto e codificado), BRD clássico
@@ -579,6 +601,7 @@ BoardViewerPlus/
 ├── js/volts.js         # volts esperados por peça/pino inferidos das redes (também roda no Node)
 ├── js/update.js        # atualização automática: versão/pacote por sistema (também roda no Node)
 ├── js/lab.js           # continuidade real/isolamento, assinatura de pinagem, placa boa (também roda no Node)
+├── js/probe.js         # Modo Sonda: papéis dos pinos, melhor ponto, fila guiada (também roda no Node)
 ├── examples/           # exemplos .brd, .bvr, .cad, .kicad_pcb, EAGLE, .ipc e .pos
 ├── desktop/            # executável desktop (Electron + electron-builder)
 │   ├── main.js         #   janela nativa que abre o index.html
@@ -596,10 +619,41 @@ BoardViewerPlus/
 ├── test/signals.test.js # testes dos sinais/plano de medição
 ├── test/volts.test.js   # testes dos volts esperados por peça/pino
 ├── test/update.test.js  # testes da atualização automática
-└── test/lab.test.js     # testes de continuidade/assinatura/placa boa
+├── test/lab.test.js     # testes de continuidade/assinatura/placa boa
+└── test/probe.test.js   # testes do Modo Sonda (papéis, ponto de sonda, fila)
 ```
 
 ## 📝 Changelog
+
+### v25.11 (Modo Sonda: papéis dos pinos, melhor ponto e fila guiada)
+- Novo `js/probe.js` (lógica pura, sem DOM): **papel de cada pino**
+  inferido pelo nome da rede — GND, entrada, VCC, enable, gate
+  alto/baixo, PHASE/SW, BOOT, saída/rail, feedback, sense de
+  corrente, PGOOD, reset, clock, dados, proteção, NC — com ordem de
+  conferir, **como medir** (volts/diodo/continuidade/osciloscópio/
+  frequência), esperado e dica de bancada; **mapa da peça** com
+  resumo de papéis, detecção de regulador e aviso do que falta no
+  arquivo (sem GND/EN/FB/PGOOD identificados)
+- **Melhor ponto de sonda** por rede: test point primeiro, depois
+  pad de capacitor/resistor, conector, indutor, diodo/MOSFET e só
+  então pino de CI, preferindo o lado visível da placa, com o
+  motivo de cada ponto
+- **Fila guiada de medição** na Bancada (atalho `Y`): pelos pinos
+  do componente, pelos rails principais ou pelos pontos de uma
+  rede; ponto atual em destaque com papel/esperado/dica, campo do
+  valor lido, **OK/falha/pular**, progresso, localização na placa,
+  fila salva por placa no navegador e roteiro em TXT (com a
+  primeira falha apontada). O valor lido também entra no registro
+  de medições; leitura em modo diodo ganha avaliação (curto
+  provável × queda típica)
+- Inspetor: seção **🎯 Papéis dos pinos** da peça selecionada
+  (chips clicáveis por pino + botão Medir peça) e **📍 Melhor ponto
+  p/ medir** da rede selecionada (★ no melhor, fila num clique)
+- Testes em `test/probe.test.js` (papéis, mapa/faltas, ranking de
+  pontos, fila/progresso/exportação, faixas de diodo) + smoke de
+  interface no Electron (Bancada → fila dos rails → marcar OK
+  avança; Inspetor mostra os papéis)
+- Versão desktop 25.11.0 (numeração menor: …, 25.09, 25.10, 25.11)
 
 ### v25.10 (atualização automática / launcher)
 - **⬆️ Checagem ao abrir + botão manual** (pedido do Erick:

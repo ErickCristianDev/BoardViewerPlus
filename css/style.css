@@ -647,3 +647,16 @@ body[data-ui-theme="light"] .rotctl{background:rgba(255,255,255,.94)}
 .item-list li.plan-measured{border-left-color:#ffb300}
 .item-list li.plan-pending{border-left-color:var(--border)}
 .signal-sheet{border-left:3px solid #4ec9b0}
+
+/* Modo Sonda (v25.11) */
+.probe-current{border:1px solid var(--border);border-left:4px solid #ffb300;border-radius:3px;padding:8px;margin-top:8px;background:var(--panel2,#2d2d30)}
+.probe-current.probe-ok{border-left-color:#35c26a}
+.probe-current.probe-falha{border-left-color:#f87171}
+.probe-current.probe-pulado{border-left-color:var(--faint)}
+.probe-label{font-weight:700;font-size:15px;margin-bottom:4px}
+.probe-form{margin-top:8px;flex-wrap:wrap}
+.probe-form input{min-width:150px}
+.item-list li.probe-item{border-left:3px solid var(--border)}
+.item-list li.probe-item.probe-ok{border-left-color:#35c26a}
+.item-list li.probe-item.probe-falha{border-left-color:#f87171}
+.item-list li.probe-item.probe-pulado{border-left-color:var(--faint);opacity:.75}
