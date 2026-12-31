@@ -41,7 +41,11 @@
     routeFrom: '', routeTo: '', routeSemi: false, routeResult: null,
     routeHistory: [], routeKey: '', // caminho elétrico (v25.20)
     calc: { injV: '', injR: '', injI: '1', fbV: '0,8', fbTop: '', fbBot: '',
-            fbTarget: '', sp: '' }, calcResult: ''
+            fbTarget: '', sp: '' }, calcResult: '',
+    tool: { code: '', kind: 'auto', value: '', series: 'E24',
+            bandCount: 4, bands: ['marrom', 'preto', 'vermelho',
+            'dourado', 'marrom', 'vermelho'], connId: '', search: '' },
+    toolCache: null, toolCacheBoard: null // caixa de ferramentas (v25.23)
   };
 
 
@@ -3820,6 +3824,330 @@
   }
 
 
+
+  /* ---------- caixa de ferramentas da bancada (v25.23) ----------
+   * Consultas rápidas com a placa na mão: decodificar o código
+   * impresso no corpo da peça (e o inverso), código de cores,
+   * guia de conectores cruzado com as redes desta placa e busca
+   * por valor/pacote p/ achar substituto na doadora. Lógica pura
+   * em js/toolbox.js. Funciona também sem placa aberta. */
+  function toolboxMatches() {
+    if (!state.board || !window.BoardToolbox) return [];
+    if (state.toolCacheBoard !== state.board) {
+      state.toolCacheBoard = state.board;
+      state.toolCache = window.BoardToolbox.matchConnectors(state.board);
+    }
+    return state.toolCache || [];
+  }
+  function renderToolboxList(ul, q) {
+    ul.innerHTML = '';
+    var T = window.BoardToolbox;
+    var head = document.createElement('li');
+    head.className = 'compat-head';
+    if (!T) {
+      head.innerHTML = '<p class="power-hint">Caixa de ferramentas ' +
+        'indisponível nesta cópia do app.</p>';
+      ul.appendChild(head);
+      return;
+    }
+    var t = state.tool;
+    var kindOpts = [['auto', 'Não sei (mostrar tudo)'],
+      ['resistor', 'Resistor'], ['capacitor', 'Capacitor'],
+      ['inductor', 'Indutor']].map(function (o) {
+        return '<option value="' + o[0] + '"' +
+          (t.kind === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+      }).join('');
+    var bandSelects = '';
+    for (var bi = 0; bi < t.bandCount; bi++) {
+      bandSelects += '<label class="diag-field">Faixa ' + (bi + 1) +
+        '<select class="tool-band" data-band="' + bi + '">' +
+        T.COLORS.map(function (c) {
+          return '<option value="' + c.id + '"' +
+            (t.bands[bi] === c.id ? ' selected' : '') + '>' +
+            c.label + '</option>';
+        }).join('') + '</select></label>';
+    }
+    head.innerHTML =
+      '<strong>🧰 Caixa de ferramentas da bancada</strong>' +
+      '<p class="power-hint">Código impresso na peça, código de ' +
+      'cores, guia de conectores e busca por valor — sem sair da placa.</p>' +
+      '<strong>🔢 Código do corpo (SMD)</strong>' +
+      '<div class="diag-form">' +
+      '<label class="diag-field">Código lido na peça' +
+      '<input id="toolCode" value="' + esc(t.code) +
+      '" placeholder="ex.: 103, 4R7, 68C, 104" autocomplete="off"></label>' +
+      '<label class="diag-field">Tipo da peça<select id="toolKind">' +
+      kindOpts + '</select></label></div>' +
+      '<div class="route-calc-result" id="toolCodeResult"></div>' +
+      '<div class="diag-form">' +
+      '<label class="diag-field">Valor que você precisa (Ω)' +
+      '<input id="toolValue" value="' + esc(t.value) +
+      '" placeholder="ex.: 4,7k ou 10000" autocomplete="off"></label>' +
+      '<label class="diag-field">Série comercial<select id="toolSeries">' +
+      ['E6', 'E12', 'E24', 'E96'].map(function (s) {
+        return '<option value="' + s + '"' +
+          (t.series === s ? ' selected' : '') + '>' + s + '</option>';
+      }).join('') + '</select></label></div>' +
+      '<div class="route-calc-result" id="toolValueResult"></div>' +
+      '<strong>🌈 Código de cores (resistor de furo)</strong>' +
+      '<div class="compat-actions">' +
+      [4, 5, 6].map(function (n) {
+        return '<button type="button" class="btn tool-bandcount" ' +
+          'data-n="' + n + '">' + (t.bandCount === n ? '● ' : '') +
+          n + ' faixas</button>';
+      }).join('') + '</div>' +
+      '<div class="diag-form tool-bands">' + bandSelects + '</div>' +
+      '<div class="tool-bandstrip" id="toolBandStrip"></div>' +
+      '<div class="route-calc-result" id="toolColorResult"></div>' +
+      '<strong>🔍 Achar peça por valor/pacote nesta placa</strong>' +
+      '<p class="power-hint">Ex.: <strong>10u 25v</strong> (capacitor ' +
+      'de 10 µF, tensão ≥ 25 V), <strong>100k</strong>, ' +
+      '<strong>0603</strong>, <strong>100nf</strong>. Clique no ' +
+      'resultado p/ selecionar na placa.</p>' +
+      '<div class="diag-form"><label class="diag-field">Valor/pacote' +
+      '<input id="toolSearch" value="' + esc(t.search) +
+      '" placeholder="ex.: 10u 25v" autocomplete="off"></label></div>' +
+      '<div class="compat-actions">' +
+      '<button type="button" class="btn" id="toolSearchBtn">' +
+      '🔍 Buscar na placa</button></div>';
+    ul.appendChild(head);
+
+    function updateCode() {
+      var box = head.querySelector('#toolCodeResult');
+      if (!t.code.trim()) {
+        box.innerHTML = '<span class="meta">Digite o código impresso ' +
+          'no corpo: 103 = 10 kΩ, 104 (capacitor) = 100 nF, ' +
+          '4R7 = 4,7 Ω, 68C = EIA-96.</span>';
+        return;
+      }
+      var dec = T.decodeSmd(t.code, t.kind);
+      box.innerHTML = dec.length
+        ? dec.map(function (d) {
+            var label = d.kind === 'resistor' ? 'Resistor'
+              : d.kind === 'capacitor' ? 'Capacitor' : 'Indutor';
+            return '<strong>' + label + ': ' + esc(d.display) +
+              '</strong>' + (d.tolerance
+                ? ' ±' + String(d.tolerance).replace('.', ',') + '%' : '') +
+              ' <span class="meta">(' + esc(d.how) + ')</span>';
+          }).join('<br>')
+        : '✕ Não reconheci esse código — confira a leitura ' +
+          '(3/4 dígitos, notação R ou EIA-96 tipo 68C).';
+    }
+    function updateValue() {
+      var box = head.querySelector('#toolValueResult');
+      var raw = t.value.trim().toLowerCase().replace(',', '.');
+      var m = raw.match(/^(\d+(?:\.\d+)?)\s*([km])?$/);
+      if (!m) {
+        box.innerHTML = t.value.trim()
+          ? '✕ Valor não reconhecido — use ex.: 4700, 4.7k, 1m.'
+          : '<span class="meta">Valor → código SMD, EIA-96, faixas ' +
+            'de cor e valor comercial mais próximo.</span>';
+        return;
+      }
+      var ohms = parseFloat(m[1]) * (m[2] === 'k' ? 1e3 : m[2] === 'm' ? 1e6 : 1);
+      var enc = T.encodeResistor(ohms);
+      var near = T.nearestE(ohms, t.series);
+      var cols4 = T.encodeColors(ohms, 4);
+      var colorNames = {};
+      T.COLORS.forEach(function (c) { colorNames[c.id] = c.label; });
+      box.innerHTML = '<strong>' + esc(T.fmtOhms(ohms)) + '</strong> → ' +
+        (enc.rNotation ? 'corpo <strong>' + esc(enc.rNotation) + '</strong> · ' : '') +
+        (enc.code3 ? 'SMD 3 dígitos <strong>' + enc.code3.code + '</strong>' +
+          (Math.abs(enc.code3.errorPct) > 0.01
+            ? ' (' + esc(T.fmtOhms(enc.code3.value)) + ')' : '') + ' · ' : '') +
+        (enc.code4 ? '4 dígitos <strong>' + enc.code4.code + '</strong> · ' : '') +
+        'EIA-96 <strong>' + enc.eia96.code + '</strong> (' +
+        esc(T.fmtOhms(enc.eia96.value)) + ')<br>' +
+        (cols4 ? 'Faixas (4): <strong>' +
+          cols4.bands.map(function (b) { return colorNames[b]; }).join(' · ') +
+          '</strong><br>' : '') +
+        'Comercial ' + t.series + ' mais próximo: <strong>' +
+        esc(T.fmtOhms(near.value)) + '</strong> (' +
+        (near.errorPct >= 0 ? '+' : '') +
+        near.errorPct.toFixed(2).replace('.', ',') + '%)';
+    }
+    function updateColors() {
+      var strip = head.querySelector('#toolBandStrip');
+      var box = head.querySelector('#toolColorResult');
+      var byId = {};
+      T.COLORS.forEach(function (c) { byId[c.id] = c; });
+      strip.innerHTML = t.bands.slice(0, t.bandCount).map(function (id) {
+        return '<span class="tool-bandchip" style="background:' +
+          byId[id].hex + '" title="' + esc(byId[id].label) + '"></span>';
+      }).join('');
+      var dec = T.decodeColors(t.bands.slice(0, t.bandCount));
+      box.innerHTML = dec
+        ? '<strong>' + esc(dec.display) + ' ±' +
+          String(dec.tolerance).replace('.', ',') + '%</strong>' +
+          (dec.tempco ? ' · ' + dec.tempco + ' ppm/°C' : '') +
+          ' <span class="meta">(faixa aceitável: ' +
+          esc(T.fmtOhms(dec.min)) + ' a ' + esc(T.fmtOhms(dec.max)) +
+          ')</span>'
+        : '✕ Essa combinação de faixas não fecha (dourado/prata não ' +
+          'são dígito).';
+    }
+    var codeIn = head.querySelector('#toolCode');
+    codeIn.addEventListener('input', function () {
+      t.code = codeIn.value; updateCode();
+    });
+    head.querySelector('#toolKind').addEventListener('change', function (e) {
+      t.kind = e.target.value; updateCode();
+    });
+    var valueIn = head.querySelector('#toolValue');
+    valueIn.addEventListener('input', function () {
+      t.value = valueIn.value; updateValue();
+    });
+    head.querySelector('#toolSeries').addEventListener('change', function (e) {
+      t.series = e.target.value; updateValue();
+    });
+    head.querySelectorAll('.tool-bandcount').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        t.bandCount = parseInt(btn.getAttribute('data-n'), 10);
+        renderList();
+      });
+    });
+    head.querySelectorAll('.tool-band').forEach(function (sel) {
+      sel.addEventListener('change', function () {
+        t.bands[parseInt(sel.getAttribute('data-band'), 10)] = sel.value;
+        updateColors();
+      });
+    });
+    var searchIn = head.querySelector('#toolSearch');
+    function doSearch() {
+      t.search = searchIn.value;
+      if (document.activeElement) document.activeElement.blur();
+      renderList();
+    }
+    searchIn.addEventListener('input', function () { t.search = searchIn.value; });
+    searchIn.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); doSearch(); }
+    });
+    head.querySelector('#toolSearchBtn').addEventListener('click', doSearch);
+    updateCode(); updateValue(); updateColors();
+
+    /* resultados da busca por valor */
+    if (t.search.trim()) {
+      var resLi = document.createElement('li');
+      resLi.className = 'compat-head';
+      if (!state.board) {
+        resLi.innerHTML = '<p class="power-hint">Abra um boardview ' +
+          'p/ buscar por valor nesta placa.</p>';
+        ul.appendChild(resLi);
+      } else {
+        var found = T.searchByValue(state.board, t.search,
+          window.BoardParts ? window.BoardParts.parseValue : null, 60);
+        resLi.innerHTML = '<strong>🔍 “' + esc(t.search) + '”: ' +
+          found.total + ' peça(s)</strong>' +
+          (found.total > found.results.length
+            ? ' <span class="meta">(mostrando ' + found.results.length +
+              ')</span>' : '') +
+          (found.total ? '' : '<p class="power-hint">Nada com esse ' +
+            'valor/pacote no arquivo — tente sem a tensão ou com o ' +
+            'valor vizinho da série.</p>');
+        ul.appendChild(resLi);
+        found.results.forEach(function (r) {
+          var li = document.createElement('li');
+          li.className = r.idx === state.selPart ? 'selected' : '';
+          li.innerHTML = '<strong>' + esc(r.name) + '</strong> ' +
+            '<span class="meta">' +
+            esc([r.display || r.value, r.side, r.why]
+              .filter(Boolean).join(' · ')) + '</span>';
+          li.addEventListener('click', function () {
+            selectPart(r.idx, true, true);
+          });
+          ul.appendChild(li);
+        });
+      }
+    }
+
+    /* guia de conectores, casado com esta placa */
+    var matches = toolboxMatches();
+    var connHead = document.createElement('li');
+    connHead.className = 'compat-head';
+    connHead.innerHTML = '<strong>🔌 Guia de conectores</strong>' +
+      '<p class="power-hint">' + (state.board
+        ? 'Ordenado pelo que esta placa tem (redes que casam). ' +
+          'Clique num conector p/ ver pinagem, o que esperar e o ' +
+          'que medir; rede/peça clicável seleciona na placa.'
+        : 'Abra um boardview p/ cruzar o guia com as redes da placa; ' +
+          'o guia em si já funciona.') + '</p>';
+    ul.appendChild(connHead);
+    var list = state.board ? matches
+      : T.CONNECTORS.map(function (c) {
+          return { connector: c, nets: [], parts: [], score: 0 };
+        });
+    list.forEach(function (match) {
+      var c = match.connector;
+      if (q && c.title.toLowerCase().indexOf(q) === -1 &&
+          match.nets.join(' ').toLowerCase().indexOf(q) === -1) return;
+      var li = document.createElement('li');
+      li.className = 'compat-head';
+      var open = t.connId === c.id;
+      var html = '<button type="button" class="route-step tool-conn" ' +
+        'data-conn="' + c.id + '"><strong>' + c.icon + ' ' +
+        esc(c.title) + '</strong>' +
+        (match.nets.length
+          ? ' <span class="meta">· ' + match.nets.length +
+            ' rede(s) nesta placa</span>' : '') +
+        ' <span class="meta">' + (open ? '▾' : '▸') + '</span></button>';
+      if (open) {
+        if (match.parts.length)
+          html += '<div class="sector-chips"><span class="meta">' +
+            'Conector provável: </span>' + match.parts.map(function (name) {
+              return '<button type="button" class="bench-chip tool-part" ' +
+                'data-part-name="' + esc(name) + '">' + esc(name) +
+                '</button>';
+            }).join('') + '</div>';
+        if (match.nets.length)
+          html += '<div class="sector-chips"><span class="meta">' +
+            'Redes: </span>' + match.nets.slice(0, 24).map(function (net) {
+              return '<button type="button" class="bench-chip tool-net" ' +
+                'data-net="' + esc(net) + '">' + esc(net) + '</button>';
+            }).join('') + (match.nets.length > 24
+              ? ' <span class="meta">+' + (match.nets.length - 24) +
+                '</span>' : '') + '</div>';
+        html += '<table class="tool-pins"><thead><tr><th>Pino</th>' +
+          '<th>Esperado</th><th>O que medir</th></tr></thead><tbody>' +
+          c.pins.map(function (p) {
+            return '<tr><td><strong>' + esc(p.name) + '</strong></td>' +
+              '<td>' + esc(p.expect) + '</td><td>' + esc(p.test) +
+              '</td></tr>';
+          }).join('') + '</tbody></table>' +
+          '<p class="power-hint"><strong>Sintoma clássico:</strong> ' +
+          esc(c.symptoms) + '</p>' +
+          '<div class="compat-actions">' +
+          '<button type="button" class="btn tool-export" data-conn="' +
+          c.id + '">⬇ Exportar guia (.txt)</button></div>';
+      }
+      li.innerHTML = html;
+      li.querySelector('.tool-conn').addEventListener('click', function () {
+        t.connId = open ? '' : c.id;
+        renderList();
+      });
+      li.querySelectorAll('.tool-net').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          selectNet(btn.getAttribute('data-net'), false);
+        });
+      });
+      li.querySelectorAll('.tool-part').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var name = btn.getAttribute('data-part-name');
+          var idx = state.board.parts.findIndex(function (p) {
+            return p.name === name;
+          });
+          if (idx >= 0) selectPart(idx, true, true);
+        });
+      });
+      var exp = li.querySelector('.tool-export');
+      if (exp) exp.addEventListener('click', function () {
+        downloadText('guia-' + c.id + '.txt',
+          T.exportConnectorText(match, state.fileName,
+            new Date().toLocaleString('pt-BR')));
+      });
+      ul.appendChild(li);
+    });
+  }
+
   /* ---------- diagnóstico por sintoma + OS/laudo (v25.19) ----------
    * Escolhe o sintoma, segue o roteiro casado com as redes/setores
    * desta placa marcando ✓/✕/– com o valor lido, e fecha com a
@@ -5160,7 +5488,7 @@
   function renderListInto(ul, tab, qRaw) {
     var b = state.board;
     if (!ul) return;
-    if (!b && tab !== 'compat') { ul.innerHTML = ''; return; }
+    if (!b && tab !== 'compat' && tab !== 'toolbox') { ul.innerHTML = ''; return; }
     var q = String(qRaw || '').trim().toLowerCase();
     if (tab === 'power') { renderPowerList(ul, q); return; }
     if (tab === 'notes') { renderNotesList(ul, q); return; }
@@ -5171,6 +5499,7 @@
     if (tab === 'sectors') { renderSectorsList(ul, q); return; }
     if (tab === 'diagnosis') { renderDiagnosisList(ul, q); return; }
     if (tab === 'route') { renderRouteList(ul, q); return; }
+    if (tab === 'toolbox') { renderToolboxList(ul, q); return; }
     var items = tab !== 'nets'
       ? b.parts.map(function (p, i) {
           return { label: p.name, cat: window.BoardAudit ? window.BoardAudit.classifyPart(p.name) : 'other',
@@ -5919,6 +6248,8 @@
           })() + ')' : '',
       route: b && state.routeResult && state.routeResult.ok
         ? '(' + state.routeResult.hops + ' elos)' : '',
+      toolbox: b ? '(' + toolboxMatches().filter(function (m) {
+        return m.score > 0; }).length + ' conectores)' : '',
       audit: ''
     };
     if (b) {
@@ -6397,6 +6728,7 @@
       case 'o': setTab('sectors'); break;
       case 'q': setTab('diagnosis'); break;
       case 'z': setTab('route'); break;
+      case 'f9': e.preventDefault(); setTab('toolbox'); break;
       case ',': if (window.__openPrefs) window.__openPrefs(); break;
       case 'x': case 'home': case '0': fit(); break;
       case '/': e.preventDefault(); focusSearch(); break;

@@ -64,6 +64,7 @@
         <button class="menu-item check-item" type="button" data-window-check="sectors" role="menuitemcheckbox"><span class="tick"></span>Janela: 🗺️ Setores da placa (quem faz o quê)</button>
         <button class="menu-item check-item" type="button" data-window-check="diagnosis" role="menuitemcheckbox"><span class="tick"></span>Janela: 🩺 Diagnóstico por sintoma + OS/laudo</button>
         <button class="menu-item check-item" type="button" data-window-check="route" role="menuitemcheckbox"><span class="tick"></span>Janela: 🧭 Caminho elétrico + calculadora de bancada</button>
+        <button class="menu-item check-item" type="button" data-window-check="toolbox" role="menuitemcheckbox"><span class="tick"></span>Janela: 🧰 Caixa de ferramentas (código SMD/cores, conectores, busca por valor)</button>
         <div class="menu-sep"></div>
         <button class="menu-item check-item" type="button" data-sch-mode-check="board" role="menuitemradio"><span class="tick"></span>Esquema: só a placa<span class="menu-key">E alterna</span></button>
         <button class="menu-item check-item" type="button" data-sch-mode-check="split" role="menuitemradio"><span class="tick"></span>Esquema: tela dividida placa | esquema</button>
@@ -104,6 +105,7 @@
         <button class="menu-item" type="button" data-window="sectors" role="menuitem">Setores da placa: quem faz o quê<span class="menu-key">O</span></button>
         <button class="menu-item" type="button" data-window="diagnosis" role="menuitem">Diagnóstico por sintoma + ordem de serviço/laudo<span class="menu-key">Q</span></button>
         <button class="menu-item" type="button" data-window="route" role="menuitem">Caminho elétrico entre dois pontos + calculadora<span class="menu-key">Z</span></button>
+        <button class="menu-item" type="button" data-window="toolbox" role="menuitem">Caixa de ferramentas: código da peça, cores, conectores e busca por valor<span class="menu-key">F9</span></button>
         <button class="menu-item" type="button" data-schematic-open role="menuitem">Esquema elétrico sincronizado (PDF ao lado da placa)<span class="menu-key">E / Shift+E</span></button>
         <button class="menu-item" type="button" data-window="inspector" role="menuitem">Janela do Inspetor (ficha, volts e pinos)<span class="menu-key">I</span></button>
         <div class="menu-sep"></div>
@@ -142,6 +144,7 @@
   <button class="tool tool-win tool-tiny-hide" type="button" data-window="sectors" aria-pressed="false" title="Janela Setores da placa: quais setores fazem o quê (entrada, primárias, CPU, vídeo, EC…), inferidos das redes — clique destaca na placa (O)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="1"/><path d="M3 12h18M12 3v9M8 21v-9"/></svg><span class="tool-label">Setores</span></button>
   <button class="tool tool-win tool-tiny-hide" type="button" data-window="diagnosis" aria-pressed="false" title="Janela Diagnóstico + OS: escolha o sintoma e siga o roteiro de conferência nesta placa, com ficha da ordem de serviço e laudo exportável (Q)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.8 3v5a4 4 0 0 0 8 0V3"/><path d="M8.8 12v3a5 5 0 0 0 10 0v-1"/><circle cx="18.8" cy="10" r="2.2"/></svg><span class="tool-label">Diagnóstico</span></button>
   <button class="tool tool-win tool-tiny-hide" type="button" data-window="route" aria-pressed="false" title="Janela Caminho elétrico: de onde vem esta tensão / estes pontos têm continuidade? Caminho desenhado na placa + calculadora de injeção e feedback (Z)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="19" r="2.4"/><circle cx="19" cy="5" r="2.4"/><path d="M7 17.5 12 12l-2.5-2.5L15 6.5" stroke-dasharray="3 2.4"/></svg><span class="tool-label">Caminho</span></button>
+  <button class="tool tool-win tool-tiny-hide" type="button" data-window="toolbox" aria-pressed="false" title="Janela Caixa de ferramentas: código impresso no corpo da peça (SMD/EIA-96), código de cores, guia de conectores cruzado com as redes da placa e busca por valor/pacote (F9)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h16v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M9 9V6a3 3 0 0 1 6 0v3"/><path d="M4 13h16"/></svg><span class="tool-label">Ferramentas</span></button>
   <button class="tool tool-win" type="button" data-window="inspector" aria-pressed="false" title="Janela do Inspetor: ficha técnica, volts esperados e pinos da seleção (I)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M4 8h16M9 8v13"/></svg><span class="tool-label">Inspetor</span></button>
   <button class="tool tool-narrow-hide" id="navigatorBtn" type="button" title="Mostrar/ocultar o Navegador (componentes e redes)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span class="tool-label">Navegador</span></button>
   <span class="sep"></span>
@@ -292,7 +295,7 @@
           <li><kbd>Alt+←</kbd>/<kbd>Alt+→</kbd> voltar/avançar seleção · <kbd>H</kbd> favoritar (★ fica salvo na placa)</li>
           <li><kbd>Shift+T</kbd> marcar componente na lista de troca/compra (ficha técnica no Inspetor, lista na Bancada)</li>
           <li><kbd>L</kbd> lista de redes · <kbd>Shift+K</kbd> componentes · <kbd>1</kbd>–<kbd>2</kbd> abas · <kbd>3</kbd>–<kbd>9</kbd> janelas</li>
-          <li><kbd>J</kbd> modelos compatíveis · <kbd>O</kbd> setores da placa · <kbd>Q</kbd> diagnóstico + OS · <kbd>Z</kbd> caminho elétrico + calculadora · <kbd>E</kbd> esquema (tela dividida) · <kbd>Shift+E</kbd> abrir PDF do esquema</li>
+          <li><kbd>J</kbd> modelos compatíveis · <kbd>O</kbd> setores da placa · <kbd>Q</kbd> diagnóstico + OS · <kbd>Z</kbd> caminho elétrico + calculadora · <kbd>F9</kbd> caixa de ferramentas (código da peça/conectores) · <kbd>E</kbd> esquema (tela dividida) · <kbd>Shift+E</kbd> abrir PDF do esquema</li>
           <li><kbd>C</kbd> mira em cruz do cursor · <kbd>Ctrl+,</kbd> configurações · <kbd>?</kbd> esta ajuda</li>
           <li>Arrastar a <strong>borda dos painéis</strong> ajusta a largura (duplo clique = padrão); botão na borda da janela reabre painel recolhido</li>
           <li>Arrastar move a placa · clique seleciona componente/pino</li>
@@ -364,6 +367,7 @@
       <li><kbd>Q</kbd> diagnóstico por sintoma + ordem de serviço: roteiro de conferência nesta placa (✓/✕ por passo), ficha da OS e laudo p/ exportar/imprimir</li>
           <li><kbd>E</kbd> esquema elétrico: alterna só placa / <strong>tela dividida</strong> / só esquema · <kbd>Shift+E</kbd> abrir o PDF do esquema — selecionar na placa destaca a referência no esquema, clicar no esquema seleciona na placa</li>
       <li><kbd>Z</kbd> caminho elétrico entre dois pontos + calculadora de bancada</li>
+      <li><kbd>F9</kbd> caixa de ferramentas: código SMD/código de cores, guia de conectores e busca por valor/pacote</li>
       <li><kbd>Ctrl+,</kbd> ou <kbd>,</kbd> configurações da interface</li>
       <li><kbd>Ctrl+E</kbd> exportar (PNG, PDF, relatório, CSV)</li>
       <li>Arrastar move a placa · clique seleciona componente/pino</li>
@@ -597,6 +601,7 @@
 <script src="js/sectors.js"></script>
 <script src="js/diagnosis.js"></script>
 <script src="js/route.js"></script>
+<script src="js/toolbox.js"></script>
 <script src="js/app.js"></script>
 <script src="js/library.js"></script>
 <script src="js/schematic.js"></script>

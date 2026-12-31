@@ -44,6 +44,9 @@
     { id: 'route',     tab: 'route',   icon: '🧭', title: 'Caminho elétrico + calculadora',
       hint: 'Caminho entre dois pontos (continuidade, resistor no meio, barreira) e calculadora de injeção/feedback (Z)',
       width: 460, height: 640 },
+    { id: 'toolbox',   tab: 'toolbox', icon: '🧰', title: 'Caixa de ferramentas',
+      hint: 'Código SMD/corpo da peça, código de cores, guia de conectores cruzado com a placa e busca por valor/pacote (F9)',
+      width: 460, height: 640 },
     { id: 'inspector', tab: null,      icon: '▦', title: 'Inspetor — ficha, volts e pinos',
       hint: 'Ficha técnica, volts esperados e tabela Pin | Netname da seleção (I)',
       width: 360, height: 560 }

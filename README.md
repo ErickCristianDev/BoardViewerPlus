@@ -15,6 +15,25 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
 
 ## ✨ Recursos
 
+- **🧰 Caixa de ferramentas da bancada (v25.23)**: janela própria
+  na barra (**Ferramentas**, tecla `F9`) com as consultas rápidas
+  de quem está com a placa na mão — **código impresso no corpo da
+  peça** decodificado (resistor SMD 3/4 dígitos, notação R tipo
+  `4R7`, **EIA-96** tipo `68C` = 49,9 kΩ, capacitor em pF,
+  indutor em µH; no modo "não sei" mostra todas as leituras) e o
+  **caminho inverso** (valor → código SMD/EIA-96, faixas de cor e
+  valor comercial E6/E12/E24/E96 mais próximo); **código de
+  cores** interativo de 4/5/6 faixas com a faixa aceitável;
+  **guia de conectores** (USB-C, USB-A, HDMI, eDP, LVDS, jack DC,
+  bateria, ventilador, SATA, M.2, SO-DIMM, teclado, LAN, áudio,
+  SD, RTC, botão power) com pinagem típica, o que esperar em cada
+  pino, o que medir e o sintoma clássico — **cruzado com as redes
+  reais da placa aberta** (quais redes/conectores dela casam,
+  clique seleciona na placa, exportação em TXT); e **busca por
+  valor/pacote** nesta placa (`10u 25v`, `100k`, `0603`, `100nf`)
+  p/ achar substituto na doadora, com filtro de tensão. Funciona
+  também sem placa aberta. Lógica pura em `js/toolbox.js`
+
 - **🔩 Variedade de componentes no Realista (v25.22)**: além de
   CI/resistor/capacitor, o desenho reconhece a peça de verdade —
   **MOSFET** (SO-8 com leads e pino 1, PowerPAK/DFN com pad de
@@ -789,6 +808,7 @@ BoardViewerPlus/
 ├── js/sectors.js       # setores da placa: quem faz o quê, inferido (também roda no Node)
 ├── js/diagnosis.js     # diagnóstico por sintoma + OS/laudo (também roda no Node)
 ├── js/route.js         # caminho elétrico entre dois pontos + calculadora (também roda no Node)
+├── js/toolbox.js       # caixa de ferramentas: código SMD/cores, conectores, busca por valor
 ├── js/schematic.js     # esquema elétrico sincronizado: busca no PDF + tela dividida (também roda no Node)
 ├── js/vendor/pdfjs/    # pdf.js da Mozilla embutido local (Apache-2.0, build legacy)
 ├── examples/           # exemplos .brd, .bvr, .cad, .kicad_pcb, EAGLE, .ipc e .pos
@@ -815,10 +835,43 @@ BoardViewerPlus/
 ├── test/sectors.test.js # testes dos setores da placa inferidos
 ├── test/diagnosis.test.js # testes do diagnóstico por sintoma + OS/laudo
 ├── test/route.test.js  # testes do caminho elétrico/calculadora
+├── test/toolbox.test.js  # testes da caixa de ferramentas
 └── test/schematic.test.js # testes da busca/sincronização com o esquema
 ```
 
 ## 📝 Changelog
+
+### v25.23 (caixa de ferramentas da bancada)
+- **Janela nova Ferramentas** (barra de ferramentas, menu e tecla
+  `F9`), no mesmo padrão das outras janelas próprias; funciona
+  também sem placa aberta
+- **Código do corpo da peça**: decodifica resistor SMD de 3/4
+  dígitos, notação R (`4R7`, `R47`), **EIA-96** (`01A`–`96F`),
+  capacitor (código em pF) e indutor (código em µH), com letra de
+  tolerância; no modo automático mostra todas as leituras
+  possíveis em vez de chutar. Caminho inverso: valor → código de
+  3/4 dígitos, EIA-96, faixas de cor e valor comercial mais
+  próximo nas séries E6/E12/E24/E96
+- **Código de cores interativo**: 4, 5 ou 6 faixas com seletor e
+  faixa colorida, valor ± tolerância, faixa aceitável e tempco
+  (6 faixas)
+- **Guia de conectores cruzado com a placa**: 17 conectores
+  (USB-C/A, HDMI, eDP, LVDS, jack DC, bateria, ventilador, SATA,
+  M.2, SO-DIMM, teclado, LAN, áudio, SD, RTC, botão power) com
+  pinagem típica, tensão/sinal esperado, o que medir e sintoma
+  clássico; as redes da placa aberta que casam com cada conector
+  aparecem clicáveis (seleciona na placa), junto do conector
+  provável (CN/J…), e o guia exporta em TXT. Pinagem típica de
+  referência — não substitui o esquema
+- **Busca por valor/pacote**: `10u 25v`, `100k`, `4k7`, `0603`,
+  `100nf`… acha as peças com aquele valor nesta placa (exato,
+  ±1%, próximo), filtrando tensão menor que a pedida, p/ tirar
+  substituto da doadora; clique seleciona na placa
+- Lógica pura em `js/toolbox.js` com `test/toolbox.test.js`
+  (68 verificações); suíte completa verde e smoke no Electron
+  (abrir janela, decodificar EIA-96, valor→código, cores, busca
+  por valor e expandir conector)
+- Versão desktop 25.23.0 (numeração menor: …, 25.21, 25.22, 25.23)
 
 ### v25.22 (variedade de componentes no Realista)
 - **MOSFET representado de verdade** (pedido do Erick): `PQ`
