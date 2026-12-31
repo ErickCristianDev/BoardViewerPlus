@@ -12,6 +12,11 @@ let BoardLayout = null;
 for (const p of ['./js/layout.js', '../js/layout.js']) {
   try { BoardLayout = require(p); break; } catch (e) { /* tenta o outro */ }
 }
+// Lógica pura de atualização (v25.10), a mesma da página/testes.
+let BoardUpdate = null;
+for (const p of ['./js/update.js', '../js/update.js']) {
+  try { BoardUpdate = require(p); break; } catch (e) { /* tenta o outro */ }
+}
 
 let mainWindow = null;
 let rendererReady = false;
@@ -198,6 +203,13 @@ function buildMenu() {
       label: 'Ajuda',
       submenu: [
         {
+          label: 'Verificar atualizações…',
+          click: () => {
+            if (mainWindow)
+              mainWindow.webContents.send('bv:check-update-request');
+          },
+        },
+        {
           label: 'BoardViewer Plus no GitHub',
           click: () => shell.openExternal('https://github.com/ErickCristianDev/BoardViewerPlus'),
         },
@@ -281,6 +293,125 @@ ipcMain.handle('bv:open-dialog', async () => {
   });
   if (result.canceled) return [];
   return result.filePaths.map(readBoardFile);
+});
+
+/* Atualização automática / launcher (v25.10): checa a Release mais
+ * recente no GitHub e baixa o pacote certo p/ este sistema.
+ * AppImage troca o próprio arquivo e oferece reiniciar; Windows
+ * portable/.deb/.rpm baixam e abrem o instalador/arquivo (não dá
+ * p/ trocar o .exe aberto nem instalar .deb sem admin — o app
+ * orienta em vez de fingir). Offline: a checagem automática falha
+ * em silêncio na página. */
+function updateInfo() {
+  let distro = '';
+  if (process.platform === 'linux') {
+    try {
+      const os = fs.readFileSync('/etc/os-release', 'utf8').toLowerCase();
+      if (/fedora|rhel|centos|opensuse|suse/.test(os)) distro = 'rpm';
+      else if (/debian|ubuntu|mint|pop|elementary/.test(os)) distro = 'deb';
+    } catch (e) { /* sem os-release: pacote genérico */ }
+  }
+  return {
+    platform: process.platform, distro,
+    appImage: !!process.env.APPIMAGE,
+    portable: !!process.env.PORTABLE_EXECUTABLE_FILE,
+    flatpak: !!process.env.FLATPAK_ID,
+    version: app.getVersion(), packaged: app.isPackaged,
+  };
+}
+async function fetchLatestRelease() {
+  const res = await fetch(BoardUpdate.API_LATEST, {
+    headers: {
+      'User-Agent': 'BoardViewerPlus/' + app.getVersion(),
+      Accept: 'application/vnd.github+json',
+    },
+    signal: AbortSignal.timeout(12000),
+  });
+  if (res.ok) return res.json();
+  // API pública sem login tem cota baixa (403): cai p/ o redirect
+  // de /releases/latest, que revela a tag sem gastar cota.
+  const page = await fetch(
+    'https://github.com/ErickCristianDev/BoardViewerPlus/releases/latest',
+    { redirect: 'manual', signal: AbortSignal.timeout(12000),
+      headers: { 'User-Agent': 'BoardViewerPlus/' + app.getVersion() } });
+  const location = page.headers.get('location') || '';
+  const tag = (location.match(/\/tag\/(v[\d.]+)/) || [])[1];
+  const fallback = tag && BoardUpdate.releaseFromTag(tag);
+  if (fallback) return fallback;
+  throw new Error('GitHub respondeu HTTP ' + res.status);
+}
+ipcMain.handle('bv:update-check', async () => {
+  if (!BoardUpdate) throw new Error('Atualizador indisponível.');
+  const info = updateInfo();
+  const release = await fetchLatestRelease();
+  return { info, result: BoardUpdate.evaluate(release, info.version, info) };
+});
+ipcMain.handle('bv:update-download', async (event, asset) => {
+  if (!BoardUpdate) throw new Error('Atualizador indisponível.');
+  const name = path.basename(String((asset && asset.name) || ''));
+  const url = String((asset && asset.url) || '');
+  if (!name || !/^https:\/\/github\.com\/ErickCristianDev\/BoardViewerPlus\//.test(url))
+    throw new Error('Endereço de atualização não reconhecido.');
+  const info = updateInfo();
+  const kind = BoardUpdate.packageKind(info);
+  // AppImage: baixa ao lado do atual e troca o arquivo (o processo
+  // em execução segue no inode antigo até reiniciar).
+  const appImagePath = process.env.APPIMAGE || '';
+  const destDir = kind === 'appimage' && appImagePath
+    ? path.dirname(appImagePath)
+    : (process.env.PORTABLE_EXECUTABLE_DIR || app.getPath('downloads'));
+  const tmpPath = path.join(destDir, '.' + name + '.download');
+  const finalPath = kind === 'appimage' && appImagePath
+    ? appImagePath : path.join(destDir, name);
+  const res = await fetch(url, {
+    headers: { 'User-Agent': 'BoardViewerPlus/' + app.getVersion() },
+    redirect: 'follow', signal: AbortSignal.timeout(10 * 60 * 1000),
+  });
+  if (!res.ok || !res.body)
+    throw new Error('Download falhou (HTTP ' + res.status + ').');
+  const total = Number(res.headers.get('content-length') || 0);
+  let got = 0;
+  const out = fs.createWriteStream(tmpPath);
+  try {
+    for await (const chunk of res.body) {
+      got += chunk.length;
+      if (!out.write(chunk))
+        await new Promise((r) => out.once('drain', r));
+      if (!event.sender.isDestroyed())
+        event.sender.send('bv:update-progress', got, total);
+    }
+    await new Promise((resolve, reject) =>
+      out.end((e) => (e ? reject(e) : resolve())));
+    if (total && got !== total)
+      throw new Error('Download incompleto (' + got + ' de ' + total + ' bytes).');
+    fs.renameSync(tmpPath, finalPath);
+    if (kind === 'appimage') fs.chmodSync(finalPath, 0o755);
+  } catch (e) {
+    out.destroy();
+    try { fs.unlinkSync(tmpPath); } catch (err) { /* já sumiu */ }
+    throw e;
+  }
+  let opened = false;
+  if (kind !== 'appimage') {
+    // .deb/.rpm: abre o instalador do sistema; .exe: mostra na pasta
+    // p/ fechar esta janela e abrir o novo (não roda por cima).
+    if (kind === 'deb' || kind === 'rpm' || kind === 'dmg')
+      opened = !(await shell.openPath(finalPath));
+    if (!opened) shell.showItemInFolder(finalPath);
+  }
+  return { path: finalPath, kind, opened,
+           canRelaunch: kind === 'appimage' };
+});
+ipcMain.handle('bv:update-relaunch', () => {
+  app.relaunch();
+  app.quit();
+  return true;
+});
+ipcMain.handle('bv:open-external', (_event, url) => {
+  const u = String(url || '');
+  if (!/^https:\/\/github\.com\/ErickCristianDev\/BoardViewerPlus(\/|$)/.test(u))
+    throw new Error('Endereço não permitido.');
+  return shell.openExternal(u);
 });
 
 // Instância única: duplo clique num segundo arquivo reaproveita a

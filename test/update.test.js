@@ -1,0 +1,75 @@
+/* Testes da atualização automática (v25.10): comparação de versão,
+ * escolha do pacote por sistema e avaliação da release. */
+'use strict';
+const assert = require('assert');
+const U = require('../js/update.js');
+
+// versão: numeração menor 25.09 -> 25.10 é maior (não é decimal)
+assert.deepStrictEqual(U.parseVersion('v25.10.0'), [25, 10, 0]);
+assert.deepStrictEqual(U.parseVersion('25.6'), [25, 6, 0]);
+assert.deepStrictEqual(U.parseVersion('BoardViewer Plus v25.06'), [25, 6, 0]);
+assert.strictEqual(U.parseVersion('sem versão'), null);
+assert.ok(U.isNewer('25.10.0', '25.9.0'));
+assert.ok(U.isNewer('v25.6.1', '25.6.0'));
+assert.ok(!U.isNewer('25.6.0', '25.6.0'));
+assert.ok(!U.isNewer('25.5.0', '25.6.0'));
+assert.ok(!U.isNewer('lixo', '25.6.0'));
+console.log('versão ok');
+
+const release = {
+  tag_name: 'v25.11.0',
+  name: 'BoardViewer Plus v25.11',
+  html_url: 'https://github.com/ErickCristianDev/BoardViewerPlus/releases/tag/v25.11.0',
+  body: 'novidades',
+  assets: [
+    { name: 'BoardViewerPlus-25.11.0-portable.exe', size: 10,
+      browser_download_url: 'https://github.com/ErickCristianDev/BoardViewerPlus/releases/download/v25.11.0/BoardViewerPlus-25.11.0-portable.exe' },
+    { name: 'BoardViewerPlus-25.11.0.AppImage', size: 11,
+      browser_download_url: 'https://github.com/ErickCristianDev/BoardViewerPlus/releases/download/v25.11.0/BoardViewerPlus-25.11.0.AppImage' },
+    { name: 'boardviewer-plus_25.11.0_amd64.deb', size: 12,
+      browser_download_url: 'https://github.com/ErickCristianDev/BoardViewerPlus/releases/download/v25.11.0/boardviewer-plus_25.11.0_amd64.deb' },
+    { name: 'boardviewer-plus-25.11.0.x86_64.rpm', size: 13,
+      browser_download_url: 'https://github.com/ErickCristianDev/BoardViewerPlus/releases/download/v25.11.0/boardviewer-plus-25.11.0.x86_64.rpm' },
+    { name: 'boardviewer-plus-25.11.0.tar.gz', size: 14,
+      browser_download_url: 'https://github.com/ErickCristianDev/BoardViewerPlus/releases/download/v25.11.0/boardviewer-plus-25.11.0.tar.gz' },
+    // asset de host estranho é descartado
+    { name: 'evil.exe', size: 1, browser_download_url: 'https://exemplo.com/evil.exe' }
+  ]
+};
+const clean = U.sanitizeRelease(release);
+assert.strictEqual(clean.version, '25.11.0');
+assert.strictEqual(clean.assets.length, 5);
+assert.strictEqual(U.sanitizeRelease(null), null);
+assert.strictEqual(U.sanitizeRelease({ tag_name: 'sem-numero' }), null);
+console.log('release ok');
+
+// pacote certo p/ cada sistema
+assert.strictEqual(U.pickAsset(clean, { platform: 'win32' }).name.endsWith('.exe'), true);
+assert.strictEqual(U.pickAsset(clean, { platform: 'linux', appImage: true }).name.endsWith('.AppImage'), true);
+assert.strictEqual(U.pickAsset(clean, { platform: 'linux', distro: 'deb' }).name.endsWith('.deb'), true);
+assert.strictEqual(U.pickAsset(clean, { platform: 'linux', distro: 'rpm' }).name.endsWith('.rpm'), true);
+assert.strictEqual(U.pickAsset(clean, { platform: 'linux' }).name.endsWith('.tar.gz'), true);
+assert.strictEqual(U.pickAsset(clean, { platform: 'linux', flatpak: true }), null);
+assert.strictEqual(U.packageKind({ platform: 'linux', appImage: true, distro: 'deb' }), 'appimage');
+console.log('pacote por sistema ok');
+
+// avaliação completa
+let r = U.evaluate(release, '25.10.0', { platform: 'linux', distro: 'deb' });
+assert.strictEqual(r.status, 'update');
+assert.strictEqual(r.asset.name.endsWith('.deb'), true);
+assert.ok(/apt install/.test(r.hint));
+r = U.evaluate(release, '25.11.0', { platform: 'win32' });
+assert.strictEqual(r.status, 'current');
+r = U.evaluate(null, '25.10.0', { platform: 'win32' });
+assert.strictEqual(r.status, 'unknown');
+console.log('avaliação ok');
+
+// fallback sem API (403): release montada da tag, padrão de nomes
+const fb = U.releaseFromTag('v25.11.0');
+assert.strictEqual(fb.assets.length, 5);
+assert.strictEqual(U.evaluate(fb, '25.10.0', { platform: 'linux', appImage: true }).asset.name,
+  'BoardViewerPlus-25.11.0.AppImage');
+assert.strictEqual(U.releaseFromTag('lixo'), null);
+console.log('fallback ok');
+
+console.log('update.test.js: tudo passando');

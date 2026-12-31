@@ -121,4 +121,29 @@ assert.ok(lay && !lay.beside && lay.fontSize <= 28 && lay.fontSize >= 20,
 lay = V.labelLayout('C8740', 190, 75, false, 88);
 assert.ok(lay && !lay.beside && lay.fontSize <= 17, 'capacitor: ' + JSON.stringify(lay));
 
+// estilo das peças (v25.08): clássico × realista separados
+assert.strictEqual(V.sanitizePartStyle('classic'), 'classic');
+assert.strictEqual(V.sanitizePartStyle('realistic'), 'realistic');
+assert.strictEqual(V.sanitizePartStyle('banana'), 'realistic');
+assert.strictEqual(V.sanitizePartStyle(undefined), 'realistic');
+// clássico: nome cinza GRANDE no corpo inteiro (foto do Erick,
+// R8625 ~190×75), bem maior que o confinado do realista
+const layClassic = V.labelLayout('R8625', 190, 75, false, 88, 'classic');
+const layReal = V.labelLayout('R8625', 190, 75, false, 88, 'realistic');
+assert.ok(layClassic && !layClassic.beside && layClassic.fontSize >= 34,
+  'clássico grande: ' + JSON.stringify(layClassic));
+assert.ok(layClassic.fontSize > layReal.fontSize * 1.8,
+  'clássico >> realista confinado');
+lay = V.labelLayout('R8625', 190, 75, true, 88, 'classic');
+assert.ok(lay && lay.fontSize >= 40, 'clássico selecionado: ' + JSON.stringify(lay));
+// clássico em corpo estreito/comprido gira junto e continua legível;
+// afastado some, selecionado sempre aparece (igual ao realista)
+lay = V.labelLayout('R123', 16, 80, false, null, 'classic');
+assert.ok(lay && lay.vertical && lay.fontSize >= 9, 'clássico vertical');
+assert.strictEqual(V.labelLayout('R123', 8, 24, false, null, 'classic'), null);
+lay = V.labelLayout('R123', 8, 24, true, null, 'classic');
+assert.ok(lay && lay.fontSize >= 13, 'clássico selecionado longe');
+// sem style = realista (compatível com chamadas antigas)
+assert.deepStrictEqual(V.labelLayout('R8625', 190, 75, false, 88), layReal);
+
 console.log('view.test.js: OK');

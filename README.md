@@ -15,6 +15,47 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
 
 ## ✨ Recursos
 
+- **⬆️ Atualização automática / launcher (v25.10)**: ao abrir, o
+  app procura a **Release mais recente no GitHub** e, se houver
+  versão nova, mostra um **banner discreto** aqui dentro (sem
+  modal, sem travar a abertura; **offline fica quieto**). O botão
+  **Baixar atualização** pega o **pacote certo p/ o seu sistema**:
+  no **AppImage** o arquivo novo **substitui o atual** e o app
+  oferece **reiniciar já atualizado**; no **Windows
+  portable**, **.deb** e **.rpm** ele baixa e abre o
+  instalador/arquivo com a orientação do próximo passo (o Windows
+  não deixa trocar o .exe aberto e .deb/.rpm pedem admin — o app
+  não finge o contrário). **Ajuda → Verificar atualizações…**
+  checa na hora e **Configurações → Atualizações** desliga a
+  checagem ao abrir. Lógica pura em `js/update.js`
+
+- **⚡ Volts em cada peça (v25.09)**: cada componente ganha uma
+  **etiqueta com os volts esperados** logo abaixo do corpo
+  (`⚡ 19V · 5V · 3,3V · 0V`), inferidos pelas **redes dos pinos**
+  (`+3V3`/`3VALW` = 3,3 V, `+5V`/`5VALW` = 5 V, `VIN_19V` = 19 V,
+  `GND` = 0 V, `B+`/`PPBUS` = tensão do sistema, sinal de controle
+  = nível lógico ≈3,3 V). A etiqueta **some afastado** p/ não
+  poluir (a peça selecionada sempre mostra), liga/desliga em
+  **Exibir → ⚡ Volts em cada peça** e nas **Configurações**, e vale
+  p/ os dois estilos de peça e p/ os temas. No **Inspetor**, a
+  tabela virou **Pin | Netname | Volts esperados** — pino a pino,
+  com o resumo da peça no topo. Rede sem tensão no nome
+  (`VCC_GFXCORE`, `VCORE`…) **não ganha número inventado**: mostra
+  “conferir esquema/modelo”. Inferido pelo nome da rede
+  (`js/volts.js`): guia de bancada, não é o esquema oficial
+
+- **🎛️ Peças: Clássico × Realista (v25.08)**: os dois desenhos de
+  componente, separados numa preferência própria — **Clássico** é o
+  estilo anterior do BoardViewer (contorno fino, **pinos em círculo
+  vazado com número**, **nome cinza grande** no corpo) e
+  **Realista** é o atual (corpo proporcional, **terminais
+  metálicos**, faixa do cátodo/polaridade). Seletor em
+  **Exibir → Peças: Clássico / Realista** e em **Configurações →
+  Desenho da placa → Estilo das peças**, aplica na hora sem
+  recarregar, fica salvo no navegador e vale p/ o tema clássico
+  **e** p/ os temas PCB (no clássico sobre tema colorido, os pinos
+  também viram círculo vazado). Padrão: Realista, como já estava
+
 - **🔗 Continuidade real + assinatura + placa boa (v25.07)**: três
   ferramentas novas na aba **Bancada** (`js/lab.js`). **Continuidade
   real** — jumper **0 Ω**, **fusível**, **ferrite bead**, **indutor**
@@ -493,6 +534,7 @@ node test/layout.test.js
 node test/nav.test.js
 node test/parts.test.js
 node test/signals.test.js
+node test/volts.test.js
 ```
 
 Eles cobrem BRD2, BVR1, BVR3, BDV/ASC (texto e codificado), BRD clássico
@@ -534,6 +576,8 @@ BoardViewerPlus/
 ├── js/nav.js           # histórico/favoritos/próximos/copiar pinout (também roda no Node)
 ├── js/parts.js         # ficha técnica/substitutos/lista de troca (também roda no Node)
 ├── js/signals.js       # sinais de controle + sequência de partida/plano de medição (também roda no Node)
+├── js/volts.js         # volts esperados por peça/pino inferidos das redes (também roda no Node)
+├── js/update.js        # atualização automática: versão/pacote por sistema (também roda no Node)
 ├── js/lab.js           # continuidade real/isolamento, assinatura de pinagem, placa boa (também roda no Node)
 ├── examples/           # exemplos .brd, .bvr, .cad, .kicad_pcb, EAGLE, .ipc e .pos
 ├── desktop/            # executável desktop (Electron + electron-builder)
@@ -550,10 +594,134 @@ BoardViewerPlus/
 ├── test/layout.test.js # testes dos painéis/janela (arrastar, gaveta, estado)
 ├── test/parts.test.js  # testes da ficha técnica/substitutos/lista de troca
 ├── test/signals.test.js # testes dos sinais/plano de medição
+├── test/volts.test.js   # testes dos volts esperados por peça/pino
+├── test/update.test.js  # testes da atualização automática
 └── test/lab.test.js     # testes de continuidade/assinatura/placa boa
 ```
 
 ## 📝 Changelog
+
+### v25.10 (atualização automática / launcher)
+- **⬆️ Checagem ao abrir + botão manual** (pedido do Erick:
+  “consegue adicionar o launcher para atualizar
+  automaticamente?”): ao abrir, o app lê a **Release mais
+  recente** de `ErickCristianDev/BoardViewerPlus` na API pública
+  do GitHub (sem login), compara a versão (numeração menor:
+  25.10 > 25.09) e, havendo nova, mostra **banner discreto** no
+  rodapé com a versão, botão **Baixar atualização**, **Ver
+  release** e × p/ dispensar. **Ajuda → Verificar
+  atualizações…** (menu da página e menu nativo do desktop) e
+  **Configurações → Atualizações → Verificar agora** checam na
+  hora, com retorno de “já está na mais recente”/sem conexão.
+  **Configurações → Atualizações → Verificar atualizações ao
+  abrir** (preferência `autoUpdate`, padrão ligada) desliga a
+  checagem automática. **Offline não quebra nada**: a checagem
+  automática falha em silêncio
+- **Download do pacote certo, honesto por sistema**
+  (`js/update.js` lógica pura + processo principal): **AppImage**
+  baixa com progresso, **substitui o próprio arquivo**
+  (permissão 755) e oferece **Reiniciar** já na versão nova —
+  atualização de verdade. **Windows portable** baixa o .exe novo
+  ao lado/Downloads e mostra na pasta p/ fechar e abrir o novo.
+  **.deb/.rpm** (distro detectada pelo `/etc/os-release`) baixam
+  e abrem o instalador do sistema, com o comando
+  `sudo apt/dnf install` de reserva na orientação. **Flatpak**
+  orienta `flatpak update`. Na **web**, baixa pelo navegador.
+  Só aceita asset da release do próprio repositório
+  (github.com/ErickCristianDev/BoardViewerPlus), com conferência
+  de tamanho do download
+- **Por que não electron-updater**: ele exige `latest.yml`
+  publicado junto de cada release e não cobre Windows portable
+  nem .deb/.rpm — as releases deste projeto são manuais, então o
+  launcher próprio cobre todos os pacotes. A config `publish`
+  (GitHub) entrou no `desktop/package.json` p/ os builds
+  conhecerem a origem das releases
+- Testes em `test/update.test.js` (versão 25.10 > 25.09, release
+  saneada/host estranho descartado, pacote por sistema,
+  avaliação) + suíte completa + smoke no Electron (banner com
+  release injetada, menu Ajuda, preferência salva, offline
+  silencioso) sem erro de console da página
+- Versão desktop 25.10.0 (numeração menor: 25.01, 25.02, 25.03,
+  25.04, 25.05, 25.06, 25.07, 25.08, 25.09, 25.10…)
+
+### v25.09 (volts esperados em cada peça)
+- **⚡ Etiqueta de volts junto da peça** (pedido do Erick: “deixar
+  em cada peça quantos volts tem que se ter”): caixinha âmbar logo
+  abaixo do corpo com as tensões distintas dos pinos, maior
+  primeiro (`⚡ 19V · 5V · 3,3V · 0V`), desenhada numa passada
+  depois dos pinos p/ ficar legível, em coordenadas de tela (não
+  gira de cabeça p/ baixo), outro lado apagado e selecionada com
+  borda da cor de seleção. **LOD** (`BoardVolts.labelFont`): some
+  quando a peça fica pequena na tela (placa com >9 mil pinos exige
+  peça maior ainda), selecionada sempre mostra
+- **Inferência honesta pelo nome da rede** (`js/volts.js`, lógica
+  pura): `+3V3`/`3VALW`/`3VSB`/`VREG3` = 3,3 V, `+5V`/`5VALW`/
+  `VREG5` = 5 V, `+1V8`/`1V05`/`+12V`/`-12V`/`VIN_19V` pelo número
+  do nome, `GND` = 0 V, `VIN` sem número = ≈19–20 V (conferir a
+  fonte), `B+`/`PPBUS`/`DCBATOUT` = tensão do sistema sem número
+  inventado, sinal de controle (EN/PGOOD/PLTRST#/ACOK, via
+  `js/signals.js`) = nível lógico ≈3,3 V com ativo/repouso,
+  feedback ≈0,6–0,8 V, clock/PWM/SMBus = esperado do sinal.
+  `EN_3V`/`5V_PG` não viram rail; `VCC_GFXCORE`/`VCORE`/`VCC`
+  mostram “alimentação sem tensão no nome — conferir
+  esquema/modelo”, sem fingir valor. Sinal lógico só entra no
+  resumo da etiqueta quando a peça não tem rail/GND conhecido
+- **Liga/desliga nos dois lugares**: **Exibir → ⚡ Volts em cada
+  peça** e **Configurações → Desenho da placa → ⚡ Volts em cada
+  peça** (preferência `showVolts`, padrão ligada, salva no
+  navegador, sincronizada); vale p/ Peças Clássico e Realista e
+  p/ tema clássico e temas PCB
+- **Inspetor pino a pino**: tabela **Pin | Netname | Volts
+  esperados** (valor colorido por tipo, título explicando a
+  inferência), resumo “⚡ Volts esperados nesta peça” no topo do
+  componente e volts também na vista de rede e de pino solto, com
+  o aviso de que é inferido pelo nome da rede, não o esquema
+  oficial
+- Testes em `test/volts.test.js` (rails/standby/VREG, entrada e
+  B+ sem inventar, sinal × rail, resumo por peça incl. PU4103/
+  PC4113 e GFXCORE, pino a pino, LOD) + suíte completa + smoke
+  no Electron com screenshot conferido nos dois
+  estilos/temas (etiquetas legíveis, Inspetor do PU4 com
+  19V/5V/3,3V/0V, liga/desliga e preferência salva) sem erro de
+  console da página
+- Versão desktop 25.9.0 (numeração menor: 25.01, 25.02, 25.03,
+  25.04, 25.05, 25.06, 25.07, 25.08, 25.09…)
+
+### v25.08 (peças: clássico × realista)
+- **🎛️ Dois estilos de desenho de peça, separados** (pedido do
+  Erick, que gosta dos dois): preferência `partStyle`
+  (`BoardViewMath.sanitizePartStyle` em `js/view.js`, salva nas
+  preferências do navegador) — **Clássico** restaura o desenho
+  anterior estilo BoardViewer (só o **contorno fino** do footprint,
+  **pinos em círculo vazado com número** dentro, selecionado
+  vermelho cheio, **nome cinza grande** ocupando o corpo atrás dos
+  círculos) e **Realista** mantém o corpo proporcional com
+  terminais metálicos, faixa do cátodo e polaridade da v25.04
+- **Seletor claro nos dois lugares**: **Exibir → Peças: Clássico
+  (BoardViewer) / Peças: Realista (corpo e terminais)** com ✓ no
+  ativo, e **Configurações → Desenho da placa → Estilo das peças**
+  (Clássico/Realista, com explicação) — os dois sincronizados,
+  aplicam **na hora sem recarregar** e persistem entre sessões.
+  Padrão Realista (não muda nada p/ quem já usa); valor salvo
+  estranho cai no Realista
+- **Vale p/ clássico e temas**: no tema preto o clássico é o
+  anterior puro; nos temas PCB (verde/azul/preta/vermelha/roxa) o
+  clássico desenha contorno fino + nome cinza grande sobre a placa
+  colorida e os pinos viram círculo vazado com número (antes eram
+  pads metálicos), enquanto o realista segue com corpo + pads
+- Nome clássico dimensionado pelo corpo inteiro
+  (`labelLayout(..., 'classic')`: ex. R8625 ~190×75px ganha fonte
+  ~38px, contra ~17px do nome confinado entre terminais do
+  realista), girando junto do eixo comprido e com o mesmo LOD
+  (longe some, selecionado sempre aparece)
+- Testes em `test/view.test.js` (sanitize, nome clássico grande ×
+  realista confinado, vertical estreito, LOD, compatibilidade sem
+  style) + suíte completa + smoke no Electron com screenshot dos
+  dois estilos conferidos no tema clássico e no verde (menu ✓,
+  Configurações sincronizadas, preferência salva) sem erro de
+  console
+- Versão desktop 25.8.0 (numeração menor: 25.01, 25.02, 25.03,
+  25.04, 25.05, 25.06, 25.07, 25.08…)
 
 ### v25.07 (continuidade real, assinatura de pinagem e placa boa)
 - **🔗 Continuidade real + isolar o curto** (`js/lab.js`, lógica

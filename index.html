@@ -49,6 +49,10 @@
         <button class="menu-item check-item" type="button" data-toggle="showPinNumbers" role="menuitemcheckbox"><span class="tick"></span>Números dos pinos</button>
         <button class="menu-item check-item" type="button" data-toggle="showSilk" role="menuitemcheckbox"><span class="tick"></span>Serigrafia (silkscreen)</button>
         <button class="menu-item check-item" type="button" data-toggle="showNotes" role="menuitemcheckbox"><span class="tick"></span>Marcadores de notas</button>
+        <button class="menu-item check-item" type="button" data-toggle="showVolts" role="menuitemcheckbox" title="Etiqueta com os volts esperados junto de cada peça, inferidos pelas redes dos pinos"><span class="tick"></span>⚡ Volts em cada peça</button>
+        <div class="menu-sep"></div>
+        <button class="menu-item check-item" type="button" data-part-style="classic" role="menuitemradio" title="Estilo anterior: contorno fino, pinos em círculo vazado com número e nome cinza grande"><span class="tick"></span>Peças: Clássico (BoardViewer)</button>
+        <button class="menu-item check-item" type="button" data-part-style="realistic" role="menuitemradio" title="Corpo proporcional com terminais metálicos, polaridade e faixa do cátodo"><span class="tick"></span>Peças: Realista (corpo e terminais)</button>
         <div class="menu-sep"></div>
         <button class="menu-item check-item" type="button" data-panel="left" role="menuitemcheckbox"><span class="tick"></span>Painel esquerdo</button>
         <button class="menu-item check-item" type="button" data-panel="right" role="menuitemcheckbox"><span class="tick"></span>Painel direito</button>
@@ -89,6 +93,7 @@
       <button class="menu-btn" type="button" data-menu="menuHelp" aria-haspopup="true" aria-expanded="false">Ajuda</button>
       <div class="menu-drop" id="menuHelp" role="menu" hidden>
         <button class="menu-item" type="button" data-help role="menuitem">Atalhos e legenda<span class="menu-key">?</span></button>
+        <button class="menu-item" type="button" data-check-update role="menuitem">Verificar atualizações…</button>
         <button class="menu-item" type="button" data-about role="menuitem">Sobre o BoardViewer Plus</button>
       </div>
     </div>
@@ -117,6 +122,7 @@
   <input type="checkbox" id="showPinNumbers" checked hidden>
   <input type="checkbox" id="showSilk" checked hidden>
   <input type="checkbox" id="showNotes" checked hidden>
+  <input type="checkbox" id="showVolts" checked hidden>
   </div>
   <span class="toolbar-spacer"></span>
   <div class="menu topbar-more">
@@ -374,6 +380,16 @@
 
       <section class="prefs-section">
         <h3>Desenho da placa</h3>
+        <div class="pref-row"><span>Estilo das peças</span>
+          <div class="segmented" data-segment="partStyle">
+            <button type="button" data-value="classic" title="Contorno fino, pinos em círculo vazado com número e nome cinza grande">Clássico</button>
+            <button type="button" data-value="realistic" title="Corpo proporcional, terminais metálicos, polaridade/faixa">Realista</button>
+          </div></div>
+        <p class="prefs-note"><strong>Clássico</strong> é o desenho anterior estilo
+          BoardViewer (contorno fino, círculo vazado com número, nome cinza
+          grande); <strong>Realista</strong> é o corpo com terminais metálicos,
+          faixa do cátodo e polaridade. Vale p/ o tema clássico e p/ os
+          temas PCB, aplica na hora e fica salvo. Também em Exibir → Peças.</p>
         <label class="pref-slider"><span>Tamanho dos pinos <output data-output="pinScale"></output></span>
           <input type="range" min="0.6" max="1.8" step="0.1" data-pref="pinScale"></label>
         <div class="pref-presets"><span></span>
@@ -392,6 +408,7 @@
           <label><input type="checkbox" data-pref="showCrosshair"> Mira do cursor</label>
           <label><input type="checkbox" data-pref="showOther"> Outro lado da placa</label>
           <label><input type="checkbox" data-pref="showNotes"> Marcadores de notas</label>
+          <label title="Etiqueta ⚡ com os volts esperados junto de cada peça, inferidos pelas redes dos pinos (+3V3 = 3,3 V, GND = 0 V); some afastado"><input type="checkbox" data-pref="showVolts"> ⚡ Volts em cada peça</label>
         </div>
       </section>
 
@@ -423,6 +440,16 @@
         <p class="prefs-note">Também dá p/ arrastar a borda dos painéis (Navegador/Inspetor)
           direto na janela, estilo navegador — duplo clique na borda volta ao padrão.
           Tamanho e painéis abertos ficam salvos entre sessões.</p>
+      </section>
+
+      <section class="prefs-section">
+        <h3>Atualizações</h3>
+        <div class="pref-checks">
+          <label title="Ao abrir, procura uma versão nova nas Releases do GitHub e avisa aqui dentro, sem interromper o trabalho"><input type="checkbox" data-pref="autoUpdate"> Verificar atualizações ao abrir</label>
+        </div>
+        <div class="pref-row"><span id="updateVersionLabel">Versão atual</span>
+          <button class="btn" id="checkUpdateBtn" type="button">Verificar agora</button></div>
+        <p class="prefs-note" id="updateStatus">O aviso aparece aqui no app; o download é do pacote certo p/ o seu sistema (Windows, AppImage, .deb ou .rpm). Sem internet, nada quebra: a checagem só fica quieta.</p>
       </section>
     </div>
     <div class="modal-actions prefs-actions">
@@ -496,6 +523,12 @@
   </div>
 </div>
 
+<div id="updateBanner" class="update-banner" hidden role="status">
+  <span id="updateBannerText"></span>
+  <button class="btn primary" id="updateDownloadBtn" type="button">Baixar atualização</button>
+  <button class="btn" id="updateReleaseBtn" type="button">Ver release</button>
+  <button class="icon-btn" id="updateDismissBtn" type="button" aria-label="Dispensar aviso de atualização">×</button>
+</div>
 <div id="toast" class="toast" hidden></div>
 
 <script src="js/parser.js"></script>
@@ -511,7 +544,9 @@
 <script src="js/nav.js"></script>
 <script src="js/parts.js"></script>
 <script src="js/signals.js"></script>
+<script src="js/volts.js"></script>
 <script src="js/lab.js"></script>
+<script src="js/update.js"></script>
 <script src="js/app.js"></script>
 <script src="js/file-search.js"></script>
 </body>

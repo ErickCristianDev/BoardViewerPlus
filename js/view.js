@@ -143,6 +143,17 @@
     return 2;
   }
 
+  /* Estilo de desenho das peças (v25.08): Erick gosta dos dois —
+   * 'classic' é o anterior estilo BoardViewer (contorno fino, pinos
+   * em círculo vazado com número, nome cinza grande no corpo) e
+   * 'realistic' é o atual (corpo proporcional, terminais metálicos,
+   * polaridade/faixa). Separados numa preferência própria, valendo
+   * p/ o tema clássico e p/ os temas PCB. Valor estranho cai no
+   * realista (o padrão de quem já usa). */
+  function sanitizePartStyle(v) {
+    return v === 'classic' ? 'classic' : 'realistic';
+  }
+
   /* Nome do componente (v26): decide pelo EIXO COMPRIDO da caixa na
    * tela, não exigindo largura E altura grandes ao mesmo tempo — era
    * isso que apagava o nome de resistor/capacitor estreito e comprido
@@ -152,12 +163,30 @@
    * p/ não poluir; o selecionado sempre aparece. bw/bh em px de tela.
    * availableLong (v25.04): comprimento livre no centro do corpo,
    * já descontados os terminais/pads das pontas — o nome fica
-   * confinado ali e não nasce atrás dos pinos. */
-  function labelLayout(name, bw, bh, selected, availableLong) {
+   * confinado ali e não nasce atrás dos pinos.
+   * style 'classic' (v25.08): nome cinza GRANDE ocupando o corpo
+   * inteiro, atrás dos círculos dos pinos, como no BoardViewer
+   * anterior — sem confinamento entre terminais (não há terminais). */
+  function labelLayout(name, bw, bh, selected, availableLong, style) {
     name = String(name == null ? '' : name);
     if (!name || !(bw > 0) || !(bh > 0)) return null;
     var vertical = bh > bw;
     var long = Math.max(bw, bh), short = Math.min(bw, bh);
+    if (sanitizePartStyle(style) === 'classic') {
+      var fitFull = long / Math.max(1, name.length * 0.64);
+      if (selected) {
+        var cfs = Math.min(44, Math.max(13, Math.min(short * 0.74, fitFull)));
+        return { vertical: vertical, fontSize: cfs,
+                 beside: cfs > short * 0.95, offset: short / 2 + cfs * 0.72 };
+      }
+      if (long < 30) return null;
+      var cInside = Math.min(38, short * 0.72, fitFull);
+      if (cInside >= 9)
+        return { vertical: vertical, fontSize: cInside, beside: false, offset: 0 };
+      if (fitFull >= 9.5)
+        return { vertical: vertical, fontSize: 10, beside: true, offset: short / 2 + 7.5 };
+      return null;
+    }
     var usable = availableLong > 0 ? Math.min(long, availableLong) : long;
     var fit = usable / Math.max(1, name.length * 0.64); // fonte p/ caber no centro livre
     if (selected) {
@@ -179,6 +208,6 @@
     partBox: partBox, boxCorners: boxCorners, pointInBox: pointInBox,
     dragAngleDelta: dragAngleDelta, labelLayout: labelLayout,
     componentKind: componentKind, isPolarizedCap: isPolarizedCap,
-    componentDetail: componentDetail
+    componentDetail: componentDetail, sanitizePartStyle: sanitizePartStyle
   };
 });

@@ -148,6 +148,13 @@
         "name": "Boardview",
         "role": "Editor"
       }
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "ErickCristianDev",
+        "repo": "BoardViewerPlus"
+      }
     ]
   },
   "description": "Visualizador de placas (boardview) estilo BoardViewer — versão desktop do BoardViewer Plus",
@@ -172,5 +179,5 @@
     "dist:flatpak": "electron-builder --linux flatpak",
     "dist:rpm": "electron-builder --linux rpm"
   },
-  "version": "25.7.0"
+  "version": "25.10.0"
 }

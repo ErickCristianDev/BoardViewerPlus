@@ -27,4 +27,20 @@ contextBridge.exposeInMainWorld('bvDesktop', {
     ipcRenderer.on('bv:download-progress', listener);
     return () => ipcRenderer.removeListener('bv:download-progress', listener);
   },
+  // Atualização automática (v25.10): checar/baixar/reiniciar, com o
+  // main validando que o download vem da release do projeto.
+  updateCheck: () => ipcRenderer.invoke('bv:update-check'),
+  updateDownload: (asset) => ipcRenderer.invoke('bv:update-download', asset),
+  updateRelaunch: () => ipcRenderer.invoke('bv:update-relaunch'),
+  openExternal: (url) => ipcRenderer.invoke('bv:open-external', String(url)),
+  onUpdateProgress: (cb) => {
+    const listener = (_event, got, total) => cb(got, total);
+    ipcRenderer.on('bv:update-progress', listener);
+    return () => ipcRenderer.removeListener('bv:update-progress', listener);
+  },
+  onCheckUpdateRequest: (cb) => {
+    const listener = () => cb();
+    ipcRenderer.on('bv:check-update-request', listener);
+    return () => ipcRenderer.removeListener('bv:check-update-request', listener);
+  },
 });

@@ -215,6 +215,12 @@ body.dragover .drop-card{border-color:var(--accent);background:rgba(9,71,113,.35
 .pin-panel .pin-table tbody tr:hover td{background:#eaf2ff}
 .pin-panel .pin-table tr.innet td{background:#fff3cd}
 .pin-panel .pin-table tr.sel td{background:#2f7fe0;color:#fff;font-weight:700}
+.pin-panel .pin-table td.volt-cell{font-weight:700;color:#8a5a00;white-space:nowrap}
+.pin-panel .pin-table td.volt-gnd{color:#1e7d46}
+.pin-panel .pin-table td.volt-logic,.pin-panel .pin-table td.volt-signal{font-weight:600;color:#5b4a8a;white-space:normal}
+.pin-panel .pin-table td.volt-none{color:#999;text-align:center}
+.pin-panel .pin-table tr.sel td.volt-cell,.pin-panel .pin-table tr.sel td.volt-none{color:#fff}
+.pin-panel .volt-hint{font-size:11px;line-height:1.4;margin:2px 0 8px}
 .pin-panel .net-gnd{color:#128a43;font-weight:600}
 .pin-panel .net-pwr{color:#c81e1e;font-weight:600}
 .pin-panel tr.sel .net-gnd,.pin-panel tr.sel .net-pwr{color:#fff}
@@ -280,6 +286,15 @@ kbd{background:var(--panel3);border:1px solid var(--border);border-bottom-width:
 .toast.ok{background:#123528;border-color:var(--accent-dim);color:#d1fae5}
 .toast button{margin-left:12px;background:#fff;color:#5a1d1d;border:0;border-radius:2px;
   padding:3px 10px;font-weight:700;cursor:pointer}
+
+/* Aviso discreto de atualização (v25.10): faixa no rodapé, sem modal */
+.update-banner{position:fixed;left:50%;bottom:36px;transform:translateX(-50%);
+  display:flex;align-items:center;gap:10px;background:var(--panel,#161b24);
+  border:1px solid var(--accent-dim,#2f6f4f);color:var(--text,#dbe4f0);
+  padding:8px 12px;border-radius:var(--radius);z-index:99;
+  max-width:min(94vw,760px);font-size:12.5px;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.update-banner[hidden]{display:none}
+.update-banner span{flex:1}
 
 /* ===== Telas estreitas: painel vira gaveta sobre a placa (v27) =====
    A largura efetiva (com teto) vem do JS em --panel-*-w; a desejada

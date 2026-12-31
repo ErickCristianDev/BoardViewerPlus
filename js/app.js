@@ -37,10 +37,13 @@
   /* ---------- configurações / preferências (v14) ---------- */
   var PREF_DEFAULTS = {
     uiTheme: 'dark', boardTheme: 'classic', density: 'normal', fontSize: 13,
+    partStyle: 'realistic', // peças: 'classic' (BoardViewer) | 'realistic' (v25.08)
     pinScale: 1, outlineWidth: 1,
     showLabels: true, showPinNumbers: true, showPins: true, showSilk: true,
+    showVolts: true, // etiqueta de volts esperados junto da peça (v25.09)
     showRatsnest: true, showPowerPath: true, showCrosshair: true,
     showOther: false, showNotes: true,
+    autoUpdate: true, // verificar atualização ao abrir (v25.10)
     selColor: '#ff2020', netColor: '#ffd166', crossColor: '#ffffff',
     zoomSpeed: 1, invertZoom: false, zoomCursor: true,
     showLeft: true, showRight: true, panelLeftWidth: 264, panelRightWidth: 288
@@ -61,6 +64,9 @@
     if (['classic', 'green', 'blue', 'black', 'red', 'purple'].indexOf(out.boardTheme) < 0)
       out.boardTheme = 'classic';
     if (['compact', 'normal', 'comfortable'].indexOf(out.density) < 0) out.density = 'normal';
+    out.partStyle = window.BoardViewMath
+      ? window.BoardViewMath.sanitizePartStyle(out.partStyle)
+      : (out.partStyle === 'classic' ? 'classic' : 'realistic');
     out.fontSize = [11, 12, 13].indexOf(parseInt(out.fontSize, 10)) >= 0
       ? parseInt(out.fontSize, 10) : 13;
     out.pinScale = clampNum(out.pinScale, 0.6, 1.8, 1);
@@ -72,8 +78,9 @@
     out.panelRightWidth = window.BoardLayout
       ? window.BoardLayout.sanitizePanelWidth('right', out.panelRightWidth)
       : Math.round(clampNum(out.panelRightWidth, 200, 560, 288));
-    ['showLabels', 'showPinNumbers', 'showPins', 'showSilk', 'showRatsnest',
-     'showPowerPath', 'showCrosshair', 'showOther', 'showNotes', 'invertZoom',
+    ['showLabels', 'showPinNumbers', 'showPins', 'showSilk', 'showVolts',
+     'showRatsnest', 'showPowerPath', 'showCrosshair', 'showOther',
+     'showNotes', 'autoUpdate', 'invertZoom',
      'zoomCursor', 'showLeft', 'showRight'].forEach(function (key) {
       out[key] = !!out[key];
     });
@@ -112,7 +119,7 @@
     showLabels: 'showLabels', showPins: 'showPins', showOther: 'showOther',
     showRatsnest: 'showRatsnest', showPowerPath: 'showPowerPath',
     showCrosshair: 'showCrosshair', showPinNumbers: 'showPinNumbers',
-    showSilk: 'showSilk', showNotes: 'showNotes'
+    showSilk: 'showSilk', showNotes: 'showNotes', showVolts: 'showVolts'
   };
   /* Largura efetiva dos painéis (v27): a desejada/salva, limitada p/
    * a placa nunca sumir em janela pequena (js/layout.js). Só a
@@ -793,7 +800,8 @@
    * corpo fino demais recebe o nome ao lado. Quem decide tamanho/posição
    * é BoardViewMath.labelLayout (testado); aqui só desenha. */
   function drawPartName(part, rc, sel, color, availableLong, labelShift) {
-    var lay = window.BoardViewMath.labelLayout(part.name, rc.bw, rc.bh, sel, availableLong);
+    var lay = window.BoardViewMath.labelLayout(part.name, rc.bw, rc.bh, sel,
+      availableLong, prefs.partStyle);
     if (!lay) return;
     var a = rc.pts[0];
     var c = lay.vertical ? rc.pts[3] : rc.pts[1];
@@ -815,6 +823,52 @@
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(part.name, 0, 0);
     ctx.restore();
+  }
+  /* Etiqueta de volts esperados junto da peça (v25.09, pedido do
+   * Erick): resumo das tensões inferidas das redes dos pinos
+   * (js/volts.js) numa caixinha logo abaixo do corpo, em coordenadas
+   * de tela (não gira de cabeça p/ baixo). Some afastado (LOD em
+   * BoardVolts.labelFont), selecionada sempre mostra, outro lado
+   * apagado. Sem tensão conhecida no nome das redes, sem etiqueta —
+   * nada de número inventado. */
+  function drawPartVolts(part, partIdx, rc, sel, other) {
+    if (!prefs.showVolts || !window.BoardVolts) return;
+    var fs = window.BoardVolts.labelFont(rc.bw, rc.bh, sel,
+      state.board.pins.length);
+    if (!fs) return;
+    if (part._volts === undefined)
+      part._volts = window.BoardVolts.partSummary(state.board, partIdx);
+    if (!part._volts) return;
+    var txt = '⚡ ' + part._volts;
+    ctx.save();
+    if (other && !sel) ctx.globalAlpha = 0.55;
+    ctx.font = '700 ' + fs + 'px Arial, system-ui, sans-serif';
+    var tw = ctx.measureText(txt).width, padX = 5, th = fs + 6;
+    var cx = rc.x + rc.w / 2, cy = rc.y + rc.h + th / 2 + 3;
+    if (cy + th / 2 > canvas.clientHeight - 4) cy = rc.y - th / 2 - 3;
+    rrPath(cx - tw / 2 - padX, cy - th / 2, tw + padX * 2, th, 4);
+    ctx.fillStyle = sel ? 'rgba(46,32,4,.94)' : 'rgba(10,10,10,.78)';
+    ctx.fill();
+    ctx.strokeStyle = sel ? prefs.selColor : 'rgba(255,209,102,.45)';
+    ctx.lineWidth = sel ? 1.4 : 1;
+    ctx.stroke();
+    ctx.fillStyle = '#ffd166';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(txt, cx, cy + 0.5);
+    ctx.restore();
+  }
+  /* Passada própria depois dos pinos: a etiqueta fica por cima e
+   * legível, sem o pino do vizinho tapando o valor. */
+  function drawAllPartVolts(r, b) {
+    if (!prefs.showVolts || !window.BoardVolts) return;
+    b.parts.forEach(function (part, i) {
+      if (!visibleSide(part.side)) return;
+      var rc = partRect(part); if (!rc) return;
+      if (rc.x + rc.w < -60 || rc.y + rc.h < -60 ||
+          rc.x > r.width + 60 || rc.y > r.height + 60) return;
+      drawPartVolts(part, i, rc, i === state.selPart,
+        part.side !== 'both' && part.side !== state.side);
+    });
   }
   /* ---------- corpo realista do componente (v25.04) ----------
    * Pedido do Erick vendo R/C como "quadrado longo" vazio: resistor e
@@ -1067,65 +1121,10 @@
     ctx.restore();
     return out;
   }
-  function drawClassic(r, b, netPins, netList, zoomPct) {
-    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, r.width, r.height);
-    if (b.outline.length > 2) {
-      outlinePath(b);
-      ctx.fillStyle = '#000'; ctx.fill();
-      ctx.strokeStyle = '#555'; ctx.lineWidth = prefs.outlineWidth; ctx.stroke();
-    }
-    // ratsnest fino (guia da rede, liga/desliga na toolbar)
-    if ($('showRatsnest').checked && netList.length > 1 && netList.length <= 600) {
-      var pts = netList.map(function (i) { return toScreen(b.pins[i]); });
-      ctx.save();
-      ctx.strokeStyle = hexA(prefs.netColor, .45); ctx.lineWidth = 0.8 * prefs.outlineWidth;
-      ctx.setLineDash([4, 4]); ctx.lineDashOffset = -state.pulse * 22;
-      ctx.beginPath();
-      var used = [0], left = pts.map(function (_, i) { return i; }).slice(1);
-      while (left.length) {
-        var last = pts[used[used.length - 1]], bi = 0, bd = Infinity;
-        left.forEach(function (idx, k) {
-          var d = Math.hypot(pts[idx].x - last.x, pts[idx].y - last.y);
-          if (d < bd) { bd = d; bi = k; }
-        });
-        var nxt = left.splice(bi, 1)[0];
-        ctx.moveTo(last.x, last.y); ctx.lineTo(pts[nxt].x, pts[nxt].y);
-        used.push(nxt);
-      }
-      ctx.stroke(); ctx.restore();
-    }
-    // componentes: footprint fino + corpo realista (v25.04) com
-    // terminais nas pontas; nome confinado ao centro livre do corpo
-    var showLabels = $('showLabels').checked;
-    b.parts.forEach(function (part, i) {
-      if (!visibleSide(part.side)) return;
-      var rc = partRect(part); if (!rc) return;
-      var w = rc.bw, h = rc.bh;
-      if (rc.x + rc.w < -40 || rc.y + rc.h < -40 || rc.x > r.width + 40 || rc.y > r.height + 40) return;
-      var other = part.side !== 'both' && part.side !== state.side;
-      var sel = i === state.selPart;
-      polyPath(rc.pts);
-      ctx.fillStyle = '#000'; ctx.fill();
-      ctx.strokeStyle = sel ? prefs.selColor : other ? '#333' : '#565656';
-      ctx.lineWidth = (sel ? 1.4 : 0.9) * prefs.outlineWidth;
-      if (other && !sel) ctx.setLineDash([4, 4]);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      var drawn = drawComponentBody(part, i, rc,
-        { classic: true, other: other, sel: sel });
-      if (sel) { // cruz de mira discreta, atrás do nome
-        var cx = rc.cx, cy = rc.cy, arm = Math.max(5, Math.min(12, Math.min(w, h) * 0.08));
-        ctx.strokeStyle = 'rgba(201,160,160,.55)'; ctx.lineWidth = 1.1;
-        ctx.beginPath();
-        ctx.moveTo(cx - arm, cy); ctx.lineTo(cx + arm, cy);
-        ctx.moveTo(cx, cy - arm); ctx.lineTo(cx, cy + arm);
-        ctx.stroke();
-      }
-      // Nome pelo eixo comprido do corpo (v26), confinado ao centro
-      // livre entre os terminais (v25.04): não nasce atrás dos pinos.
-      if (showLabels) drawPartName(part, rc, sel,
-        other ? '#777' : drawn.labelColor, drawn.labelLong, drawn.labelShift);
-    });
+  /* Pinos em círculo vazado com número (estilo clássico das peças,
+   * v25.08): no tema clássico e também sobre os temas PCB quando
+   * Peças = Clássico. Selecionado vermelho cheio, número branco. */
+  function drawHollowPins(r, b, netPins, zoomPct, onTheme) {
     // pinos: círculos vazados com número; selecionado vermelho cheio
     if ($('showPins').checked) {
       var simple = zoomPct < 0.9 || b.pins.length > 6000;
@@ -1156,11 +1155,12 @@
           ctx.fillStyle = prefs.selColor; ctx.fill();
           ctx.strokeStyle = prefs.selColor; ctx.lineWidth = 1.4 * prefs.outlineWidth; ctx.stroke();
         } else {
-          ctx.fillStyle = '#000'; ctx.fill();
+          ctx.fillStyle = onTheme ? 'rgba(0,0,0,.38)' : '#000'; ctx.fill();
           // cores fortes só na seleção/rede; GND/alimentação bem discretos
           ctx.strokeStyle = inNet ? prefs.netColor
-            : isGroundNet(pin.net) ? '#4a7d5c'
-            : isPowerNet(pin.net) ? '#8a4a4a' : '#9a9a9a';
+            : isGroundNet(pin.net) ? (onTheme ? '#7fd6a4' : '#4a7d5c')
+            : isPowerNet(pin.net) ? (onTheme ? '#ff9a9a' : '#8a4a4a')
+            : onTheme ? '#e3e3e3' : '#9a9a9a';
           ctx.lineWidth = (inNet ? 1.4 : 0.9) * prefs.outlineWidth; ctx.stroke();
         }
         var num = String(pin.name == null ? '' : pin.name);
@@ -1179,6 +1179,72 @@
         }
       });
     }
+  }
+  function drawClassic(r, b, netPins, netList, zoomPct) {
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, r.width, r.height);
+    if (b.outline.length > 2) {
+      outlinePath(b);
+      ctx.fillStyle = '#000'; ctx.fill();
+      ctx.strokeStyle = '#555'; ctx.lineWidth = prefs.outlineWidth; ctx.stroke();
+    }
+    // ratsnest fino (guia da rede, liga/desliga na toolbar)
+    if ($('showRatsnest').checked && netList.length > 1 && netList.length <= 600) {
+      var pts = netList.map(function (i) { return toScreen(b.pins[i]); });
+      ctx.save();
+      ctx.strokeStyle = hexA(prefs.netColor, .45); ctx.lineWidth = 0.8 * prefs.outlineWidth;
+      ctx.setLineDash([4, 4]); ctx.lineDashOffset = -state.pulse * 22;
+      ctx.beginPath();
+      var used = [0], left = pts.map(function (_, i) { return i; }).slice(1);
+      while (left.length) {
+        var last = pts[used[used.length - 1]], bi = 0, bd = Infinity;
+        left.forEach(function (idx, k) {
+          var d = Math.hypot(pts[idx].x - last.x, pts[idx].y - last.y);
+          if (d < bd) { bd = d; bi = k; }
+        });
+        var nxt = left.splice(bi, 1)[0];
+        ctx.moveTo(last.x, last.y); ctx.lineTo(pts[nxt].x, pts[nxt].y);
+        used.push(nxt);
+      }
+      ctx.stroke(); ctx.restore();
+    }
+    // componentes (v25.08, Peças): Clássico = só o contorno fino +
+    // nome cinza grande (anterior); Realista = corpo proporcional
+    // com terminais nas pontas e nome no centro livre (v25.04)
+    var showLabels = $('showLabels').checked;
+    var classicParts = prefs.partStyle === 'classic';
+    b.parts.forEach(function (part, i) {
+      if (!visibleSide(part.side)) return;
+      var rc = partRect(part); if (!rc) return;
+      var w = rc.bw, h = rc.bh;
+      if (rc.x + rc.w < -40 || rc.y + rc.h < -40 || rc.x > r.width + 40 || rc.y > r.height + 40) return;
+      var other = part.side !== 'both' && part.side !== state.side;
+      var sel = i === state.selPart;
+      polyPath(rc.pts);
+      ctx.fillStyle = '#000'; ctx.fill();
+      ctx.strokeStyle = sel ? prefs.selColor : other ? '#333' : '#565656';
+      ctx.lineWidth = (sel ? 1.4 : 0.9) * prefs.outlineWidth;
+      if (other && !sel) ctx.setLineDash([4, 4]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      var drawn = classicParts
+        ? { labelLong: Math.max(w, h) * 0.98, labelShift: 0,
+            labelColor: sel ? '#c9c9c9' : '#9a9a9a' }
+        : drawComponentBody(part, i, rc,
+            { classic: true, other: other, sel: sel });
+      if (sel) { // cruz de mira discreta, atrás do nome
+        var cx = rc.cx, cy = rc.cy, arm = Math.max(5, Math.min(12, Math.min(w, h) * 0.08));
+        ctx.strokeStyle = 'rgba(201,160,160,.55)'; ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(cx - arm, cy); ctx.lineTo(cx + arm, cy);
+        ctx.moveTo(cx, cy - arm); ctx.lineTo(cx, cy + arm);
+        ctx.stroke();
+      }
+      // Nome pelo eixo comprido do corpo (v26), confinado ao centro
+      // livre entre os terminais (v25.04): não nasce atrás dos pinos.
+      if (showLabels) drawPartName(part, rc, sel,
+        other ? '#777' : drawn.labelColor, drawn.labelLong, drawn.labelShift);
+    });
+    drawHollowPins(r, b, netPins, zoomPct, false);
     // test points: círculo vazado cinza
     b.nails.forEach(function (n) {
       if (!visibleSide(n.side)) return;
@@ -1191,6 +1257,7 @@
       ctx.beginPath(); ctx.arc(s.x, s.y, 1.2, 0, 7);
       ctx.fillStyle = inNet ? prefs.netColor : '#5a7a68'; ctx.fill();
     });
+    drawAllPartVolts(r, b);
     drawPowerOverlay(r);
     drawMeasure(b);
   }
@@ -1382,9 +1449,12 @@
       ctx.stroke(); ctx.restore();
     }
 
-    // componentes: serigrafia + corpo realista (v25.04) por tipo de
-    // peça (terminais, faixa, pino 1, contatos), nome no centro livre
+    // componentes (v25.08, Peças): Realista = serigrafia + corpo por
+    // tipo de peça (terminais, faixa, pino 1, contatos), nome no
+    // centro livre; Clássico = contorno fino + nome cinza grande +
+    // pinos em círculo vazado, também sobre os temas PCB
     var showLabels = $('showLabels').checked;
+    var classicParts = prefs.partStyle === 'classic';
     b.parts.forEach(function (part, i) {
       if (!visibleSide(part.side)) return;
       var rc = partRect(part); if (!rc) return;
@@ -1400,9 +1470,23 @@
       ctx.lineWidth = (sel ? 2 : 1.2) * prefs.outlineWidth;
       if (!prefs.showSilk && !sel) ctx.globalAlpha = 0;
       polyPath(silkPts); ctx.stroke(); ctx.globalAlpha = 1;
-      var drawn = drawComponentBody(part, i, rc,
-        { classic: false, other: other, sel: sel });
-      if (!drawn.detail) { // longe: corpo simples de antes
+      var drawn;
+      if (classicParts) {
+        // contorno fino do footprint, sem corpo: nome cinza grande
+        polyPath(rc.pts);
+        ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.fill();
+        ctx.strokeStyle = sel ? prefs.selColor
+          : other ? 'rgba(255,255,255,.35)' : 'rgba(235,235,235,.8)';
+        ctx.lineWidth = (sel ? 1.4 : 0.9) * prefs.outlineWidth;
+        if (other && !sel) ctx.setLineDash([4, 4]);
+        ctx.stroke(); ctx.setLineDash([]);
+        drawn = { detail: 1, labelLong: Math.max(rc.bw, rc.bh) * 0.98,
+                  labelShift: 0, labelColor: sel ? '#e8e8e8' : '#cfcfcf' };
+      } else {
+        drawn = drawComponentBody(part, i, rc,
+          { classic: false, other: other, sel: sel });
+      }
+      if (!classicParts && !drawn.detail) { // longe: corpo simples de antes
         ctx.fillStyle = sel ? 'rgba(120,84,20,.92)'
           : other ? 'rgba(70,80,95,.35)' : 'rgba(24,29,38,.94)';
         polyPath(rc.pts); ctx.fill();
@@ -1420,8 +1504,11 @@
       }
     });
 
-    // pinos/pads metálicos (sprites; em zoom baixo, pontos simples em lote)
-    if ($('showPins').checked) {
+    // pinos: Peças Clássico = círculo vazado com número (v25.08);
+    // Realista = pads metálicos (sprites; zoom baixo, lote simples)
+    if (classicParts) {
+      drawHollowPins(r, b, netPins, zoomPct, true);
+    } else if ($('showPins').checked) {
       var simple = zoomPct < 0.9 || b.pins.length > 6000;
       var batches = {};
       b.pins.forEach(function (pin, i) {
@@ -1487,6 +1574,7 @@
       ctx.fillStyle = inNet ? prefs.netColor : '#2ee6a8'; ctx.fill();
     });
 
+    drawAllPartVolts(r, b);
     drawPowerOverlay(r);
     drawNotes();
     if (state.measurePins.length) {
@@ -2053,6 +2141,18 @@
       var cls = isGroundNet(net) ? ' class="net-gnd"' : isPowerNet(net) ? ' class="net-pwr"' : '';
       return '<span' + cls + '>' + esc(net) + '</span>';
     }
+    /* Volts esperados do pino (v25.09): inferidos do nome da rede
+     * (js/volts.js); rede sem tensão no nome mostra "—" ou o aviso
+     * de conferir, nunca um número inventado. */
+    function voltCell(net) {
+      var info = window.BoardVolts ? window.BoardVolts.netVoltage(net) : null;
+      if (!info) return '<td class="volt-none" title="Rede sem tensão ' +
+        'inferível pelo nome">—</td>';
+      var title = 'Inferido pelo nome da rede — não é o esquema oficial' +
+        (info.note ? ' · ' + info.note : '');
+      return '<td class="volt-cell volt-' + info.kind + '" title="' +
+        esc(title) + '">' + esc(info.label) + '</td>';
+    }
     function pinRows(idxs, showPart) {
       return idxs.map(function (i) {
         var p = b.pins[i];
@@ -2062,12 +2162,19 @@
         var cls = i === state.selPin ? 'sel'
           : (state.selNet && p.net === state.selNet ? 'innet' : '');
         return '<tr data-pin="' + i + '"' + (cls ? ' class="' + cls + '"' : '') +
-          '><td>' + esc(label) + '</td><td>' + netCell(p.net) + '</td></tr>';
+          '><td>' + esc(label) + '</td><td>' + netCell(p.net) + '</td>' +
+          voltCell(p.net) + '</tr>';
       }).join('');
     }
     function pinTable(idxs, showPart) {
-      return '<table class="pin-table"><thead><tr><th>Pin</th><th>Netname</th></tr></thead><tbody>' +
-        pinRows(idxs, showPart) + '</tbody></table>';
+      return '<table class="pin-table"><thead><tr><th>Pin</th><th>Netname</th>' +
+        '<th title="Tensão esperada inferida pelo nome da rede">Volts esperados</th>' +
+        '</tr></thead><tbody>' +
+        pinRows(idxs, showPart) + '</tbody></table>' +
+        '<p class="muted volt-hint">⚡ Volts inferidos pelo nome da rede ' +
+        '(+3V3 = 3,3 V, GND = 0 V, sinal = nível lógico) — guia de ' +
+        'bancada, não é o esquema oficial. Rede sem tensão no nome ' +
+        'não ganha número inventado.</p>';
     }
     var html = '';
     if (state.selRail && state.railByNet[state.selRail]) {
@@ -2153,19 +2260,34 @@
       }
       if (state.selNet)
         html += '<br>Rede destacada: <strong>' + esc(state.selNet) + '</strong>';
+      var voltSummary = window.BoardVolts
+        ? window.BoardVolts.partSummary(b, state.selPart) : '';
+      if (voltSummary)
+        html += '<br>⚡ Volts esperados nesta peça: <strong>' +
+          esc(voltSummary) + '</strong> <span class="meta">(inferido ' +
+          'pelas redes dos pinos)</span>';
       html += '</p>' + pinTable(idxs, false);
     } else if (state.selNet) {
       var net = state.nets.filter(function (n) { return n.name === state.selNet; })[0];
       if (net) {
+        var netInfo = window.BoardVolts
+          ? window.BoardVolts.netVoltage(net.name) : null;
         html += '<h3 class="comp-head">' + esc(net.name) + '</h3>' +
-          '<p class="comp-meta">Rede com <strong>' + net.pins.length + '</strong> pino(s) destacado(s) na placa.</p>' +
-          pinTable(net.pins, true);
+          '<p class="comp-meta">Rede com <strong>' + net.pins.length + '</strong> pino(s) destacado(s) na placa.' +
+          (netInfo ? '<br>⚡ Volts esperados: <strong>' + esc(netInfo.label) +
+            '</strong> <span class="meta">(inferido pelo nome da rede)</span>' : '') +
+          '</p>' + pinTable(net.pins, true);
       }
     } else if (state.selPin >= 0 && b.pins[state.selPin]) {
       var pin = b.pins[state.selPin];
+      var pinInfo = window.BoardVolts
+        ? window.BoardVolts.netVoltage(pin.net) : null;
       html += '<h3 class="comp-head">Pino ' + esc(pin.name || '?') + '</h3>' +
         '<p class="comp-meta">Rede: ' + netCell(pin.net) + ' · lado ' + esc(pin.side) +
-        ' · posição ' + Math.round(pin.x) + ', ' + Math.round(pin.y) + '</p>';
+        ' · posição ' + Math.round(pin.x) + ', ' + Math.round(pin.y) +
+        (pinInfo ? '<br>⚡ Volts esperados: <strong>' + esc(pinInfo.label) +
+          '</strong> <span class="meta">(inferido pelo nome da rede)</span>' : '') +
+        '</p>';
     }
     html += partSheetHtml();
     html += signalSectionHtml();
@@ -3485,7 +3607,7 @@
     // caixa de cada componente a partir dos pinos (p/ peças sem p1/p2)
     // + índice de pinos por peça (desenho realista sem varrer a placa)
     board.parts.forEach(function (part) {
-      part._bbox = null; part._pins = []; part._kind = null;
+      part._bbox = null; part._pins = []; part._kind = null; part._volts = undefined;
     });
     board.pins.forEach(function (pin, pinIdx) {
       if (pin.part < 0 || !board.parts[pin.part]) return;
@@ -3706,6 +3828,10 @@
   }
   $('demoBtn').addEventListener('click', function () {
     loadBoard(demoBoard(), 'placa-demo (embutida)');
+  // Atualização automática: checa ao abrir, sem travar a abertura
+  // nem reclamar offline (Configurações → Atualizações desliga).
+  if (prefs.autoUpdate)
+    setTimeout(function () { checkForUpdates(false); }, 2500);
     toast('Placa de demonstração carregada. Busque por U1 ou GND!', true);
   });
   function fmtAngle(deg) {
@@ -3980,7 +4106,7 @@
   $('csvPartsBtn').addEventListener('click', function () { runExport('csvParts'); });
   $('csvNetsBtn').addEventListener('click', function () { runExport('csvNets'); });
   ['showLabels', 'showPins', 'showOther', 'showRatsnest', 'showPowerPath',
-   'showPinNumbers', 'showSilk', 'showNotes'].forEach(function (id) {
+   'showPinNumbers', 'showSilk', 'showNotes', 'showVolts'].forEach(function (id) {
     $(id).addEventListener('change', function () {
       prefs[CHECK_PREFS[id]] = this.checked; savePrefs(); syncPrefsUI(); draw();
     });
@@ -4306,6 +4432,11 @@
       item.querySelector('.tick').textContent = panelVisible(side) ? '✓' : '';
       item.setAttribute('aria-checked', panelVisible(side) ? 'true' : 'false');
     });
+    document.querySelectorAll('[data-part-style]').forEach(function (item) {
+      var on = prefs.partStyle === item.getAttribute('data-part-style');
+      item.querySelector('.tick').textContent = on ? '✓' : '';
+      item.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
   }
   /* Painéis estilo navegador (v27): acoplado em janela normal (estado
    * salvo nas preferências), gaveta sobre a placa em janela pequena
@@ -4445,6 +4576,14 @@
       togglePanel(item.getAttribute('data-panel'));
     });
   });
+  // Peças: Clássico × Realista (v25.08) — aplica na hora, fica salvo
+  // nas preferências e sincroniza com o seletor das Configurações
+  document.querySelectorAll('[data-part-style]').forEach(function (item) {
+    item.addEventListener('click', function () {
+      setPref('partStyle', item.getAttribute('data-part-style'));
+      syncMenuChecks();
+    });
+  });
   document.querySelectorAll('[data-note-action]').forEach(function (item) {
     item.addEventListener('click', function () {
       closeMenus();
@@ -4494,6 +4633,164 @@
   $('helpModal').addEventListener('click', function (e) {
     if (e.target === $('helpModal')) $('helpModal').hidden = true;
   });
+  /* ---------- atualização automática / launcher (v25.10) ----------
+   * Ao abrir (se a preferência estiver ligada) procura a Release
+   * mais recente no GitHub e avisa num banner discreto, sem modal
+   * e sem quebrar offline. Baixar usa o pacote certo do sistema:
+   * no desktop quem baixa é o processo principal (AppImage troca
+   * o próprio arquivo e oferece reiniciar; .deb/.rpm/.exe abrem o
+   * instalador/arquivo); na web, abre o download no navegador. */
+  var updateState = { result: null, checking: false, downloading: false };
+  function updatePlatformInfo() {
+    var ua = navigator.userAgent || '';
+    return {
+      platform: /Windows/i.test(ua) ? 'win32'
+        : /Macintosh|Mac OS/i.test(ua) ? 'darwin'
+        : /Linux/i.test(ua) ? 'linux' : 'web'
+    };
+  }
+  function setUpdateStatus(msg) {
+    var el = $('updateStatus');
+    if (el) el.textContent = msg;
+  }
+  function showUpdateBanner(result) {
+    var banner = $('updateBanner');
+    if (!banner || !result || result.status !== 'update') return;
+    $('updateBannerText').textContent =
+      '⬆️ BoardViewer Plus v' + result.release.version +
+      ' disponível (você está na v' + result.current + '). ' +
+      (result.asset ? result.hint
+        : 'Abra a release p/ baixar o pacote do seu sistema.');
+    $('updateDownloadBtn').hidden = !result.asset;
+    $('updateDownloadBtn').disabled = false;
+    $('updateDownloadBtn').textContent = 'Baixar atualização';
+    banner.hidden = false;
+  }
+  function hideUpdateBanner() { $('updateBanner').hidden = true; }
+  function applyUpdateResult(result, manual) {
+    updateState.result = result;
+    var label = $('updateVersionLabel');
+    if (label) label.textContent = 'Versão atual: v' + result.current;
+    if (result.status === 'update') {
+      setUpdateStatus('Versão nova: v' + result.release.version +
+        '. ' + (result.asset ? result.hint
+          : 'Sem pacote p/ este sistema nesta release — abra a release.'));
+      showUpdateBanner(result);
+      if (manual) toast('Atualização disponível: v' +
+        result.release.version, true);
+    } else if (result.status === 'current') {
+      setUpdateStatus('Você já está na versão mais recente (v' +
+        result.current + ').');
+      if (manual) toast('Você já está na versão mais recente (v' +
+        result.current + ').', true);
+    } else if (manual) {
+      setUpdateStatus('Não deu p/ confirmar a versão mais recente agora.');
+      toast('Não deu p/ verificar atualização agora.');
+    }
+  }
+  function checkForUpdates(manual) {
+    if (!window.BoardUpdate || updateState.checking)
+      return Promise.resolve(null);
+    updateState.checking = true;
+    if (manual) setUpdateStatus('Procurando atualização…');
+    var done = function (result) {
+      updateState.checking = false;
+      if (result) applyUpdateResult(result, manual);
+      return result;
+    };
+    var fail = function () {
+      updateState.checking = false;
+      // Offline na checagem automática: silêncio, nada quebra.
+      if (manual) {
+        setUpdateStatus('Sem conexão com o GitHub agora — tente de novo ' +
+          'quando estiver online.');
+        toast('Sem conexão p/ verificar atualização.');
+      }
+      return null;
+    };
+    if (window.bvDesktop && window.bvDesktop.updateCheck) {
+      return window.bvDesktop.updateCheck()
+        .then(function (r) { return done(r && r.result); }, fail);
+    }
+    // Web: API pública do GitHub (CORS liberado), sem login.
+    return fetch(window.BoardUpdate.API_LATEST, {
+      headers: { Accept: 'application/vnd.github+json' }
+    }).then(function (res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.json();
+    }).then(function (release) {
+      return done(window.BoardUpdate.evaluate(release,
+        window.BoardUpdate.CURRENT_VERSION, updatePlatformInfo()));
+    }, fail);
+  }
+  function downloadUpdate() {
+    var result = updateState.result;
+    if (!result || !result.asset || updateState.downloading) return;
+    if (!window.bvDesktop || !window.bvDesktop.updateDownload) {
+      window.open(result.asset.url, '_blank', 'noopener');
+      return;
+    }
+    updateState.downloading = true;
+    var btn = $('updateDownloadBtn');
+    btn.disabled = true;
+    btn.textContent = 'Baixando…';
+    window.bvDesktop.updateDownload(result.asset).then(function (r) {
+      updateState.downloading = false;
+      hideUpdateBanner();
+      if (r && r.canRelaunch) {
+        toast('Atualização instalada (v' + result.release.version +
+          '). Reiniciar agora?', true, 'Reiniciar', function () {
+            window.bvDesktop.updateRelaunch();
+          });
+        setUpdateStatus('v' + result.release.version +
+          ' já está no lugar do AppImage antigo — reinicie p/ usar.');
+      } else {
+        toast('Baixado: ' + (r && r.path ? r.path : result.asset.name) +
+          '. ' + result.hint, true);
+        setUpdateStatus('Download pronto em ' +
+          (r && r.path ? r.path : 'Downloads') + '. ' + result.hint);
+      }
+    }, function (e) {
+      updateState.downloading = false;
+      btn.disabled = false;
+      btn.textContent = 'Tentar baixar de novo';
+      toast('Download da atualização falhou: ' +
+        String(e && e.message || e));
+    });
+  }
+  if (window.bvDesktop && window.bvDesktop.onUpdateProgress) {
+    window.bvDesktop.onUpdateProgress(function (got, total) {
+      if (!updateState.downloading || !total) return;
+      $('updateDownloadBtn').textContent = 'Baixando… ' +
+        Math.round(got / total * 100) + '%';
+    });
+  }
+  if (window.bvDesktop && window.bvDesktop.onCheckUpdateRequest) {
+    window.bvDesktop.onCheckUpdateRequest(function () {
+      checkForUpdates(true);
+    });
+  }
+  document.querySelectorAll('[data-check-update]').forEach(function (item) {
+    item.addEventListener('click', function () {
+      closeMenus(); checkForUpdates(true);
+    });
+  });
+  $('checkUpdateBtn').addEventListener('click', function () {
+    checkForUpdates(true);
+  });
+  $('updateDownloadBtn').addEventListener('click', downloadUpdate);
+  $('updateReleaseBtn').addEventListener('click', function () {
+    var url = updateState.result && updateState.result.release
+      ? updateState.result.release.url
+      : window.BoardUpdate.RELEASES_URL;
+    if (window.bvDesktop && window.bvDesktop.openExternal)
+      window.bvDesktop.openExternal(url);
+    else window.open(url, '_blank', 'noopener');
+  });
+  $('updateDismissBtn').addEventListener('click', hideUpdateBanner);
+  // Gancho p/ smoke test e depuração (sem rede: injeta o resultado).
+  window.__bvUpdate = { check: checkForUpdates, apply: applyUpdateResult,
+                        state: updateState };
   $('collapseLeft').addEventListener('click', function () { togglePanel('left'); });
   $('collapseRight').addEventListener('click', function () { togglePanel('right'); });
   $('expandLeft').addEventListener('click', function () { ensurePanel('left'); });
