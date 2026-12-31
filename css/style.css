@@ -849,3 +849,39 @@ body[data-ui-theme="light"] .sch-view{background:#c9ced6}
   .sch-follow{font-size:0}
   .sch-follow input{font-size:12px}
 }
+
+/* Diagnóstico por sintoma + OS/laudo (v25.19) */
+.diag-form{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0}
+.diag-field{display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--muted)}
+.diag-field input,.diag-field select,.diag-field textarea{
+  background:var(--input-bg);border:1px solid transparent;
+  border-radius:var(--radius);color:var(--text-strong);
+  padding:6px 8px;font-size:12.5px;outline:none;min-width:0;font-family:inherit}
+.diag-field input:focus,.diag-field select:focus,.diag-field textarea:focus{
+  border-color:var(--sel-border)}
+.diag-wide{margin:6px 0}
+.diag-symptoms{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}
+.diag-sym{cursor:pointer}
+.diag-progress{height:8px;border:1px solid var(--border-soft);
+  border-radius:4px;overflow:hidden;margin:6px 0;background:var(--panel3)}
+.diag-progress span{display:block;height:100%;background:#35c26a;
+  transition:width .25s ease}
+.diag-verdict{margin:6px 0;font-size:12px;line-height:1.45;
+  border:1px solid var(--border-soft);border-radius:var(--radius);
+  padding:7px 9px;white-space:normal}
+.diag-verdict.diag-fail{border-color:#e5484d;color:#ffb3b8}
+.diag-verdict.diag-ok{border-color:#35c26a;color:#a7e8c0}
+.item-list li.diag-step{align-items:flex-start;cursor:default}
+.item-list li.diag-step .meta{white-space:normal}
+.diag-step-next{background:var(--sel-soft,rgba(255,176,0,.08))}
+.diag-step-fail{background:rgba(229,72,77,.10)}
+.diag-step-ok{opacity:.82}
+.diag-answer{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.diag-mark{cursor:pointer}
+.diag-mark-ok.active{background:#14532d;border-color:#35c26a;color:#fff}
+.diag-mark-fail.active{background:#7f1d1d;border-color:#e5484d;color:#fff}
+.diag-mark-skip.active{background:#3f3f46;border-color:#a1a1aa;color:#fff}
+.diag-value,.diag-note{flex:1 1 130px;min-width:0;background:var(--input-bg);
+  border:1px solid transparent;border-radius:var(--radius);
+  color:var(--text-strong);padding:4px 7px;font-size:12px;outline:none}
+.diag-value:focus,.diag-note:focus{border-color:var(--sel-border)}

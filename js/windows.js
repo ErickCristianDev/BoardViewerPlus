@@ -38,6 +38,9 @@
     { id: 'sectors',   tab: 'sectors', icon: '🗺️', title: 'Setores da placa',
       hint: 'Quais setores fazem o quê: entrada, primárias, CPU, vídeo, EC… inferidos das redes (O)',
       width: 440, height: 620 },
+    { id: 'diagnosis', tab: 'diagnosis', icon: '🩺', title: 'Diagnóstico + OS',
+      hint: 'Sintoma → roteiro de conferência nesta placa, ficha da ordem de serviço e laudo (Q)',
+      width: 460, height: 640 },
     { id: 'inspector', tab: null,      icon: '▦', title: 'Inspetor — ficha, volts e pinos',
       hint: 'Ficha técnica, volts esperados e tabela Pin | Netname da seleção (I)',
       width: 360, height: 560 }

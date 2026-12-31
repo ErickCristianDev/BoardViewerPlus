@@ -15,6 +15,25 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
 
 ## ✨ Recursos
 
+- **🩺 Diagnóstico por sintoma + OS/laudo (v25.19)**: janela própria
+  na barra (**Diagnóstico**, tecla `Q`) p/ o dia a dia da bancada —
+  escolha o **sintoma** (não liga, curto na entrada, liga sem vídeo,
+  desliga, não carrega, Wi-Fi/USB/áudio/SSD/teclado/tela/rede…) e o
+  app monta um **roteiro de conferência na ordem certa**, casando
+  cada passo com as **redes reais desta placa** (clique destaca),
+  as **peças principais do setor** (clique seleciona/destaca o
+  setor) e a **medição que você já registrou**. Marque **✓ OK /
+  ✕ falha / – pular** com o valor lido e nota: barra de progresso,
+  **próximo passo** e **primeira falha** apontados, respostas salvas
+  por placa (trocar de sintoma não apaga o outro roteiro). Junto, a
+  **ficha da ordem de serviço** (OS, cliente, aparelho, série,
+  status, defeito relatado, orçamento e conclusão) e a saída pronta:
+  **laudo em TXT**, **imprimir/salvar PDF** e **resumo curto p/
+  mandar ao cliente** sem jargão — o laudo junta roteiro, medições,
+  notas e lista de troca da placa. Roteiro inferido pelo nome das
+  redes: guia de bancada, não substitui esquema nem medição.
+  Lógica pura em `js/diagnosis.js`
+
 - **🗺️ Setores da placa (v25.18)**: janela própria na barra
   (**Setores**, tecla `O`) que mostra **quais setores são
   responsáveis por quais funcionamentos** — entrada/carregador,
@@ -731,6 +750,7 @@ BoardViewerPlus/
 ├── js/windows.js       # janelas de ferramentas: registro/layout salvo (também roda no Node)
 ├── js/compat.js        # modelos compatíveis: identidade da placa, fontes e confiança (também roda no Node)
 ├── js/sectors.js       # setores da placa: quem faz o quê, inferido (também roda no Node)
+├── js/diagnosis.js     # diagnóstico por sintoma + OS/laudo (também roda no Node)
 ├── js/schematic.js     # esquema elétrico sincronizado: busca no PDF + tela dividida (também roda no Node)
 ├── js/vendor/pdfjs/    # pdf.js da Mozilla embutido local (Apache-2.0, build legacy)
 ├── examples/           # exemplos .brd, .bvr, .cad, .kicad_pcb, EAGLE, .ipc e .pos
@@ -755,10 +775,38 @@ BoardViewerPlus/
 ├── test/windows.test.js # testes das janelas de ferramentas/layout
 ├── test/compat.test.js  # testes dos modelos compatíveis/fontes/confiança
 ├── test/sectors.test.js # testes dos setores da placa inferidos
+├── test/diagnosis.test.js # testes do diagnóstico por sintoma + OS/laudo
 └── test/schematic.test.js # testes da busca/sincronização com o esquema
 ```
 
 ## 📝 Changelog
+
+### v25.19 (diagnóstico por sintoma + ordem de serviço/laudo)
+- **Janela 🩺 Diagnóstico + OS** na barra de ferramentas (tecla
+  `Q`, menus Exibir/Ferramentas, padrão das outras janelas:
+  arrasta, redimensiona, layout salvo, contagem de passos no título)
+- **12 sintomas** com roteiro em ordem de bancada: não liga, curto
+  na entrada/fonte desarma, liga sem vídeo, liga e desliga, não
+  carrega/bateria, Wi-Fi/Bluetooth, USB/USB-C, áudio, SSD/HD,
+  teclado/touchpad, tela/backlight e rede cabeada
+- Cada passo casa com **esta placa**: redes reais encontradas pelo
+  nome (clique destaca a rede), peças principais do setor envolvido
+  (clique seleciona; botão 🗺️ destaca o setor inteiro) e a medição
+  já registrada na Bancada p/ aquela rede; rede não identificada é
+  dita como tal, sem inventar ponto de medição
+- **✓ OK / ✕ falha / – pular** por passo, com valor lido e nota,
+  barra de progresso, próximo passo destacado e veredito cauteloso
+  (“a sequência parou no passo N”); tudo **salvo por placa** e por
+  sintoma, sem apagar o roteiro ao trocar de sintoma
+- **Ficha da ordem de serviço** na mesma janela: OS, cliente,
+  aparelho, série, status (recebido → entregue), defeito relatado,
+  orçamento e conclusão — salva por placa
+- **Saídas prontas**: laudo completo em TXT (ficha + roteiro com
+  resultados + medições + notas + lista de troca + conclusão),
+  laudo em HTML p/ **imprimir/salvar em PDF** e **resumo curto p/
+  cliente** (copiar e colar no WhatsApp, sem jargão de rede)
+- Lógica pura em `js/diagnosis.js` + `test/diagnosis.test.js`
+- Versão desktop 25.19.0 (numeração menor: …, 25.17, 25.18, 25.19)
 
 ### v25.18 (setores da placa: quem faz o quê)
 - **Pedido do Erick** (p/ um amigo): saber quais setores são

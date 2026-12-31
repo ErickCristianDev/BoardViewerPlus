@@ -3,9 +3,31 @@
   "build": {
     "afterPack": "scripts/after-pack.cjs",
     "appId": "dev.erickcristian.BoardViewerPlus",
+    "deb": {
+      "depends": [
+        "libgtk-3-0",
+        "libnotify4",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "xdg-utils",
+        "libatspi2.0-0",
+        "libuuid1",
+        "libsecret-1-0"
+      ]
+    },
     "directories": {
       "output": "dist"
     },
+    "fileAssociations": [
+      {
+        "description": "Arquivo de placa (boardview)",
+        "ext": "brd bvr bv bdv asc cad gencad pcb ad cst tvw fz cae f2b kicad_pcb ipc d356 356 pos csv gbr ger pho art gtl gbl gts gbs gto gbo gtp gbp gm1 gko oln gml gpi gpb gpt top bot smt smb sst ssb cmp sol stc sts plc pls drl xln exc nc ncd tap drd",
+        "mimeType": "application/x-boardview",
+        "name": "Boardview",
+        "role": "Editor"
+      }
+    ],
     "files": [
       "main.js",
       "preload.js",
@@ -25,9 +47,38 @@
         "to": "."
       }
     ],
+    "flatpak": {
+      "base": "org.electronjs.Electron2.BaseApp",
+      "baseVersion": "23.08",
+      "finishArgs": [
+        "--share=network",
+        "--share=ipc",
+        "--socket=x11",
+        "--socket=wayland",
+        "--socket=pulseaudio",
+        "--device=dri",
+        "--filesystem=home",
+        "--talk-name=org.freedesktop.Notifications"
+      ],
+      "runtime": "org.freedesktop.Platform",
+      "runtimeVersion": "23.08",
+      "sdk": "org.freedesktop.Sdk"
+    },
     "linux": {
       "category": "Utility",
+      "desktop": {
+        "entry": {
+          "Categories": "Utility;",
+          "Comment": "Visualizador de placas (boardview)",
+          "MimeType": "application/x-boardview;",
+          "Name": "BoardViewer Plus"
+        }
+      },
       "icon": "build/icon.png",
+      "maintainer": "Erick Cristian <ErickCristianDev@users.noreply.github.com>",
+      "mimeTypes": [
+        "application/x-boardview"
+      ],
       "target": [
         {
           "arch": [
@@ -59,18 +110,6 @@
           ],
           "target": "flatpak"
         }
-      ],
-      "desktop": {
-        "entry": {
-          "Categories": "Utility;",
-          "Comment": "Visualizador de placas (boardview)",
-          "MimeType": "application/x-boardview;",
-          "Name": "BoardViewer Plus"
-        }
-      },
-      "maintainer": "Erick Cristian <ErickCristianDev@users.noreply.github.com>",
-      "mimeTypes": [
-        "application/x-boardview"
       ]
     },
     "mac": {
@@ -93,6 +132,13 @@
       "shortcutName": "BoardViewer Plus"
     },
     "productName": "BoardViewerPlus",
+    "publish": [
+      {
+        "owner": "ErickCristianDev",
+        "provider": "github",
+        "repo": "BoardViewerPlus"
+      }
+    ],
     "win": {
       "icon": "build/icon.ico",
       "target": [
@@ -109,53 +155,7 @@
           "target": "portable"
         }
       ]
-    },
-    "flatpak": {
-      "base": "org.electronjs.Electron2.BaseApp",
-      "baseVersion": "23.08",
-      "finishArgs": [
-        "--share=network",
-        "--share=ipc",
-        "--socket=x11",
-        "--socket=wayland",
-        "--socket=pulseaudio",
-        "--device=dri",
-        "--filesystem=home",
-        "--talk-name=org.freedesktop.Notifications"
-      ],
-      "runtime": "org.freedesktop.Platform",
-      "runtimeVersion": "23.08",
-      "sdk": "org.freedesktop.Sdk"
-    },
-    "deb": {
-      "depends": [
-        "libgtk-3-0",
-        "libnotify4",
-        "libnss3",
-        "libxss1",
-        "libxtst6",
-        "xdg-utils",
-        "libatspi2.0-0",
-        "libuuid1",
-        "libsecret-1-0"
-      ]
-    },
-    "fileAssociations": [
-      {
-        "description": "Arquivo de placa (boardview)",
-        "ext": "brd bvr bv bdv asc cad gencad pcb ad cst tvw fz cae f2b kicad_pcb ipc d356 356 pos csv gbr ger pho art gtl gbl gts gbs gto gbo gtp gbp gm1 gko oln gml gpi gpb gpt top bot smt smb sst ssb cmp sol stc sts plc pls drl xln exc nc ncd tap drd",
-        "mimeType": "application/x-boardview",
-        "name": "Boardview",
-        "role": "Editor"
-      }
-    ],
-    "publish": [
-      {
-        "provider": "github",
-        "owner": "ErickCristianDev",
-        "repo": "BoardViewerPlus"
-      }
-    ]
+    }
   },
   "description": "Visualizador de placas (boardview) estilo BoardViewer — versão desktop do BoardViewer Plus",
   "devDependencies": {
@@ -170,14 +170,14 @@
   "name": "boardviewer-plus",
   "scripts": {
     "dist": "electron-builder",
-    "dist:linux": "electron-builder --linux",
-    "dist:mac": "electron-builder --mac",
-    "dist:win": "electron-builder --win",
-    "icon": "python3 make-icon.py",
-    "start": "electron .",
     "dist:deb": "electron-builder --linux deb",
     "dist:flatpak": "electron-builder --linux flatpak",
-    "dist:rpm": "electron-builder --linux rpm"
+    "dist:linux": "electron-builder --linux",
+    "dist:mac": "electron-builder --mac",
+    "dist:rpm": "electron-builder --linux rpm",
+    "dist:win": "electron-builder --win",
+    "icon": "python3 make-icon.py",
+    "start": "electron ."
   },
-  "version": "25.18.0"
+  "version": "25.19.0"
 }

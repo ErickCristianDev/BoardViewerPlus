@@ -36,9 +36,13 @@
     compatLibrary: null, compatLibraryLoading: false,
     compatOnline: [], compatStatus: '', compatBusy: false,
     compatDraftModel: '', compatDraftNote: '',
-    sectorId: '', sectorCache: null, sectorCacheBoard: null // setores (v25.18)
+    sectorId: '', sectorCache: null, sectorCacheBoard: null, // setores (v25.18)
+    diagCase: null, diagKey: '' // diagnóstico por sintoma + OS (v25.19)
   };
 
+
+  state.diagCase = window.BoardDiagnosis
+    ? window.BoardDiagnosis.sanitizeCase(null) : { answers: {} };
 
   /* ---------- configurações / preferências (v14) ---------- */
   var PREF_DEFAULTS = {
@@ -3159,6 +3163,254 @@
     }
   }
 
+
+  /* ---------- diagnóstico por sintoma + OS/laudo (v25.19) ----------
+   * Escolhe o sintoma, segue o roteiro casado com as redes/setores
+   * desta placa marcando ✓/✕/– com o valor lido, e fecha com a
+   * ficha da ordem de serviço e o laudo exportável. Tudo salvo por
+   * placa no navegador (js/diagnosis.js). */
+  function saveDiagCase() {
+    state.diagCase.updated = Date.now();
+    try { localStorage.setItem(state.diagKey, JSON.stringify(state.diagCase)); }
+    catch (e) { /* sem localStorage: vale só nesta sessão */ }
+  }
+  function diagPlan() {
+    if (!state.board || !window.BoardDiagnosis || !state.diagCase.symptom)
+      return null;
+    return window.BoardDiagnosis.plan(state.diagCase.symptom, state.board,
+      sectorAnalysis(), state.measurements);
+  }
+  function diagMeta() {
+    return {
+      fileName: state.fileName,
+      dateStr: new Date().toLocaleString('pt-BR'),
+      measurements: window.BoardBench
+        ? window.BoardBench.listMeasurements(state.measurements) : [],
+      notes: window.BoardNotes ? window.BoardNotes.list(state.notes) : [],
+      swap: state.swapList || []
+    };
+  }
+  function diagBaseName() {
+    var os = state.diagCase.os ? '-OS' + state.diagCase.os.replace(/[^\w-]+/g, '') : '';
+    return (state.fileName || 'placa').replace(/\.[^.]+$/, '') + os + '-laudo';
+  }
+  function renderDiagnosisList(ul, q) {
+    ul.innerHTML = '';
+    var D = window.BoardDiagnosis;
+    var head = document.createElement('li');
+    head.className = 'compat-head diag-head';
+    if (!state.board || !D) {
+      head.innerHTML = '<p class="power-hint">Abra um boardview primeiro: ' +
+        'a janela monta o roteiro do sintoma com as redes e setores ' +
+        '<strong>desta placa</strong>, e a ficha da OS fica salva nela.</p>';
+      ul.appendChild(head);
+      return;
+    }
+    var c = state.diagCase;
+    var plan = diagPlan();
+    var prog = plan ? D.progress(c, plan) : null;
+    var verd = D.verdict(c, plan);
+    function field(key, label, ph) {
+      return '<label class="diag-field"><span>' + label + '</span>' +
+        '<input type="text" data-diag-field="' + key + '" value="' +
+        esc(c[key] || '') + '" placeholder="' + ph + '"></label>';
+    }
+    head.innerHTML =
+      '<strong>🩺 Diagnóstico guiado + ordem de serviço</strong>' +
+      '<p class="power-hint">Escolha o <strong>sintoma</strong> e confira ' +
+      'passo a passo na ordem de bancada — cada passo já vem com as ' +
+      '<strong>redes desta placa</strong>, as peças do setor e a medição ' +
+      'que você já registrou. Marque ✓/✕ com o valor lido: a ' +
+      '<strong>primeira falha</strong> é onde a sequência parou. Guia ' +
+      'inferido pelo nome das redes, não substitui o esquema.</p>' +
+      '<div class="diag-form">' +
+        field('os', 'OS nº', 'ex.: 1042') +
+        field('client', 'Cliente', 'nome') +
+        field('device', 'Aparelho', 'ex.: Notebook Dell 15') +
+        field('serial', 'Série', 'nº de série') +
+        '<label class="diag-field"><span>Status</span>' +
+          '<select data-diag-field="status">' + D.STATUSES.map(function (s) {
+            return '<option value="' + esc(s) + '"' +
+              (c.status === s ? ' selected' : '') + '>' + esc(s) + '</option>';
+          }).join('') + '</select></label>' +
+        field('budget', 'Orçamento', 'ex.: R$ 350') +
+      '</div>' +
+      '<label class="diag-field diag-wide"><span>Defeito relatado</span>' +
+        '<input type="text" data-diag-field="defect" value="' +
+        esc(c.defect || '') + '" placeholder="o que o cliente relatou"></label>' +
+      '<div class="diag-symptoms">' + D.SYMPTOMS.filter(function (sym) {
+          return !q || (sym.title + ' ' + sym.desc).toLowerCase().indexOf(q) !== -1;
+        }).map(function (sym) {
+          return '<button type="button" class="bench-chip diag-sym' +
+            (c.symptom === sym.id ? ' active' : '') + '" data-diag-sym="' +
+            sym.id + '" title="' + esc(sym.desc) + '">' + sym.icon + ' ' +
+            esc(sym.title) + '</button>';
+        }).join('') + '</div>' +
+      (plan
+        ? '<div class="diag-progress" role="progressbar" aria-valuenow="' +
+            prog.pct + '" aria-valuemin="0" aria-valuemax="100">' +
+            '<span style="width:' + prog.pct + '%"></span></div>' +
+          '<p class="diag-verdict diag-' + verd.level + '">' +
+            esc(verd.text) + '</p>'
+        : '<p class="power-hint">👆 Toque num sintoma p/ montar o roteiro.</p>') +
+      '<label class="diag-field diag-wide"><span>Conclusão / serviço feito</span>' +
+        '<textarea data-diag-field="conclusion" rows="2" ' +
+        'placeholder="ex.: MOSFET de entrada em curto, trocado; placa ligou e carregou.">' +
+        esc(c.conclusion || '') + '</textarea></label>' +
+      '<div class="compat-actions">' +
+        '<button type="button" class="btn" id="diagTxtBtn">⬇ Laudo (.txt)</button>' +
+        '<button type="button" class="btn" id="diagPrintBtn">🖨 Imprimir / PDF</button>' +
+        '<button type="button" class="btn" id="diagClientBtn">💬 Resumo p/ cliente</button>' +
+        (plan && prog.done
+          ? '<button type="button" class="btn" id="diagClearBtn">↩ Limpar roteiro</button>'
+          : '') +
+      '</div>';
+    ul.appendChild(head);
+
+    head.querySelectorAll('[data-diag-field]').forEach(function (input) {
+      input.addEventListener('input', function () {
+        c[input.getAttribute('data-diag-field')] = input.value;
+        saveDiagCase();
+      });
+      input.addEventListener('change', function () {
+        c[input.getAttribute('data-diag-field')] = input.value;
+        saveDiagCase();
+      });
+    });
+    head.querySelectorAll('[data-diag-sym]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        c.symptom = btn.getAttribute('data-diag-sym');
+        saveDiagCase(); renderList();
+        var sym = D.symptomById(c.symptom);
+        toast('🩺 Roteiro montado: ' + sym.title +
+          ' — comece pelo passo 1.', true);
+      });
+    });
+    head.querySelector('#diagTxtBtn').addEventListener('click', function () {
+      downloadText(diagBaseName() + '.txt',
+        D.reportText(c, diagPlan(), diagMeta()));
+    });
+    head.querySelector('#diagPrintBtn').addEventListener('click', function () {
+      var html = D.reportHtml(c, diagPlan(), diagMeta());
+      var url = URL.createObjectURL(new Blob([html],
+        { type: 'text/html;charset=utf-8' }));
+      var w = window.open(url, '_blank');
+      if (!w) downloadText(diagBaseName() + '.html', html, 'text/html');
+      setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+    });
+    head.querySelector('#diagClientBtn').addEventListener('click', function () {
+      copyText(D.clientSummary(c, diagPlan(), diagMeta()),
+        'Resumo p/ cliente');
+    });
+    var clearBtn = head.querySelector('#diagClearBtn');
+    if (clearBtn) clearBtn.addEventListener('click', function () {
+      plan.steps.forEach(function (step) { delete c.answers[step.id]; });
+      saveDiagCase(); renderList();
+      toast('Roteiro limpo (ficha da OS mantida).', true);
+    });
+
+    if (!plan) return;
+    plan.steps.forEach(function (step) {
+      var a = c.answers[step.id] || {};
+      var isNext = prog.next && prog.next.id === step.id && !prog.firstFail;
+      var li = document.createElement('li');
+      li.className = 'diag-step' +
+        (a.result ? ' diag-step-' + a.result : '') +
+        (isNext ? ' diag-step-next' : '');
+      if (step.sectorColor)
+        li.style.borderLeft = '4px solid ' + step.sectorColor;
+      var html = '<span class="compat-main">' +
+        '<strong>' + step.n + '. ' + esc(step.title) + '</strong>' +
+        (isNext ? ' <span class="compat-badge conf-provavel">próximo</span>' : '') +
+        (a.result ? ' <span class="meta">' + D.resultLabel(a.result) + '</span>' : '') +
+        '<br><span class="compat-detail">' + esc(step.check) + '</span>' +
+        '<br><span class="compat-detail"><strong>Esperado:</strong> ' +
+          esc(step.expected) + '</span>';
+      if (step.measurement)
+        html += '<br><span class="meta">📏 Já medido: ' +
+          esc(step.measurement.label) + ' = ' + esc(step.measurement.raw) +
+          (step.measurement.status ? ' (' + esc(step.measurement.status) + ')' : '') +
+          '</span>';
+      if (step.nets.length)
+        html += '<span class="sector-chips">' + step.nets.map(function (net) {
+          return '<button type="button" class="bench-chip diag-net" data-net="' +
+            esc(net) + '" title="Destacar esta rede na placa">⚡ ' +
+            esc(net) + '</button>';
+        }).join('') + '</span>';
+      else
+        html += '<br><span class="meta">Rede não identificada pelo nome ' +
+          'neste arquivo — procure no esquema.</span>';
+      if (step.parts.length)
+        html += '<span class="sector-chips">' + step.parts.map(function (p) {
+          return '<button type="button" class="bench-chip diag-part" ' +
+            'data-part="' + p.index + '" title="' +
+            esc((p.value || 'sem valor') + ' · peça principal do setor') +
+            '">' + esc(p.name) + '</button>';
+        }).join('') +
+        (step.sectorDetected
+          ? '<button type="button" class="bench-chip diag-sector" ' +
+            'data-sector="' + esc(step.sector) + '" title="Destacar o setor ' +
+            esc(step.sectorTitle) + ' na placa">🗺️ setor</button>' : '') +
+        '</span>';
+      html += '<span class="diag-answer">' +
+        ['ok', 'fail', 'skip'].map(function (r) {
+          return '<button type="button" class="bench-chip diag-mark' +
+            (a.result === r ? ' active diag-mark-' + r : '') +
+            '" data-diag-mark="' + r + '">' +
+            (r === 'ok' ? '✓ OK' : r === 'fail' ? '✕ Falha' : '– Pular') +
+            '</button>';
+        }).join('') +
+        '<input type="text" class="diag-value" placeholder="valor lido (ex.: 0V, 3,3V, diodo 0,45)" value="' +
+          esc(a.value || '') + '">' +
+        '<input type="text" class="diag-note" placeholder="nota (opcional)" value="' +
+          esc(a.note || '') + '">' +
+        '</span></span>';
+      li.innerHTML = html;
+      li.querySelectorAll('.diag-net').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          selectNet(btn.getAttribute('data-net'), true);
+        });
+      });
+      li.querySelectorAll('.diag-part').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          selectPart(parseInt(btn.getAttribute('data-part'), 10), true);
+        });
+      });
+      var sectorBtn = li.querySelector('.diag-sector');
+      if (sectorBtn) sectorBtn.addEventListener('click', function () {
+        if (state.sectorId !== step.sector) selectSector(step.sector);
+        else toast('Setor ' + step.sectorTitle + ' já destacado.', true);
+      });
+      function ensureAnswer() {
+        if (!c.answers[step.id])
+          c.answers[step.id] = { result: '', value: '', note: '', ts: 0 };
+        return c.answers[step.id];
+      }
+      li.querySelectorAll('[data-diag-mark]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var ans = ensureAnswer(), r = btn.getAttribute('data-diag-mark');
+          ans.result = ans.result === r ? '' : r;
+          ans.ts = Date.now();
+          if (!ans.result && !ans.value && !ans.note)
+            delete c.answers[step.id];
+          saveDiagCase(); renderList();
+          if (r === 'fail' && ans.result === 'fail')
+            toast('✕ Falha no passo ' + step.n + ' — ' + step.title +
+              '. Concentre aí antes de seguir.', false);
+        });
+      });
+      var valueInput = li.querySelector('.diag-value');
+      var noteInput = li.querySelector('.diag-note');
+      valueInput.addEventListener('input', function () {
+        ensureAnswer().value = valueInput.value; saveDiagCase();
+      });
+      noteInput.addEventListener('input', function () {
+        ensureAnswer().note = noteInput.value; saveDiagCase();
+      });
+      ul.appendChild(li);
+    });
+  }
+
   /* ---------- bancada de diagnóstico (v22) ---------- */
   function saveMeasurements() {
     try { localStorage.setItem(state.measKey, JSON.stringify(state.measurements)); }
@@ -4261,6 +4513,7 @@
     if (tab === 'audit') { renderAuditList(ul, q); return; }
     if (tab === 'compat') { renderCompatList(ul, q); return; }
     if (tab === 'sectors') { renderSectorsList(ul, q); return; }
+    if (tab === 'diagnosis') { renderDiagnosisList(ul, q); return; }
     var items = tab !== 'nets'
       ? b.parts.map(function (p, i) {
           return { label: p.name, cat: window.BoardAudit ? window.BoardAudit.classifyPart(p.name) : 'other',
@@ -4436,6 +4689,18 @@
       } catch (e) {
         state.compatStore = { entries: [], hidden: [] };
       }
+    }
+    // diagnóstico + OS (v25.19): ficha e roteiro salvos por placa
+    state.diagKey = state.notesKey.replace('boardviewerplus.notes.',
+      'boardviewerplus.diagnosis.');
+    try {
+      state.diagCase = window.BoardDiagnosis
+        ? window.BoardDiagnosis.sanitizeCase(
+            JSON.parse(localStorage.getItem(state.diagKey) || 'null'))
+        : { answers: {} };
+    } catch (e) {
+      state.diagCase = window.BoardDiagnosis
+        ? window.BoardDiagnosis.sanitizeCase(null) : { answers: {} };
     }
     renderFavorites(); syncNavButtons();
     state.partCategory = 'all'; state.auditCache = null;
@@ -4979,6 +5244,13 @@
         ? '(' + compatAnalysis().entries.length + ')' : '',
       sectors: b && window.BoardSectors
         ? '(' + sectorAnalysis().detected.length + ')' : '',
+      diagnosis: b && state.diagCase && state.diagCase.symptom
+        ? '(' + (function () {
+            var pl = diagPlan();
+            if (!pl) return '';
+            var pr = window.BoardDiagnosis.progress(state.diagCase, pl);
+            return pr.done + '/' + pr.total;
+          })() + ')' : '',
       audit: ''
     };
     if (b) {
@@ -5455,6 +5727,7 @@
       case 'u': setTab('audit'); break;
       case 'j': setTab('compat'); break;
       case 'o': setTab('sectors'); break;
+      case 'q': setTab('diagnosis'); break;
       case ',': if (window.__openPrefs) window.__openPrefs(); break;
       case 'x': case 'home': case '0': fit(); break;
       case '/': e.preventDefault(); focusSearch(); break;
