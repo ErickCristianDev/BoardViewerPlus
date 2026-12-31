@@ -146,4 +146,44 @@ assert.ok(lay && lay.fontSize >= 13, 'clássico selecionado longe');
 // sem style = realista (compatível com chamadas antigas)
 assert.deepStrictEqual(V.labelLayout('R8625', 190, 75, false, 88), layReal);
 
+// variedade realista (v25.22): MOSFET, eletrolítico redondo, tântalo,
+// shunt, MOV — inferência de desenho, sem inventar dado elétrico
+assert.strictEqual(V.componentKind({ name: 'PQ1' }, 8), 'mosfet');
+assert.strictEqual(V.componentKind({ name: 'Q7' }, 8), 'mosfet');
+assert.strictEqual(V.componentKind({ name: 'Q7', value: 'AON6414 MOSFET' }, 3), 'mosfet');
+assert.strictEqual(V.componentKind({ name: 'Q2' }, 3), 'transistor');
+assert.strictEqual(V.componentKind({ name: 'EC1', value: '470uF/25V' }, 2), 'electrolytic');
+assert.strictEqual(V.componentKind({ name: 'C9', value: '100uF eletrolítico' }, 2), 'electrolytic');
+assert.strictEqual(V.componentKind({ name: 'TC3' }, 2), 'tantalum');
+assert.strictEqual(V.componentKind({ name: 'C9', value: '47uF tantalum' }, 2), 'tantalum');
+assert.strictEqual(V.componentKind({ name: 'C8740', value: '10uF' }, 2), 'capacitor');
+assert.strictEqual(V.componentKind({ name: 'PC12' }, 2), 'capacitor');
+assert.strictEqual(V.componentKind({ name: 'PR1', value: '5mR' }, 2), 'shunt');
+assert.strictEqual(V.componentKind({ name: 'R99', value: 'R005' }, 2), 'shunt');
+assert.strictEqual(V.componentKind({ name: 'PR2', value: '10k' }, 2), 'resistor');
+assert.strictEqual(V.componentKind({ name: 'R1', value: '0R' }, 2), 'resistor');
+assert.strictEqual(V.componentKind({ name: 'MOV1' }, 2), 'mov');
+assert.ok(V.isPolarizedCap({ name: 'EC1' }));
+assert.ok(V.isPolarizedCap({ name: 'TC3' }));
+assert.ok(!V.isShuntValue({ name: 'R1', value: '10k' }));
+assert.ok(V.isShuntValue({ name: 'PR1', value: '10mΩ' }));
+// encapsulamento do MOSFET: pista do arquivo manda, depois pinos/forma
+assert.strictEqual(V.mosfetPackage({ name: 'PQ1', value: 'SO-8' }, 8, 1.3), 'so8');
+assert.strictEqual(V.mosfetPackage({ name: 'PQ1', package: 'DFN5x6' }, 8, 1.2), 'powerpak');
+assert.strictEqual(V.mosfetPackage({ name: 'PQ2', value: 'TO-220' }, 3, 1.5), 'to220');
+assert.strictEqual(V.mosfetPackage({ name: 'PQ2' }, 8, 1.3), 'so8');
+assert.strictEqual(V.mosfetPackage({ name: 'PQ2' }, 9, 1.2), 'powerpak');
+assert.strictEqual(V.mosfetPackage({ name: 'PQ2' }, 3, 1.5), 'dpak');
+assert.strictEqual(V.mosfetPackage({ name: 'PQ2' }, 3, 1.0), 'sot23');
+// papel do pino só com pista no arquivo
+assert.strictEqual(V.mosfetPinRole({ name: 'G', net: 'X' }), 'G');
+assert.strictEqual(V.mosfetPinRole({ name: '4', net: 'UGATE' }), 'G');
+assert.strictEqual(V.mosfetPinRole({ name: '5', net: 'PHASE' }), 'D/S');
+assert.strictEqual(V.mosfetPinRole({ name: '1', net: 'GND' }), null);
+assert.strictEqual(V.mosfetPinRole({ name: '2', net: '+5V' }), null);
+// indutor: toroidal quadrado/pinos juntos, moldado comprido, bead FB
+assert.strictEqual(V.inductorStyle({ name: 'PL2' }, 1.0, 0.37), 'toroidal');
+assert.strictEqual(V.inductorStyle({ name: 'PL3' }, 1.8, 0.8), 'molded');
+assert.strictEqual(V.inductorStyle({ name: 'FB1' }, 1.0, 0.4), 'bead');
+
 console.log('view.test.js: OK');

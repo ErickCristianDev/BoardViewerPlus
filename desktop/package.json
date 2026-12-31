@@ -179,5 +179,5 @@
     "icon": "python3 make-icon.py",
     "start": "electron ."
   },
-  "version": "25.21.0"
+  "version": "25.22.0"
 }

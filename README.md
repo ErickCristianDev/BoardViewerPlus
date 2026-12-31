@@ -15,6 +15,23 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
 
 ## ✨ Recursos
 
+- **🔩 Variedade de componentes no Realista (v25.22)**: além de
+  CI/resistor/capacitor, o desenho reconhece a peça de verdade —
+  **MOSFET** (SO-8 com leads e pino 1, PowerPAK/DFN com pad de
+  dreno metálico, DPAK/TO-220/SOT-223 com **aba metálica e furo**,
+  letras **G/S/D** só quando o arquivo diz o papel do pino),
+  **capacitor eletrolítico redondo** visto de cima (lata, topo
+  metálico com válvula riscada, faixa do negativo e "+"),
+  **tântalo** laranja com chanfro, **indutor toroidal** com
+  enrolamento de cobre (e PL moldado quadrado), **shunt** de
+  mili-ohm em lâmina metálica, transistor **SOT-23**, diodo/LED
+  com faixa do cátodo e lente, cristal em lata, conector com abas
+  de fixação, fusível, MOV em disco azul, chave e test point em
+  anel. Inferido por prefixo + valor/pacote + pinos/forma, sem
+  inventar dado elétrico; **Clássico intacto** e LOD mantido p/
+  placa grande. A placa demo ganhou PQ1/PQ2/EC1/TC1/PL2/Q2/PR1/
+  F1/MOV1/SW1/TP1 p/ ver tudo de uma vez
+
 - **🧭 Caminho elétrico + calculadora de bancada (v25.20)**: janela
   própria na barra (**Caminho**, tecla `Z`) p/ as duas perguntas da
   bancada — **de onde vem esta tensão** e **estes pontos têm
@@ -802,6 +819,41 @@ BoardViewerPlus/
 ```
 
 ## 📝 Changelog
+
+### v25.22 (variedade de componentes no Realista)
+- **MOSFET representado de verdade** (pedido do Erick): `PQ`
+  vira MOSFET; encapsulamento inferido pela pista do arquivo
+  (SO-8/DFN/PowerPAK/DPAK/TO-252/TO-220/SOT-223/SOT-23 no
+  valor/pacote) ou por pinos+forma — SO-8 com leads dos dois
+  lados e marca do pino 1, PowerPAK/DFN com pad de dreno
+  metálico exposto, DPAK/TO-220 com **aba metálica e furo** na
+  ponta oposta aos leads. Letras **G/S/D** perto do pino só
+  quando o nome do pino ou a rede (`UGATE`/`PHASE`) diz o papel
+  — sem chutar pinout
+- **Capacitor eletrolítico redondo**: `EC` ou pista no arquivo
+  (eletrolítico/alumínio/radial/polímero) desenha a lata vista
+  de cima — manga escura, topo metálico, válvula de segurança
+  riscada, faixa clara do negativo rumo ao pino − e "+" no
+  positivo. **Tântalo** (`TC`/pista) laranja com faixa do
+  positivo, "+" e chanfro no canto. Cerâmico comum continua
+  sem polaridade inventada
+- **Mais variedade**: indutor **toroidal** (anel + enrolamento
+  de cobre + furo) quando a caixa é quadrada e os pinos são
+  juntos, PL moldado com marca circular no topo, ferrite bead
+  tamanho chip; **shunt** por valor em mili-ohm (`5mR`, `R005`)
+  em lâmina metálica com rasgos; transistor **SOT-23** com
+  3 leads; LED com lente, fusível com filamento, conector com
+  abas de fixação, MOV em disco azul, chave com atuador e
+  test point em anel com centro
+- Lógica pura em `js/view.js` (`componentKind` expandido +
+  `mosfetPackage`/`mosfetPinRole`/`inductorStyle`/`isShuntValue`,
+  testados); desenho em `js/app.js` só no estilo Realista —
+  **Clássico intacto**, LOD por tamanho mantido (longe, corpo
+  simples; placa grande continua leve)
+- Placa demo enriquecida com as peças novas (PQ1 SO-8, PQ2
+  DPAK, EC1 redondo, TC1, PL2 toroidal, Q2, PR1, F1, D2, MOV1,
+  SW1, TP1) p/ conferir a variedade de uma vez
+- Versão desktop 25.22.0 (numeração menor: …, 25.20, 25.21, 25.22)
 
 ### v25.21 (correção de bugs)
 - **Esc com modal aberto fecha só o modal**: a biblioteca local
