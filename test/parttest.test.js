@@ -105,3 +105,15 @@ assert.strictEqual(T.interpret({ type: 'diodo', reading: '0,456', reverse: '0,45
 assert.strictEqual(T.interpret({ type: 'diodo', reading: 'OL', reverse: '0,456', context: 'fora' }).status, 'inconclusivo');
 assert.strictEqual(T.interpret({ type: 'diodo', reading: '0,456', reverse: 'OL', context: 'fora' }).status, 'ok');
 console.log('regressão v25.33 parttest ok');
+
+// v25.35 regressão: amplitude do osciloscópio também julga
+assert.strictEqual(T.interpretScope({ signal: 'smbus', freq: '100kHz', amp: '0' }).status, 'ruim');
+assert.strictEqual(T.interpretScope({ signal: 'smbus', freq: '100kHz', amp: '19' }).status, 'suspeito');
+assert.strictEqual(T.interpretScope({ signal: 'smbus', freq: '100kHz', amp: '3,3' }).status, 'ok');
+assert.strictEqual(T.interpretScope({ signal: 'cristal-32768', freq: '32,768kHz', amp: '0,01' }).status, 'ruim');
+assert.strictEqual(T.interpretScope({ signal: 'spi-clk', freq: '10MHz', amp: '-3' }).status, 'inconclusivo');
+assert.strictEqual(T.interpretScope({ signal: 'buck-lx', freq: '450kHz', amp: '30', vin: '19', vout: '3,3' }).status, 'suspeito');
+assert.strictEqual(T.interpretScope({ signal: 'reset', amp: '0' }).status, 'suspeito');
+assert.strictEqual(T.interpretScope({ signal: 'ripple', rippleMv: '-20', vout: '3,3' }).status, 'inconclusivo');
+assert.strictEqual(T.parseHz('1.2.3k'), null);
+console.log('regressão v25.35 parttest ok');

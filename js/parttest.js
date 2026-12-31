@@ -679,7 +679,7 @@
   function parseHz(raw) {
     var s = String(raw == null ? '' : raw).trim().toLowerCase()
       .replace(',', '.').replace(/\s*hz$/, '');
-    var m = s.match(/^([\d.]+)\s*([kmg])?$/);
+    var m = s.match(/^(\d+(?:\.\d+)?)\s*([kmg])?$/); // v25.35: '1.2.3' não é frequência
     if (!m) return null;
     var v = parseFloat(m[1]);
     if (!isFinite(v) || v <= 0) return null;
@@ -696,7 +696,7 @@
   function freqFromPeriod(raw) {
     var s = String(raw == null ? '' : raw).trim().toLowerCase()
       .replace(',', '.').replace(/µ/g, 'u');
-    var m = s.match(/^([\d.]+)\s*(ns|us|ms|s)?$/);
+    var m = s.match(/^(\d+(?:\.\d+)?)\s*(ns|us|ms|s)?$/);
     if (!m) return null;
     var v = parseFloat(m[1]);
     if (!isFinite(v) || v <= 0) return null;
@@ -727,6 +727,11 @@
     if (sig === 'ripple') {
       var mv = num(opts.rippleMv);
       var rail = num(opts.vout);
+      if (mv != null && mv < 0)
+        return out('inconclusivo', 'Ripple negativo não existe',
+          'Ripple é amplitude (mVpp, sempre ≥ 0): confira o valor ' +
+          'digitado — sinal negativo costuma ser o DC do rail, não o ' +
+          'ripple em AC.', [info.probe]);
       if (mv == null)
         return out('sem-leitura', 'Sem leitura de ripple ainda',
           'Meça em AC com terra curto e digite o mVpp. Esperado: ' +
@@ -770,6 +775,12 @@
       'pcie-clock': [9e7, 1.1e8], 'reset': null
     };
     var fx = faixasHz[sig];
+    if (sig === 'reset' && amp != null && amp < 0.5)
+      return out('suspeito', 'Reset não subiu',
+        'Amplitude de ' + fmt(amp) + ' V: o reset ficou em nível ' +
+        'baixo — alguma alimentação/PG anterior não chegou, ou o ' +
+        'EC/PCH está segurando. Esperado: ' + info.amp + '.',
+        [info.probe]);
     if (sig === 'reset')
       return out('inconclusivo', 'Reset é evento, não frequência',
         'O certo é subir uma vez e ficar em nível alto. Pulsando/' +
@@ -799,6 +810,41 @@
         'fraco (bootstrap) ou medição com terra longo achatando.' + extra,
         ['Confira o capacitor de bootstrap e o resistor de gate.',
          info.probe]);
+    /* Amplitude também julga (v25.35): antes só o LX×VIN era
+     * conferido — 0 V ou 19 V num SMBus passava como "ok" se a
+     * frequência estivesse certa. Faixas folgadas em volta do
+     * esperado de cada sinal (info.amp). */
+    if (amp != null && amp < 0)
+      return out('inconclusivo', 'Amplitude negativa não existe',
+        'Amplitude é Vpp (sempre ≥ 0): confira o valor digitado.',
+        [info.probe]);
+    if (amp != null && amp <= 0.02)
+      return out('ruim', 'Sem amplitude: sinal ausente',
+        'Frequência sem amplitude não é sinal: ' + fmt(amp) +
+        ' Vpp em ' + info.label + ' é linha parada (ou ponta/terra ' +
+        'sem contato). Esperado: ' + info.amp + '.', [info.probe]);
+    var faixasAmp = {
+      'cristal-32768': [0.05, 2.5], 'cristal-mhz': [0.15, 4],
+      'spi-clk': [0.8, 3.8], 'smbus': [1.2, 5.6],
+      'pwm-fan': [1.2, 5.6], 'pcie-clock': [0.15, 1.8]
+    };
+    var fa = faixasAmp[sig];
+    if (amp != null && fa && (amp < fa[0] || amp > fa[1]))
+      return out('suspeito', 'Amplitude fora do esperado: ' +
+        fmt(amp) + ' Vpp',
+        'Esperado em ' + info.label + ': ' + info.amp + '. Amplitude ' +
+        (amp < fa[0] ? 'baixa demais: oscilador fraco, carga da ponta ' +
+          '(1× em vez de 10×) ou pull-up fraco.' :
+          'alta demais: ponto errado de medição, ponta em 1× com o ' +
+          'osciloscópio em 10×, ou tensão errada no barramento.'),
+        [info.probe]);
+    if (sig === 'buck-lx' && amp != null && num(opts.vin) != null &&
+        amp > num(opts.vin) * 1.35)
+      return out('suspeito', 'LX acima do VIN',
+        'Amplitude de ' + fmt(amp) + ' V com VIN de ' +
+        fmt(num(opts.vin)) + ' V: ringing forte de terra longo ou ' +
+        'VIN informado errado — LX não passa do VIN de forma limpa.' +
+        extra, [info.probe]);
     return out('ok', 'Sinal dentro do esperado' +
         (hz != null ? ': ' + fmtHz(hz) : ''),
       info.shape + '; ' + info.freq + '; ' + info.amp + '.' + extra +

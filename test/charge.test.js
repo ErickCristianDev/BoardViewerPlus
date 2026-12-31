@@ -113,3 +113,21 @@ assert.strictEqual(C.interpret({ source: 'jack', vin: '19kV' }).status, 'inconcl
 assert.strictEqual(C.interpret({ source: 'jack', vin: 'lixo', acok: 'alto' }).status, 'inconclusivo');
 assert.strictEqual(C.interpret({ source: 'jack', vin: '19' }).status, 'ok');
 console.log('regressão v25.33 charge ok');
+
+// v25.35 regressão: faixas vRd — entre faixas não é anúncio válido
+assert.strictEqual(C.ccAdvertised('0,65').status, 'suspeito');
+assert.strictEqual(C.ccAdvertised('0,65').amps, null);
+assert.strictEqual(C.ccAdvertised('1,25').status, 'suspeito');
+assert.strictEqual(C.ccAdvertised('2,1').status, 'suspeito');
+assert.strictEqual(C.ccAdvertised('0,61').amps, 0.5);
+assert.strictEqual(C.ccAdvertised('2,04').amps, 3);
+// CC x corrente: 12,6V x 2A = 25W não sai de 5V/0,5A sem PD
+assert.strictEqual(C.interpret({ source: 'pd', vin: '5', cc1: '0,42', cc2: '0',
+  battV: '11,1', cells: '3', chargeA: '2' }).status, 'suspeito');
+// com contrato PD de 20V a mesma carga é coerente
+assert.strictEqual(C.interpret({ source: 'pd', vin: '20', cc1: '1,69', cc2: '0',
+  battV: '11,1', cells: '3', chargeA: '2' }).status, 'ok');
+// polaridade / corrente negativa não viram "sem tensão"/"zero"
+assert.strictEqual(C.interpret({ source: 'jack', vin: '-19' }).status, 'ruim');
+assert.strictEqual(C.interpret({ source: 'jack', vin: '19', chargeA: '-1' }).status, 'suspeito');
+console.log('regressão v25.35 charge ok');

@@ -985,6 +985,26 @@ BoardViewerPlus/
 
 ## 📝 Changelog
 
+### v25.35 (bugfix e usabilidade — sem feature nova)
+- **Carga/CC**: tensão de CC entre as faixas da especificação
+  USB-C (0,25–0,61 / 0,70–1,16 / 1,31–2,04 V) não é mais aceita
+  como anúncio válido; conta de potência cruzada — bateria
+  recebendo muito mais watts do que o CC anunciou em 5 V sem
+  contrato PD vira alerta; entrada negativa (polaridade
+  invertida) e corrente de carga negativa não viram mais
+  "sem tensão"/"carga zero"
+- **Alimentações**: indutor/diodo entre a entrada e o rail não
+  vence mais o CI regulador como "quem gera" a tensão — indutor
+  é caminho, não gerador (a fonte da etapa continua na árvore)
+- **Osciloscópio**: a amplitude também é julgada — 0 V ou 19 V
+  num SMBus não passa mais como "sinal ok" só pela frequência;
+  faixa por sinal (cristal, SPI, SMBus, PWM, PCIe), LX acima do
+  VIN, reset que não subiu e ripple/amplitude negativos
+  tratados; `1.2.3kHz` não vira frequência
+- **Segurança**: CSP no `index.html` (sem script inline; busca e
+  atualização só por https) — some o aviso do Electron
+- Versão desktop 25.35.0 (numeração menor: …, 25.33, 25.34, 25.35)
+
 ### v25.34 (bugfix e usabilidade — sem feature nova)
 - **Atualização**: a versão interna estava dessincronizada
   (25.32 × pacote 25.33 — a suíte pegou); rascunho/pré-release não

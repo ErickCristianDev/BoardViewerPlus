@@ -180,8 +180,13 @@
         if (source) reasons.push('também ligado em ' + source + ' (entrada da etapa)');
         var pinsHere = (partNets[i] && partNets[i][rail.name]) || 0;
         if (pinsHere > 1) score += Math.min(10, pinsHere * 2);
-        // indutor sozinho entre dois rails é caminho, não gerador:
-        // só vira "gerador" se não houver CI/MOSFET melhor (score baixo)
+        // Indutor/diodo/outros são caminho, não gerador (v25.35): o
+        // bônus de "ligado numa tensão maior" fazia um indutor (18+45)
+        // vencer o CI regulador (50). Teto abaixo de MOSFET (30) e CI:
+        // só viram "gerador" se não houver CI/MOSFET no rail. A fonte
+        // (source) continua registrada p/ a árvore.
+        var cap = { inductor: 28, diode: 25, other: 24, ec: 24, gpu: 24 }[role];
+        if (cap != null && score > cap) score = cap;
         if (!best || score > best.score)
           best = { part: i, role: role, score: score, source: source,
                    reasons: reasons };

@@ -95,17 +95,20 @@
       return { amps: 0, status: 'ruim',
         label: 'CC ~0 V: sem anúncio — cabo/fonte não detectado, Rd de ' +
                '5,1 kΩ aberto ou CC em curto p/ GND' };
-    if (n < 0.7)
+    /* Faixas vRd da especificação USB-C (v25.35): entre elas NÃO há
+     * anúncio válido — antes 0,65/1,25/2,1 V passavam como ok. */
+    if (n >= 0.25 && n <= 0.61)
       return { amps: 0.5, status: 'ok',
         label: 'anúncio padrão USB (~0,42 V, Rp 56 kΩ): até 500 mA sem PD' };
-    if (n < 1.3)
+    if (n >= 0.70 && n <= 1.16)
       return { amps: 1.5, status: 'ok',
         label: 'anúncio 1,5 A (~0,94 V, Rp 22 kΩ)' };
-    if (n < 2.2)
+    if (n >= 1.31 && n <= 2.04)
       return { amps: 3, status: 'ok',
         label: 'anúncio 3 A (~1,69 V, Rp 10 kΩ) — cabo bom p/ carga rápida' };
     return { amps: null, status: 'suspeito',
-      label: 'CC alto demais (' + fmt(n) + ' V): Rd ausente/aberto, ' +
+      label: 'CC fora das faixas de anúncio (' + fmt(n) + ' V; válidas: ' +
+             '0,25–0,61 / 0,70–1,16 / 1,31–2,04 V): Rd errado/aberto, ' +
              'medindo o lado errado ou vazamento no controlador PD' };
   }
 
@@ -287,7 +290,7 @@
     }
 
     /* --- corrente de carga --- */
-    if (chargeA != null) {
+    if (chargeA != null && chargeA >= -0.01) { // negativo: cruzamento abaixo
       if (chargeA <= 0.01) {
         if (batt && batt.pct >= 95)
           add('ok', 'Corrente de carga ~0 com bateria cheia: terminou ' +
@@ -309,6 +312,31 @@
       else
         add('suspeito', 'Carga de ' + fmt(chargeA) + ' A alta: confira se ' +
           'é a especificação do modelo e a temperatura do charger/bateria.');
+    }
+
+    /* --- cruzamentos (v25.35) --- */
+    if (vin != null && vin < -0.5)
+      add('ruim', 'Entrada NEGATIVA (' + fmt(vin) + ' V): polaridade ' +
+        'invertida ou pontas trocadas — confira antes de energizar.');
+    if (chargeA != null && chargeA < -0.01)
+      add('suspeito', 'Corrente de carga negativa (' + fmt(chargeA) +
+        ' A): pontas invertidas ou a bateria está DESCARREGANDO p/ a ' +
+        'placa — não é carga.');
+    /* Sem contrato PD (VBUS ~5 V), a potência que entra é limitada
+     * pelo anúncio do CC: bateria recebendo muito mais que
+     * VBUS × A anunciados não fecha — medição errada ou outra fonte. */
+    if ((source === 'pd' || source === 'usbc5') && vin != null &&
+        vin > 1 && vin <= 5.6 && chargeA != null && chargeA > 0 &&
+        batt && batt.volts > 0) {
+      var a1x = ccAdvertised(cc1), a2x = ccAdvertised(cc2);
+      var announced = Math.max(a1x && a1x.amps || 0, a2x && a2x.amps || 0);
+      if (announced > 0 && batt.volts * chargeA > vin * announced * 1.15)
+        add('suspeito', 'Conta não fecha: bateria recebendo ~' +
+          fmt(batt.volts * chargeA, 1) + ' W (' + fmt(batt.volts) +
+          ' V × ' + fmt(chargeA) + ' A), mas o CC só anunciou ' +
+          fmt(announced, 1) + ' A em ' + fmt(vin) + ' V (~' +
+          fmt(vin * announced, 1) + ' W) sem contrato PD. Confira ' +
+          'onde mediu a corrente e se o PD negociou mesmo.');
     }
 
     var status = worst(findings);

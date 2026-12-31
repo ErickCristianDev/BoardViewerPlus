@@ -3,6 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- CSP (v25.35): sem script inline; busca/atualização só https;
+     PDF/imagem do esquema via blob. style inline é gerado pela UI. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https:; worker-src 'self' blob:; frame-src blob: data:; font-src 'self' data:; object-src 'none'; base-uri 'self'">
 <title>BoardViewer Plus — visualizador de placas</title>
 <meta name="description" content="Visualizador de arquivos boardview (.brd, .bvr, .bv, .cad, .pcb, .cst, .tvw, .fz, .kicad_pcb, EAGLE XML, IPC-D-356, Pick & Place .pos/.csv) moderno, direto no navegador. Inspirado no OpenBoardView.">
 <link rel="stylesheet" href="css/style.css">

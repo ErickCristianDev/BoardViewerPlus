@@ -153,3 +153,25 @@ assert.strictEqual(Power.expectedVoltage({ name: '+13V', category: 'primaria', v
 assert.strictEqual(Power.expectedVoltage({ name: '+5V', category: 'primaria', voltage: null }), '≈ 5 V');
 assert.strictEqual(Power.expectedVoltage({ name: 'VCC_1V8', category: 'secundaria', voltage: null }), '≈ 1,8 V');
 console.log('regressão v25.33 power ok');
+
+// v25.35 regressão: indutor entre entrada e saída não vence o CI
+// regulador que só aparece no rail de saída (18+45 > 50 antes)
+(function () {
+  const parts = [
+    { name: 'PU9', value: '', side: 'top', type: 'SMD' },
+    { name: 'PL9', value: '1uH', side: 'top', type: 'SMD' }
+  ];
+  const pins = [
+    { net: '+3V3', part: 0 }, { net: 'GND', part: 0 }, { net: 'FB9', part: 0 },
+    { net: 'VIN_19V', part: 1 }, { net: '+3V3', part: 1 }
+  ];
+  const board = { format: 'DEMO', parts, pins, nails: [], outline: [] };
+  const rails = [
+    { name: 'VIN_19V', pins: [3], parts: [1], kind: 'entrada', voltage: 19 },
+    { name: '+3V3', pins: [0, 4], parts: [0, 1], kind: 'tensao', voltage: 3.3 },
+    { name: 'GND', pins: [1], parts: [0], kind: 'gnd', voltage: 0 }
+  ];
+  const a = Power.analyze(board, rails);
+  assert.strictEqual(board.parts[a.byName['+3V3'].generator.part].name, 'PU9');
+  console.log('regressão v25.35 power ok');
+})();
