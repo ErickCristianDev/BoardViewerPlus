@@ -718,4 +718,19 @@ console.log('Pick&Place ok: .pos KiCad, CSV centroid, unidades e rotação');
     console.log('TVW real (ThinkPad T14 Gen 3) ok:', r.parts.length, 'partes,',
       r.pins.length, 'pinos,', r.tvw.layers.length, 'camadas');
   }
+  // arquivo real do Erick (Gigabyte GA-H81M-S2PV rev. 2.0): variante
+  // antiga do TVW — string extra no cabeçalho, camada de furação
+  // vazia e metadados 2 bytes mais curtos
+  const giga = path.join(__dirname, '..', '..', '..', 'user', 'files',
+    'GA-H81M-S2PV_Rev2.0.tvw');
+  if (fs.existsSync(giga)) {
+    const g = P.parseBoard(fs.readFileSync(giga), 'GA-H81M-S2PV_Rev2.0.tvw');
+    assert.strictEqual(g.format, 'TVW');
+    assert.strictEqual(g.parts.length, 1676);
+    assert.strictEqual(g.pins.length, 6797);
+    assert.strictEqual(g.tvw.layers.length, 14);
+    assert.ok(g.pins.every(pn => pn.net), 'todo pino com rede');
+    console.log('TVW real (GA-H81M-S2PV) ok:', g.parts.length, 'partes,',
+      g.pins.length, 'pinos,', g.tvw.layers.length, 'camadas');
+  }
 }

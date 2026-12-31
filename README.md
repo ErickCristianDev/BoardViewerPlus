@@ -985,6 +985,15 @@ BoardViewerPlus/
 
 ## 📝 Changelog
 
+### v25.32 (bugfix e usabilidade — sem feature nova)
+- **TVW antigo da Gigabyte abre** (ex.: GA-H81M-S2PV rev. 2.0, que
+  dava "camadas = 1792"): o leitor agora reconhece a variante antiga
+  do formato — string extra no cabeçalho, camada de furação vazia e
+  metadados 2 bytes mais curtos — sem quebrar o TVW novo (ThinkPad
+  T14 continua abrindo igual). Teste de regressão com os dois
+  arquivos reais
+- Versão desktop 25.32.0 (numeração menor: …, 25.30, 25.31, 25.32)
+
 ### v25.31 (bugfix e usabilidade — sem feature nova)
 - **Unidades de medição corrigidas** (auditoria com testes de borda):
   `10mΩ` é shunt de 0,01 Ω e não 10 MΩ (antes escondia curto franco

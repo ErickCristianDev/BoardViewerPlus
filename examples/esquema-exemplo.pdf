@@ -1,0 +1,76 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>
+endobj
+5 0 obj
+<< /Length 854 >>
+stream
+1 1 1 rg 0 0 842 595 re f
+0 0 0 RG 1.2 w
+80 380 180 110 re S
+420 380 180 110 re S
+80 120 180 110 re S
+420 120 180 110 re S
+0.8 0.1 0.1 RG 1 w 260 435 m 420 435 l S 260 175 m 420 175 l S 170 380 m 170 230 l S
+BT /F1 18 Tf 0 0 0 rg 60 540 Td (ESQUEMA EXEMPLO - placa demo) Tj ET
+BT /F1 13 Tf 0 0 0 rg 90 465 Td (PU4103) Tj ET
+BT /F1 10 Tf 0 0 0 rg 90 440 Td (RT8223 PWM) Tj ET
+BT /F1 10 Tf 0 0 0 rg 90 415 Td (VIN +19V) Tj ET
+BT /F1 13 Tf 0 0 0 rg 430 465 Td (PC4113) Tj ET
+BT /F1 10 Tf 0 0 0 rg 430 440 Td (10uF/25V) Tj ET
+BT /F1 10 Tf 0 0 0 rg 430 415 Td (VREG5 +5V) Tj ET
+BT /F1 13 Tf 0 0 0 rg 90 205 Td (PL4101) Tj ET
+BT /F1 10 Tf 0 0 0 rg 90 180 Td (+5VALW) Tj ET
+BT /F1 13 Tf 0 0 0 rg 430 205 Td (PU4104) Tj ET
+BT /F1 10 Tf 0 0 0 rg 430 180 Td (+3V3 ALW) Tj ET
+BT /F1 11 Tf 0 0 0 rg 300 445 Td (+5V) Tj ET
+BT /F1 11 Tf 0 0 0 rg 300 185 Td (GND) Tj ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Resources << /Font << /F1 3 0 R >> >> /Contents 7 0 R >>
+endobj
+7 0 obj
+<< /Length 619 >>
+stream
+1 1 1 rg 0 0 842 595 re f
+0 0 0 RG 1.2 w
+80 380 180 110 re S
+420 380 180 110 re S
+80 120 180 110 re S
+420 120 180 110 re S
+0.8 0.1 0.1 RG 1 w 260 435 m 420 435 l S 260 175 m 420 175 l S 170 380 m 170 230 l S
+BT /F1 18 Tf 0 0 0 rg 60 540 Td (Pagina 2 - secundarias) Tj ET
+BT /F1 13 Tf 0 0 0 rg 90 465 Td (PU0701) Tj ET
+BT /F1 10 Tf 0 0 0 rg 90 440 Td (TPS62827) Tj ET
+BT /F1 10 Tf 0 0 0 rg 90 415 Td (VCC_GFXCORE) Tj ET
+BT /F1 13 Tf 0 0 0 rg 430 465 Td (PC4113) Tj ET
+BT /F1 10 Tf 0 0 0 rg 430 440 Td (outra ocorrencia) Tj ET
+BT /F1 13 Tf 0 0 0 rg 90 205 Td (Q12) Tj ET
+BT /F1 13 Tf 0 0 0 rg 430 205 Td (R8625 10K) Tj ET
+endstream
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000121 00000 n 
+0000000191 00000 n 
+0000000317 00000 n 
+0000001222 00000 n 
+0000001348 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R >>
+startxref
+2018
+%%EOF

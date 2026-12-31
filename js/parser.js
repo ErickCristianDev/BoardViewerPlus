@@ -1522,12 +1522,29 @@
       throw new Error('Arquivo .tvw não reconhecido como Tebo-ICT View ' +
         '(cabeçalho “' + type.slice(0, 24) + '”).');
     u32();                                    // constante 1
-    var customer = decodeTVWString(pstr());   // ex.: LianBao
-    u8();
-    var date = decodeTVWString(pstr());
-    skip(3); u32(); u32(); u32();             // tamanhos desconhecidos
-    var layerCount = count('nº de camadas');
-    if (!layerCount || layerCount > 128) err('corrompido: camadas = ' + layerCount);
+    var customer = decodeTVWString(pstr());   // fabricante do arquivo
+    /* Duas variantes do formato TVW, de qualquer placa: a nova traz
+     * 1 byte 0 antes da data; a antiga traz uma string
+     * extra (ex.: fabricante) no lugar. Tenta as duas e fica com a
+     * que alinha: nº de camadas são e mágica 2,1 da 1ª camada. */
+    var headerStart = p, layerCount = 0, date = '';
+    for (var variant = 0; variant < 2 && !layerCount; variant++) {
+      p = headerStart;
+      try {
+        if (variant === 0) { if (u8() !== 0) continue; }
+        else pstr();                          // string extra
+        date = decodeTVWString(pstr());
+        skip(3); u32(); u32(); u32();         // tamanhos desconhecidos
+        var n = u32(), q = p;
+        while (q + 4 <= bytes.length && dv.getUint32(q, true) === 0) q += 4;
+        if (n >= 1 && n <= 128 && q + 12 <= bytes.length &&
+            (dv.getUint32(q, true) === 3 || dv.getUint32(q, true) === 1) &&
+            dv.getUint32(q + 4, true) === 2 && dv.getUint32(q + 8, true) === 1)
+          layerCount = n;
+      } catch (e) { /* tenta a outra variante */ }
+    }
+    if (!layerCount) err('corrompido: cabeçalho não alinhou (cliente “' +
+      customer.slice(0, 24) + '”)');
 
     function shapeSize() { // retorna {w,h} crus; avança o registro inteiro
       if (u32() !== 1) err('corrompido: forma sem marcador');
@@ -1639,7 +1656,7 @@
       var layer = layerHeader();
       if (u32() !== 0 || u32() !== 0) err('corrompido: camada de furação');
       var tools = count('ferramentas de furação');
-      if (!tools) err('corrompido: sem ferramentas de furação');
+      if (!tools) return layer;   // camada de furação vazia (variante antiga)
       for (var i = 0; i < tools - 1; i++) { bool8(); bool8(); u32(); skip(20); skip(3); }
       if (u8() !== 0) err('corrompido: furação');
       var drills = count('furos'); u32(); skip(16);
@@ -1708,9 +1725,27 @@
       }
       vec();                                    // área de trabalho
     }
-    /* bloco de metadados da placa */
-    u32(); u32(); vec(); u32(); u32(); bool8(); bool8(); u8(); u8();
-    skip(16); skip(6); u32(); u32(); u32(); u32(); u8(); u8();
+    /* bloco de metadados da placa (a variante antiga tem 2 bytes a
+     * menos no meio; tenta os dois tamanhos e fica com o que alinha
+     * num nº de componentes são seguido de nome legível) */
+    var metaStart = p, metaOk = false;
+    for (var metaSkip = 6; metaSkip >= 4 && !metaOk; metaSkip -= 2) {
+      p = metaStart;
+      try {
+        u32(); u32(); vec(); u32(); u32(); bool8(); bool8(); u8(); u8();
+        skip(16); skip(metaSkip); u32(); u32(); u32(); u32(); u8(); u8();
+        var pc = dv.getUint32(p, true), nameLen = bytes[p + 8];
+        if (pc >= 1 && pc <= 200000 && nameLen >= 1 && nameLen <= 32 &&
+            p + 9 + nameLen <= bytes.length) {
+          metaOk = true;
+          for (var ni = 0; ni < nameLen; ni++) {
+            var ch = bytes[p + 9 + ni];
+            if (ch < 32 || ch > 126) { metaOk = false; break; }
+          }
+        }
+      } catch (e) { /* tenta o outro tamanho */ }
+    }
+    if (!metaOk) err('corrompido: metadados da placa não alinharam');
 
     /* componentes e pinos */
     var partCount = count('componentes'); u32();
