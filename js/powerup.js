@@ -92,11 +92,13 @@
         return b.replace(/\./g, '') + '.' + c + d;
       }).replace(',', '.');
     if (!s || s.charAt(0) === '-') return null; // v25.31: sinal não some
-    var m = s.match(/([\d.]+)\s*(ma|a)?/);
+    var m = s.match(/([\d.]+)\s*(µa|ua|na|ma|a)?/);
     if (!m) return null;
     var v = parseFloat(m[1]);
     if (!isFinite(v) || v < 0) return null;
     if (m[2] === 'ma') v = v / 1000;
+    else if (m[2] === 'µa' || m[2] === 'ua') v = v / 1e6;
+    else if (m[2] === 'na') v = v / 1e9;
     return v;
   }
   function fmtAmps(a) {
@@ -181,7 +183,7 @@
     var r = rangeFor(profileId, stageId);
     var limit = Math.max(0.1, Math.round(r[1] * 1.5 * 20) / 20);
     var capped = false;
-    var fuse = num(fuseAmps);
+    var fuse = parseAmps(fuseAmps); // '3000mA' é 3 A, não 3000
     if (fuse != null && fuse > 0 && limit > fuse) { limit = fuse; capped = true; }
     return { limit: limit, cappedByFuse: capped,
       label: fmtAmps(limit) + (capped ? ' (teto do fusível informado)' : '') };

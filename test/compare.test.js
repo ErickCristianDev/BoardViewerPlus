@@ -87,3 +87,19 @@ const noPins = C.compareBoards(
 assert.strictEqual(noPins.summary.partsChanged, 1);
 
 console.log('compare.test.js: OK');
+
+// v25.33 regressão: referência duplicada é diferença; CSV escapa \r/fórmula
+{
+  const a = board([{ name: 'U1', value: 'x', side: 'top' }],
+    [{ part: 0, name: '1', net: 'GND' }]);
+  const b = board([{ name: 'U1', value: 'x', side: 'top' },
+                   { name: 'U1', value: 'y', side: 'bottom' }],
+    [{ part: 0, name: '1', net: 'GND' }]);
+  const d = C.compareBoards(a, b);
+  assert.strictEqual(d.summary.totalDiffs, 1);
+  assert.ok(d.partDiffs[0].detail.includes('ocorrências'));
+  const csv = C.toCSV({ partDiffs: [{ type: 'changed', name: 'U1\rX', detail: '=cmd' }],
+    netDiffs: [], pinDiffs: [] });
+  assert.ok(csv.includes('"U1\rX"') && csv.includes("'=cmd"));
+  console.log('regressão v25.33 compare ok');
+}

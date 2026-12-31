@@ -127,3 +127,9 @@ eq(hist.length, 1, 'histórico sem duplicar');
 eq(R.sanitizeHistory('lixo').length, 0, 'histórico saneado');
 
 console.log('route.test.js: ' + checks + ' verificações OK');
+
+// v25.33 regressão: kΩ/MΩ na calculadora
+assert.strictEqual(R.parseOhms('10KΩ'), 10000);
+assert.strictEqual(R.parseOhms('1MΩ'), 1000000);
+assert.strictEqual(R.parseOhms('100Ω'), 100);
+console.log('regressão v25.33 route ok');

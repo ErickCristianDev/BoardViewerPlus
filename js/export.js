@@ -48,6 +48,11 @@
     return rows.map(function (r) {
       return r.map(function (c) {
         c = String(c == null ? '' : c);
+        // nome vindo do arquivo não vira fórmula no Excel/LibreOffice
+        // (=cmd, @SUM(…), +2+2, -2+2) — mas rede +3V3 continua +3V3
+        if (/^\s*[=]/.test(c) || /^\s*@[^\s]*\(/.test(c) ||
+            /^\s*[+-]\d+(?:[.,]\d+)?\s*[+\-*/^=]/.test(c))
+          c = "'" + c;
         return /[";\n\r]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c;
       }).join(';');
     }).join('\r\n') + '\r\n';
@@ -63,7 +68,7 @@
     var byPart = pinsByPart(board);
     var rows = [['componente', 'valor', 'lado', 'tipo', 'pinos', 'redes']];
     board.parts.forEach(function (part, i) {
-      var nets = {};
+      var nets = Object.create(null);
       byPart[i].forEach(function (j) {
         if (board.pins[j].net) nets[board.pins[j].net] = 1;
       });
@@ -76,7 +81,7 @@
   function netsCsv(board, nets) {
     var rows = [['rede', 'tipo', 'pinos', 'componentes']];
     (nets || []).forEach(function (n) {
-      var comps = {};
+      var comps = Object.create(null);
       n.pins.forEach(function (j) {
         var pin = board.pins[j];
         if (pin && partName(board, pin)) comps[pinLabel(board, pin)] = 1;
@@ -101,18 +106,25 @@
   /* BOM agrupada: mesmo valor+tipo+lado juntos, com a lista de
    * referências — p/ separar peças de reposição na bancada. */
   function bomCsv(board) {
-    var groups = {};
+    var groups = Object.create(null);
     board.parts.forEach(function (part) {
-      var key = [part.value || '(sem valor)', part.type || 'SMD',
-        sideLabel(part.side)].join('|');
-      if (!groups[key]) groups[key] = { refs: [] };
+      var value = part.value || '(sem valor)', type = part.type || 'SMD',
+        side = sideLabel(part.side);
+      var key = JSON.stringify([value, type, side]); // '|' no valor não desloca
+      if (!groups[key])
+        groups[key] = { value: value, type: type, side: side, refs: [] };
       groups[key].refs.push(part.name);
     });
     var rows = [['valor', 'tipo', 'lado', 'quantidade', 'referências']];
-    Object.keys(groups).sort().forEach(function (key) {
-      var bits = key.split('|'), refs = groups[key].refs.sort(naturalCmp);
-      rows.push([bits[0], bits[1], bits[2], refs.length, refs.join(', ')]);
-    });
+    Object.keys(groups).map(function (k) { return groups[k]; })
+      .sort(function (a, b) {
+        return naturalCmp(a.value, b.value) || naturalCmp(a.type, b.type) ||
+          naturalCmp(a.side, b.side);
+      })
+      .forEach(function (g) {
+        var refs = g.refs.sort(naturalCmp);
+        rows.push([g.value, g.type, g.side, refs.length, refs.join(', ')]);
+      });
     return csv(rows);
   }
 

@@ -447,8 +447,14 @@
     b.pins.forEach(function (p) { xs.push(p.x); ys.push(p.y); });
     (b.nails || []).forEach(function (p) { xs.push(p.x); ys.push(p.y); });
     if (!xs.length) return { minX: 0, minY: 0, maxX: 100, maxY: 100 };
-    return { minX: Math.min.apply(null, xs), minY: Math.min.apply(null, ys),
-             maxX: Math.max.apply(null, xs), maxY: Math.max.apply(null, ys) };
+    var mnx = Infinity, mny = Infinity, mxx = -Infinity, mxy = -Infinity;
+    for (var i = 0; i < xs.length; i++) {
+      if (xs[i] < mnx) mnx = xs[i];
+      if (xs[i] > mxx) mxx = xs[i];
+      if (ys[i] < mny) mny = ys[i];
+      if (ys[i] > mxy) mxy = ys[i];
+    }
+    return { minX: mnx, minY: mny, maxX: mxx, maxY: mxy };
   }
   function indexNets() {
     var map = {};
@@ -2757,7 +2763,7 @@
           : (p.name == null || p.name === '' ? i : p.name);
         var cls = i === state.selPin ? 'sel'
           : (state.selNet && p.net === state.selNet ? 'innet' : '');
-        return '<tr data-pin="' + i + '"' + (cls ? ' class="' + cls + '"' : '') +
+        return '<tr data-pin="' + i + '" tabindex="0"' + (cls ? ' class="' + cls + '"' : '') +
           '><td>' + esc(label) + '</td><td>' + netCell(p.net) + '</td>' +
           voltCell(p.net) + '</tr>';
       }).join('');
@@ -2892,6 +2898,10 @@
     var target = noteTarget();
     if (target && window.BoardNotes) {
       var existing = window.BoardNotes.get(state.notes, target.kind, target.label);
+      // rascunho não salvo sobrevive à troca de seleção (voltar = texto lá)
+      state.noteDrafts = state.noteDrafts || Object.create(null);
+      var draftKey = target.kind + ':' + target.label;
+      var draft = state.noteDrafts[draftKey];
       html += '<div class="note-editor">' +
         '<div class="note-head">✎ Nota de reparo · ' +
           esc(window.BoardNotes.kindLabel(target.kind)) + ' <strong>' + esc(target.label) + '</strong></div>' +
@@ -2900,7 +2910,7 @@
             return '<button type="button" class="note-tag" data-tag="' + esc(t) + '">' + esc(t) + '</button>';
           }).join('') + '</div>' +
         '<textarea id="noteText" rows="3" placeholder="Ex.: 0V aqui, conferir PU1… (fica salvo nesta placa, só neste navegador)">' +
-          esc(existing ? existing.text : '') + '</textarea>' +
+          esc(draft != null ? draft : (existing ? existing.text : '')) + '</textarea>' +
         '<div class="note-actions">' +
           (existing ? '<button type="button" class="btn" id="noteDelete">Apagar nota</button>' : '') +
           '<span class="spacer"></span>' +
@@ -2919,6 +2929,11 @@
     });
     el.querySelectorAll('[data-pin]').forEach(function (row) {
       row.addEventListener('click', function () { selectPin(+row.dataset.pin, true); });
+      row.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault(); selectPin(+row.dataset.pin, true);
+        }
+      });
     });
     el.querySelectorAll('[data-rail]').forEach(function (chip) {
       chip.addEventListener('click', function () { selectRail(chip.getAttribute('data-rail')); });
@@ -2936,14 +2951,21 @@
     });
     if (target && window.BoardNotes) {
       var ta = el.querySelector('#noteText');
+      var dKey = target.kind + ':' + target.label;
+      ta.addEventListener('input', function () {
+        state.noteDrafts = state.noteDrafts || Object.create(null);
+        state.noteDrafts[dKey] = ta.value;
+      });
       el.querySelectorAll('[data-tag]').forEach(function (chip) {
         chip.addEventListener('click', function () {
           var tag = chip.getAttribute('data-tag');
           ta.value = ta.value.trim() ? ta.value.replace(/\s+$/, '') + '; ' + tag : tag;
+          ta.dispatchEvent(new Event('input'));
           ta.focus();
         });
       });
       el.querySelector('#noteSave').addEventListener('click', function () {
+        if (state.noteDrafts) delete state.noteDrafts[dKey];
         var saved = window.BoardNotes.upsert(state.notes, target.kind, target.label, ta.value);
         saveNotes(); renderDetails(); renderList(); draw();
         toast(saved ? 'Nota salva em ' + target.label + ' (nesta placa, neste navegador).'
@@ -2951,6 +2973,7 @@
       });
       var del = el.querySelector('#noteDelete');
       if (del) del.addEventListener('click', function () {
+        if (state.noteDrafts) delete state.noteDrafts[dKey];
         window.BoardNotes.remove(state.notes, target.kind, target.label);
         saveNotes(); renderDetails(); renderList(); draw();
         toast('Nota de ' + target.label + ' apagada.', true);
@@ -4686,7 +4709,7 @@
       var input = box.querySelector('#probeInput');
       input.addEventListener('keydown', function (e) {
         if (e.key === 'Enter') markProbe('ok');
-        e.stopPropagation();
+        // sem stopPropagation: F1–F9/Ctrl+F/Esc valem aqui também
       });
       state.probeQueue.forEach(function (item, k) {
         var li = document.createElement('li');
@@ -4896,7 +4919,6 @@
       state.labDraft = sigInput.value;
     });
     sigInput.addEventListener('keydown', function (e) {
-      e.stopPropagation();
       if (e.key === 'Enter') sigBox.querySelector('#labSigGo').click();
     });
     sigBox.querySelector('#labSigGo').addEventListener('click', function () {
@@ -4969,7 +4991,7 @@
     refInput.addEventListener('input', function () {
       state.refDraft = refInput.value;
     });
-    refInput.addEventListener('keydown', function (e) { e.stopPropagation(); });
+    // sem stopPropagation no refInput: F1–F9/Ctrl+F/Esc valem aqui também
     refBox.querySelector('#labRefImport').addEventListener('click', function () {
       var parsed = L.parseReference(refInput.value);
       var n = Object.keys(parsed.entries).length;
@@ -5233,7 +5255,6 @@
       form.querySelector('#benchSave').addEventListener('click', saveMeas);
       form.querySelector('#benchInput').addEventListener('keydown', function (e) {
         if (e.key === 'Enter') saveMeas();
-        e.stopPropagation();
       });
     }
     form.querySelector('#benchExport').addEventListener('click', exportMeasurements);
@@ -7175,8 +7196,12 @@
       .forEach(function (it) {
         var li = document.createElement('li');
         if (it.sel) li.className = 'selected';
+        li.tabIndex = 0;
         li.innerHTML = '<span>' + esc(it.label) + '</span><span class="meta">' + esc(it.meta) + '</span>';
         li.addEventListener('click', it.act);
+        li.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); it.act(); }
+        });
         ul.appendChild(li);
       });
   }
@@ -7580,12 +7605,12 @@
   }
   $('demoBtn').addEventListener('click', function () {
     loadBoard(demoBoard(), 'placa-demo (embutida)');
-  // Atualização automática: checa ao abrir, sem travar a abertura
-  // nem reclamar offline (Configurações → Atualizações desliga).
-  if (prefs.autoUpdate)
-    setTimeout(function () { checkForUpdates(false); }, 2500);
     toast('Placa de demonstração carregada. Busque por U1 ou GND!', true);
   });
+  // Atualização automática: checa ao abrir (uma vez), sem travar a
+  // abertura nem reclamar offline (Configurações → Atualizações desliga).
+  if (prefs.autoUpdate)
+    setTimeout(function () { checkForUpdates(false); }, 2500);
   function fmtAngle(deg) {
     var a = window.BoardViewMath.normalizeAngle(deg);
     return (a % 1 ? a.toFixed(1).replace('.', ',') : String(a)) + '°';
@@ -7630,6 +7655,7 @@
   });
   document.querySelectorAll('[data-rot]').forEach(function (btn) {
     btn.addEventListener('click', function () {
+      closeMenus();
       setRotation(parseFloat(btn.getAttribute('data-rot')), false);
     });
   });
@@ -8387,8 +8413,29 @@
     input.focus(); input.select();
     if (input.value) renderSearch();
   }
+  var MODAL_IDS = ['helpModal', 'prefsModal', 'exportModal',
+    'fileSearchModal', 'libraryModal', 'settings'];
+  function openModals() {
+    return MODAL_IDS.filter(function (id) {
+      var m = $(id); return m && !m.hidden;
+    });
+  }
   document.addEventListener('keydown', function (e) {
     var key = e.key.toLowerCase();
+    var modals = openModals();
+    if (modals.length) {
+      // modal aberto captura o teclado: atalho da placa não vaza p/
+      // trás dele (F virava o lado com Configurações abertas) e
+      // Ctrl+E não empilha outro modal. Tab/digitação seguem normais;
+      // Espaço num botão do modal ativa o botão (comportamento nativo).
+      if (key === 'escape') {
+        e.preventDefault();
+        $(modals[modals.length - 1]).hidden = true; // só a camada da frente
+      } else if ((e.ctrlKey || e.metaKey) && key === 'q') {
+        e.preventDefault(); window.close();
+      }
+      return;
+    }
     if (e.ctrlKey || e.metaKey) {
       switch (key) {
         case 'f': e.preventDefault(); focusSearch(); break;   // BoardViewer: buscar
@@ -8414,24 +8461,17 @@
       // v25.31: F1–F9 não digitam nada — funcionam mesmo com o foco
       // num campo (antes F2 na busca não abria a janela Carga).
       if (!/^f[1-9]$/.test(key)) {
-        if (key === 'escape') {
-          // Esc dentro de modal fecha o modal, não só tira o foco
-          var mIds = ['helpModal', 'prefsModal', 'exportModal',
-            'fileSearchModal', 'libraryModal', 'settings'];
-          var anyOpen = mIds.some(function (id) {
-            var m = $(id); return m && !m.hidden;
-          });
-          if (anyOpen) mIds.forEach(function (id) {
-            var m = $(id); if (m) m.hidden = true;
-          });
-          else e.target.blur();
-        }
+        if (key === 'escape') e.target.blur();
         return;
       }
     }
     var step = e.shiftKey ? 180 : 60;
     switch (key) {
-      case ' ': e.preventDefault(); flipSide(); break;
+      case ' ':
+        if (tag === 'button' || tag === 'a' ||
+            (e.target.getAttribute && e.target.getAttribute('role') === 'button'))
+          return; // Espaço ativa o elemento focado (nativo)
+        e.preventDefault(); flipSide(); break;
       case 'f':
         if (e.shiftKey) {
           var cats = window.BoardPower.CATEGORIES.map(function (c) { return c.id; });
@@ -8490,20 +8530,9 @@
       case '?': openHelp(); break;
       case 'f1': e.preventDefault(); openHelp(); break;
       case 'escape': {
-        closeMenus();
-        // Modal aberto: Esc fecha SÓ o modal (v25.21). Antes a
-        // biblioteca não estava na lista e o Esc também fechava a
-        // janela da frente; com busca/ajuda/exportar ele ainda
-        // limpava a seleção, e o modal da chave FZ nem fechava.
-        var modalIds = ['helpModal', 'prefsModal', 'exportModal',
-          'fileSearchModal', 'libraryModal', 'settings'];
-        var modalOpen = modalIds.some(function (id) {
-          var m = $(id); return m && !m.hidden;
-        });
-        if (modalOpen) {
-          modalIds.forEach(function (id) {
-            var m = $(id); if (m) m.hidden = true;
-          });
+        // Menu aberto: Esc fecha só o menu, não a janela junto.
+        if (document.querySelector('.menu-drop:not([hidden])')) {
+          closeMenus();
           break;
         }
         // Esquema aberto: Esc volta p/ só a placa (v25.21 — antes
@@ -8686,6 +8715,15 @@
   });
   document.addEventListener('click', function (e) {
     if (!e.target.closest('.menubar,.topbar-more')) closeMenus();
+  });
+  document.querySelectorAll('label.menu-item[for="fileInput"]').forEach(function (item) {
+    item.addEventListener('click', function () { closeMenus(); });
+  });
+  document.querySelectorAll('[data-power-paint]').forEach(function (item) {
+    item.addEventListener('click', function () {
+      closeMenus();
+      setAllPower(!state.allPower); // mesmo efeito da tecla P
+    });
   });
   document.querySelectorAll('[data-action]').forEach(function (item) {
     item.addEventListener('click', function () {

@@ -353,6 +353,13 @@
     if (sig.expectedVolts == null)
       return { status: 'measured',
         label: 'registrado — este sinal é pulso/analógico, multímetro em DC não confirma (osciloscópio/frequencímetro)' };
+    if (volts > 5.6 || volts < -0.6)
+      return { status: 'overvoltage',
+        label: (volts < 0 ? 'tensão NEGATIVA (' : 'SOBRETENSÃO (') +
+          fmtV(volts) + ') num sinal lógico de ≈3,3 V — ' +
+          (volts < 0 ? 'pontas invertidas ou rail negativo vazando p/ o sinal'
+                     : 'curto com rail alto (entrada/primária) ou medindo a rede errada') +
+          '; não é nível alto válido' };
     var high = volts >= 2.0, low = volts <= 0.4;
     if (!high && !low)
       return { status: 'unknown',
@@ -441,7 +448,8 @@
       if (meas && meas.measKind === 'voltage' && meas.value != null) {
         var a = assessSignal(sig, meas.value);
         status = a.status === 'active' ? 'ok'
-          : a.status === 'inactive' ? 'fail' : 'measured';
+          : (a.status === 'inactive' || a.status === 'overvoltage')
+            ? 'fail' : 'measured';
         label = 'medido ' + fmtV(meas.value) + ' — ' + a.label;
       } else if (meas) { status = 'measured'; label = 'medição registrada'; }
       var where = sig.testPoints.length

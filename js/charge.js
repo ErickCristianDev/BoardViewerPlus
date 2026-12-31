@@ -35,7 +35,8 @@
     if (!s) return null;
     // v25.31: '19500mV'/'850mA' valem milésimos, não 19500 V / 850 A
     var milli = /m[vVaA]$/.test(s);
-    s = s.replace(/m?[vVaA]$/, '');
+    s = s.replace(/m?[vVaA]$/, '').trim();
+    if (!/^-?\d+(?:\.\d+)?$/.test(s)) return null; // '19kV' não é 19 V
     var n = parseFloat(s);
     if (!isFinite(n)) return null;
     return milli ? n / 1000 : n;
@@ -150,14 +151,27 @@
     var findings = [], next = [];
     function add(status, text) { findings.push({ status: status, text: text }); }
 
+    var invalid = [];
+    [['vin', 'tensão de entrada'], ['cc1', 'CC1'], ['cc2', 'CC2'],
+     ['battV', 'tensão da bateria'], ['chargeA', 'corrente de carga']]
+      .forEach(function (f) {
+        var raw = input[f[0]];
+        if (raw != null && String(raw).trim() !== '' && num(raw) == null)
+          invalid.push(f[1] + ' ("' + String(raw).trim() + '")');
+      });
     if (vin == null && cc1 == null && cc2 == null && !batt &&
-        chargeA == null && !input.acok)
+        chargeA == null && !input.acok && !invalid.length)
       return { status: 'sem-leitura',
         title: 'Digite as medições do caminho de carga',
         detail: 'Comece pela tensão de entrada no conector (jack ou VBUS ' +
                 'do USB-C) com a fonte plugada; depois CC1/CC2, ACOK, ' +
                 'tensão da bateria e corrente de carga, conforme tiver.',
         findings: [], next: [] };
+
+    if (invalid.length)
+      add('inconclusivo', 'Medição inválida ignorada: ' +
+        invalid.join(', ') + ' — confira o valor/unidade digitado ' +
+        '(ex.: 19, 19V, 19500mV) e meça de novo.');
 
     /* --- entrada --- */
     if (vin != null) {

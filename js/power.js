@@ -100,8 +100,11 @@
     if (rail.voltage != null) return '≈ ' + fmtVoltage(rail.voltage);
     if (/19V|20V|DCIN|VIN|ADAPTER/.test(u)) return '≈ 19–20 V (conferir a fonte)';
     if (/B\+|VBAT|PPBUS/.test(u)) return 'tensão da bateria/sistema (conferir o modelo)';
-    if (/3V|3\.3/.test(u)) return '≈ 3,3 V';
-    if (/5V/.test(u)) return '≈ 5 V';
+    var mv = u.match(/(?:^|[^0-9])(\d+)V(\d)(?![0-9])/); // 1V8, 3V3, 0V9
+    if (mv) return '≈ ' + fmtVoltage(parseFloat(mv[1] + '.' + mv[2]));
+    mv = u.match(/(?:^|[^0-9])(\d+(?:[.,]\d+)?)V(?![0-9])/); // +15V, 12V, 5V
+    if (mv) return '≈ ' + fmtVoltage(parseFloat(mv[1].replace(',', '.')));
+    if (/3\.3/.test(u)) return '≈ 3,3 V';
     return 'conferir no esquema/modelo';
   }
 
@@ -340,7 +343,8 @@
     }
     var entrada = railNames(function (r) { return r.category === 'entrada'; });
     var primarias = railNames(function (r) { return r.category === 'primaria'; });
-    var alw = primarias.filter(function (n) { return /ALW|3V3|5V/.test(upper(n)); });
+    var alw = primarias.filter(function (n) {
+      return /ALW|3V3|(^|[^0-9])5V(?![0-9])/.test(upper(n)); });
     var secundarias = railNames(function (r) {
       return r.category === 'secundaria' && r.kind !== 'vcore';
     });

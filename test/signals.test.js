@@ -124,3 +124,9 @@ assert.ok(txt.includes('não é o esquema oficial'));
 console.log('plano ok:', prog.done + '/' + prog.total, '· próximo:', next.step.name);
 
 console.log('signals.test.js: tudo ok');
+
+// v25.33 regressão: sobretensão/polaridade em sinal lógico não é "ativo"
+assert.strictEqual(S.assessSignal(S.classifySignal('ACOK'), 19).status, 'overvoltage');
+assert.strictEqual(S.assessSignal(S.classifySignal('ACOK'), -3.3).status, 'overvoltage');
+assert.strictEqual(S.assessSignal(S.classifySignal('ACOK'), 5).status, 'active');
+console.log('regressão v25.33 signals ok');

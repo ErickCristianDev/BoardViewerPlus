@@ -150,8 +150,15 @@ s = T.searchByValue(null, '10u', Parts.parseValue);
 ok(s.total === 0, 'sem placa = nada');
 
 console.log('toolbox: ' + n + ' verificações, ' + fails + ' falha(s)');
-process.exit(fails ? 1 : 0);
+// v25.33 regressão: Ω solto na busca por valor
+const assert = require('assert');
+assert.strictEqual(T.parseQuery('100Ω').base, 100);
+assert.strictEqual(T.parseQuery('4k7Ω').base, 4700);
+assert.strictEqual(T.parseQuery('10kΩ').base, 10000);
+assert.strictEqual(T.parseQuery('R47').base, 0.47);
+console.log('regressão v25.33 toolbox ok');
 
 // v25.31 regressão: busca 10mΩ é shunt, não megaohm
 assert.strictEqual(T.parseQuery('10mΩ').base, 0.01);
 console.log('regressão v25.31 toolbox ok');
+process.exit(fails ? 1 : 0);

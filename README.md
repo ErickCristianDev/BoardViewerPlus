@@ -985,7 +985,45 @@ BoardViewerPlus/
 
 ## 📝 Changelog
 
+### v25.33 (bugfix e usabilidade — sem feature nova)
+- **Vereditos de bancada corrigidos** (auditoria com repro): teto do
+  fusível na Energização respeita `3000mA` (= 3 A, antes sugeria
+  4,8 A) e `350µA` não vira 350 A; capacitor `100nF/16V` tem nominal
+  0,1 µF (antes 100 µF condenava capacitor bom); diodo conduzindo
+  igual nos dois sentidos não passa mais e OL com reverso conduzindo
+  aponta pontas trocadas; sinal lógico com 19 V (ou negativo) é
+  sobretensão, não "ativo"; medição inválida na Carga (`19kV`,
+  `lixo`) não vira veredito ok; rail `+15V`/`+13V` não é lido como
+  5 V/3,3 V; `10KΩ`/`1MΩ` na calculadora e `100Ω`/`4k7Ω`/`R47` na
+  busca por valor funcionam
+- **Arquivo grande/corrompido não derruba o app**: placa com mais de
+  ~100 mil pinos abria com `RangeError` em inglês (min/max por
+  `apply`) e o fechamento do parse era quadrático (peças × pinos);
+  `.fz` com descompressão gigante tem teto de 128 MB e erro claro
+  em pt-BR p/ truncado/corrompido; índice de peça inválido, rede
+  chamada `__proto__` e coordenada infinita não crasham mais; CST
+  lixo não abre como placa fantasma
+- **CSV seguro e íntegro**: nome vindo do arquivo não vira fórmula
+  no Excel (`=cmd`, `@SUM(…)`; rede `+3V3` continua intacta), BOM
+  com `|` no valor não desloca colunas e referência duplicada na
+  comparação de placas vira diferença (antes: "nenhuma diferença")
+- **Interface**: menu Exibir/Ferramentas rola dentro da tela em
+  1366×768 (itens do fim eram inalcançáveis); modal captura o
+  teclado (atalho não vaza p/ a placa atrás, Esc fecha só a camada
+  da frente, Espaço ativa o botão focado); F1–F9/Ctrl+F/Esc valem
+  nos campos da Bancada/Laboratório; verificação de atualização
+  roda ao abrir (não a cada clique em Demo); itens de menu fecham
+  o menu e "Alimentações principais (P)" pinta os rails como a
+  tecla; rascunho de nota sobrevive à troca de seleção; listas e
+  tabela de pinos navegáveis por teclado; contraste e toast
+  anunciado p/ leitor de tela
+- Versão desktop 25.33.0 (numeração menor: …, 25.31, 25.32, 25.33)
+
 ### v25.32 (bugfix e usabilidade — sem feature nova)
+- **Conector/slot TVW sobre os próprios pinos**: o retângulo do
+  arquivo vem deslocado dos pinos em conectores e slots (ATX, DDR3,
+  PCIe…), desenhando o corpo por cima das peças vizinhas; agora o
+  corpo é recentrado nos pinos quando o deslocamento é grande
 - **TVW antigo da Gigabyte abre** (ex.: GA-H81M-S2PV rev. 2.0, que
   dava "camadas = 1792"): o leitor agora reconhece a variante antiga
   do formato — string extra no cabeçalho, camada de furação vazia e

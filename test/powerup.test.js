@@ -95,3 +95,9 @@ console.log('powerup.test.js OK');
 assert.strictEqual(P.parseAmps('-0,85'), null);
 assert.strictEqual(P.parseAmps('1.234,5mA'), 1.2345);
 console.log('regressão v25.31 powerup ok');
+
+// v25.33 regressão: teto do fusível em mA e µA
+assert.strictEqual(P.suggestedLimit('notebook-19v', 'boot', '3000mA').limit, 3);
+assert.strictEqual(P.suggestedLimit('notebook-19v', 'boot', '3000mA').cappedByFuse, true);
+assert.strictEqual(P.parseAmps('350µA'), 0.00035);
+console.log('regressão v25.33 powerup ok');

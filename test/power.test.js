@@ -146,3 +146,10 @@ test('diagnóstico LED e sem vídeo acham as etapas na placa', () => {
 });
 
 console.log('\n' + passed + ' testes de alimentações passaram.');
+
+// v25.33 regressão: +15V/+13V não são 5V/3,3V
+assert.strictEqual(Power.expectedVoltage({ name: '+15V', category: 'primaria', voltage: null }), '≈ 15 V');
+assert.strictEqual(Power.expectedVoltage({ name: '+13V', category: 'primaria', voltage: null }), '≈ 13 V');
+assert.strictEqual(Power.expectedVoltage({ name: '+5V', category: 'primaria', voltage: null }), '≈ 5 V');
+assert.strictEqual(Power.expectedVoltage({ name: 'VCC_1V8', category: 'secundaria', voltage: null }), '≈ 1,8 V');
+console.log('regressão v25.33 power ok');

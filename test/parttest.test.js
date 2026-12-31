@@ -97,3 +97,11 @@ assert.strictEqual(T.parseOhms('1MΩ').ohms, 1000000);
 assert.strictEqual(T.parseOhms('10mΩ').ohms, 0.01);
 assert.strictEqual(T.parseOhms('-5').ohms, null);
 console.log('regressão v25.31 parttest ok');
+
+// v25.33 regressão: nominal de capacitor com tensão; diodo nos dois sentidos
+assert.strictEqual(T.expectedFromValue('capacitor', '100nF/16V'), '0.1');
+assert.strictEqual(T.expectedFromValue('capacitor', '470pF/50V'), '0.00047');
+assert.strictEqual(T.interpret({ type: 'diodo', reading: '0,456', reverse: '0,456', context: 'fora' }).status, 'ruim');
+assert.strictEqual(T.interpret({ type: 'diodo', reading: 'OL', reverse: '0,456', context: 'fora' }).status, 'inconclusivo');
+assert.strictEqual(T.interpret({ type: 'diodo', reading: '0,456', reverse: 'OL', context: 'fora' }).status, 'ok');
+console.log('regressão v25.33 parttest ok');

@@ -24,13 +24,13 @@
 
   /* Índice de uma placa: peças por referência, pinos por peça e redes. */
   function indexBoard(board) {
-    var parts = {}, partOrder = [], nets = {};
+    var parts = Object.create(null), partOrder = [], nets = Object.create(null);
     (board.parts || []).forEach(function (p, i) {
       var key = normName(p.name);
       if (!key) return;
       if (!parts[key]) {
         parts[key] = { name: p.name, value: p.value || '', side: p.side || '',
-                       index: i, pins: {}, pinCount: 0, dupes: 0 };
+                       index: i, pins: Object.create(null), pinCount: 0, dupes: 0 };
         partOrder.push(key);
       } else parts[key].dupes++;
     });
@@ -38,7 +38,7 @@
       var net = String(pin.net || '').trim();
       if (net) {
         var nk = normName(net);
-        var n = nets[nk] || (nets[nk] = { name: net, pins: 0, parts: {} });
+        var n = nets[nk] || (nets[nk] = { name: net, pins: 0, parts: Object.create(null) });
         n.pins++;
         if (pin.part >= 0 && board.parts[pin.part])
           n.parts[normName(board.parts[pin.part].name)] = true;
@@ -66,7 +66,7 @@
     var partDiffs = [], netDiffs = [], pinDiffs = [];
     var commonParts = 0, identicalParts = 0;
 
-    var allPartKeys = {};
+    var allPartKeys = Object.create(null);
     a.partOrder.forEach(function (k) { allPartKeys[k] = true; });
     b.partOrder.forEach(function (k) { allPartKeys[k] = true; });
     Object.keys(allPartKeys).sort(naturalCmp).forEach(function (key) {
@@ -93,6 +93,9 @@
         changes.push('lado ' + sideLabel(pa.side) + ' → ' + sideLabel(pb.side));
       if (pa.pinCount !== pb.pinCount)
         changes.push('pinos ' + pa.pinCount + ' → ' + pb.pinCount);
+      if (pa.dupes !== pb.dupes)
+        changes.push('ocorrências da referência ' + (pa.dupes + 1) + ' → ' +
+          (pb.dupes + 1) + ' (duplicada num dos arquivos)');
       if (changes.length)
         partDiffs.push({ type: 'changed', name: pa.name,
           detail: changes.join(' · '), a: pa, b: pb });
@@ -107,7 +110,7 @@
       });
     });
 
-    var allNetKeys = {};
+    var allNetKeys = Object.create(null);
     Object.keys(a.nets).forEach(function (k) { allNetKeys[k] = true; });
     Object.keys(b.nets).forEach(function (k) { allNetKeys[k] = true; });
     var commonNets = 0;
@@ -157,7 +160,10 @@
 
   function csvCell(v) {
     var s = String(v == null ? '' : v);
-    return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    if (/^\s*[=]/.test(s) || /^\s*@[^\s]*\(/.test(s) ||
+        /^\s*[+-]\d+(?:[.,]\d+)?\s*[+\-*/^=]/.test(s))
+      s = "'" + s; // rede +3V3 não é fórmula e fica como está
+    return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
   var TYPE_LABEL = { onlyA: 'só na placa aberta', onlyB: 'só na outra placa',
                      changed: 'diferente' };

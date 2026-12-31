@@ -37,7 +37,9 @@
   /* ---------- valores: "10K", "4R7", "0,5", "1M", "100R", "2.2kΩ" --- */
   function parseOhms(raw) {
     if (raw == null) return null;
-    var s = norm(raw).replace(/OHMS?|Ω/g, 'R').replace(/\s+/g, '');
+    var s = norm(raw).replace(/OHMS?|Ω/g, 'R').replace(/\s+/g, '')
+      .replace(/([KMG])R(?=$|[_\/+\-])/, '$1') // 10KΩ -> 10K, não 10KR
+      .replace(/(\d[KMGR]\d+)R$/, '$1');       // 4R7Ω -> 4R7
     if (!s) return null;
     // código SMD de 3 dígitos só quando vem sozinho (103 = 10 kΩ)
     var m = s.match(/^(\d)(\d)(\d)$/);

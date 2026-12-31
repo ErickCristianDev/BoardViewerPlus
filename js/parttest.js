@@ -103,7 +103,9 @@
   function parseMicroFarads(raw) {
     if (isOpen(raw)) return { open: true, uf: null };
     var s = String(raw == null ? '' : raw).trim().toLowerCase()
-      .replace(',', '.').replace(/µ/g, 'u');
+      .replace(',', '.').replace(/µ/g, 'u')
+      // '100nF/16V' / '10u 25V': a tensão nominal não é a capacitância
+      .replace(/[\/\s]\s*\d+(?:\.\d+)?\s*v\b.*$/, '').trim();
     var m = s.match(/^([\d.]+)\s*(pf|nf|uf|mf|f|p|n|u)?\s*(\d+)?$/);
     if (!m) return { open: false, uf: num(s) };
     var base = parseFloat(m[1]);
@@ -213,6 +215,12 @@
             'sobretensão ou de outra peça em curto no mesmo rail.']);
       }
       if (d.open) {
+        if (r && !r.open && r.volts != null && r.volts >= fx[0] * 0.8)
+          return verdict('inconclusivo', 'OL num sentido, conduz no outro — pontas trocadas?',
+            'Direto OL e reverso ' + fmt(r.volts, 3) + ' V: a junção ' +
+            'existe, só está no sentido contrário ao que você chamou ' +
+            'de direto. Inverta as pontas (vermelha no ânodo) e meça ' +
+            'de novo antes de condenar.', [COMPARAR]);
         if (type === 'led')
           return verdict('inconclusivo', 'OL no LED — pode ser o multímetro',
             'LED branco/azul pede ~3 V e muito multímetro no modo diodo ' +
@@ -244,6 +252,15 @@
             'Conduz nos dois sentidos' + (naPlaca ? ' — paralelo?' : ' — condenado'),
             'Direto normal (' + fmt(d.volts, 3) + ' V), mas o reverso ' +
             'deu ' + fmt(r.volts, 3) + ' V: junção furada' +
+            (naPlaca ? ' ou caminho em paralelo medindo junto.' : '.'),
+            [LEVANTAR, COMPARAR]);
+        if (r && !r.open && r.volts != null && r.volts >= fx[0] * 0.8 &&
+            type !== 'zener')
+          return verdict(naPlaca ? 'inconclusivo' : 'ruim',
+            'Conduz igual nos dois sentidos' + (naPlaca ? ' — paralelo?' : ' — condenado'),
+            'Direto ' + fmt(d.volts, 3) + ' V e reverso ' +
+            fmt(r.volts, 3) + ' V: junção boa só conduz num sentido; ' +
+            'conduzir igual nos dois é junção furada/resistiva' +
             (naPlaca ? ' ou caminho em paralelo medindo junto.' : '.'),
             [LEVANTAR, COMPARAR]);
         if (revConduz && type !== 'zener')

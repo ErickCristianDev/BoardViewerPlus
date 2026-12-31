@@ -97,7 +97,7 @@
       <button class="menu-btn" type="button" data-menu="menuTools" aria-haspopup="true" aria-expanded="false">Ferramentas</button>
       <div class="menu-drop" id="menuTools" role="menu" hidden>
         <button class="menu-item" type="button" data-action="measureBtn" role="menuitem">Medir distância entre pinos<span class="menu-key">M</span></button>
-        <button class="menu-item" type="button" data-action="powerBtn" role="menuitem">Alimentações principais<span class="menu-key">P</span></button>
+        <button class="menu-item" type="button" data-power-paint role="menuitem">Alimentações principais (destacar na placa)<span class="menu-key">P</span></button>
         <button class="menu-item" type="button" data-power-view="tree" role="menuitem">Árvore de alimentações (quem gera cada tensão)<span class="menu-key">T</span></button>
         <button class="menu-item" type="button" data-power-view="check" role="menuitem">Checklist de medição das tensões<span class="menu-key">K</span></button>
         <button class="menu-item" type="button" data-power-view="diag" role="menuitem">Diagnóstico: LED de carga / sem vídeo<span class="menu-key">G</span></button>
@@ -602,7 +602,7 @@
   <button class="btn" id="updateReleaseBtn" type="button">Ver release</button>
   <button class="icon-btn" id="updateDismissBtn" type="button" aria-label="Dispensar aviso de atualização">×</button>
 </div>
-<div id="toast" class="toast" hidden></div>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="js/parser.js"></script>
 <script src="js/notes.js"></script>

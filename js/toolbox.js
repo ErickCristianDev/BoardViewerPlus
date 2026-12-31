@@ -497,7 +497,8 @@
     if (milliM) return { base: parseFloat(milliM[1].replace(',', '.')) / 1000,
       unit: 'Ω', voltage: null, pkg: '', text: String(raw).trim().toLowerCase() };
     var s = String(raw || '').trim().toLowerCase()
-      .replace(/[µμ]/g, 'u').replace(/Ω/g, 'r');
+      .replace(/[µμ]/g, 'u').replace(/[Ωω]/g, 'r')
+      .replace(/(\d[kmr]\d+|\d[km])r$/, '$1'); // 4k7Ω/10kΩ -> 4k7/10k
     var out = { base: null, unit: '', voltage: null, pkg: '', text: s };
     if (!s) return out;
     var m = s.match(/\b(0201|0402|0603|0805|1206|1210|2010|2512)\b/);
@@ -531,6 +532,8 @@
       out.unit = 'Ω';
       return out;
     }
+    m = s.match(/^r(\d+)$/); // R47 = 0,47 Ω
+    if (m) { out.base = parseFloat('0.' + m[1]); out.unit = 'Ω'; return out; }
     m = s.match(/^(\d+(?:[.,]\d+)?)$/);
     if (m && !out.pkg) {
       out.base = parseFloat(m[1].replace(',', '.'));

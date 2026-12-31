@@ -117,3 +117,14 @@ assert.ok(manyText.includes('/Count 3'));
 assert.ok(!manyText.includes('/Subtype /Image'));
 
 console.log('export.test.js: todos os testes passaram ✔');
+
+// v25.33 regressão: CSV anti-fórmula e BOM com '|' no valor
+{
+  const evil = { parts: [{ name: '=2+5', value: '10k|SMD', type: 'SMD', side: 'top' }],
+    pins: [{ x: -5, y: 3, net: '@SUM(1+1)', side: 'top', name: '1', part: 0 }], nails: [] };
+  assert.ok(X.partsCsv(evil).includes("'=2+5"));
+  assert.ok(X.pinsCsv(evil).includes("'@SUM(1+1)"));
+  assert.ok(X.pinsCsv(evil).includes(';-5;3')); // número negativo continua número
+  assert.ok(X.bomCsv(evil).includes('10k|SMD;SMD;topo;1;'));
+  console.log('regressão v25.33 export ok');
+}

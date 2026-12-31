@@ -730,7 +730,37 @@ console.log('Pick&Place ok: .pos KiCad, CSV centroid, unidades e rotação');
     assert.strictEqual(g.pins.length, 6797);
     assert.strictEqual(g.tvw.layers.length, 14);
     assert.ok(g.pins.every(pn => pn.net), 'todo pino com rede');
+    // corpo do conector ATX recentrado nos pinos (não deslocado)
+    const atx = g.parts.findIndex(pn => pn.name === 'ATX');
+    const atxPins = g.pins.filter(pn => pn.part === atx);
+    const atxCx = (Math.min(...atxPins.map(pn => pn.x)) +
+      Math.max(...atxPins.map(pn => pn.x))) / 2;
+    assert.ok(Math.abs((g.parts[atx].p1.x + g.parts[atx].p2.x) / 2 - atxCx) < 1,
+      'ATX sobre os próprios pinos');
     console.log('TVW real (GA-H81M-S2PV) ok:', g.parts.length, 'partes,',
       g.pins.length, 'pinos,', g.tvw.layers.length, 'camadas');
   }
+}
+
+// v25.33 regressão: pinStart negativo, rede __proto__, Infinity, órfão, CST lixo
+{
+  const txt = ['BRDOUT: 0 0 1000', '0 0', '1000 0', '1000 1000', '0 1000',
+    'NETS:', '1 __proto__', '2 GND', 'PARTS:', 'U1 0 0 10 10 -2 1',
+    'PINS:', '1e999 5 1 1', '10 10 2 1'].join('\n');
+  const bb = P.parseBoard(txt, 'x.brd');
+  assert.strictEqual(bb.pins[0].net, '__proto__');
+  assert.strictEqual(bb.pins[0].x, 0); // Infinity não entra
+  assert.strictEqual(bb.pins[0].part, 0);
+  const orf = ['str_length:', '5', 'var_data:', '4 1 2 0', 'Format:',
+    '0 0', '10 0', '10 10', '0 10', 'Parts:', 'U1 5 2', 'Pins:',
+    '1 1 1 999 GND', '2 2 2 -5 VCC', 'Nails:'].join('\n');
+  assert.deepStrictEqual(P.parseBoard(orf).pins.map(p => p.part), [-1, -1]);
+  const cst = Buffer.alloc(32); cst.write('CPad', 20);
+  assert.throws(() => P.parseBoard(new Uint8Array(cst), 'x.cst'), /sem componentes/);
+  const zlib = require('zlib');
+  const fz = Buffer.concat([Buffer.from([0, 0, 0, 0]),
+    zlib.deflateSync(Buffer.alloc(1000))]);
+  assert.throws(() => P.parseBoard(new Uint8Array(fz.subarray(0, 10)), 'x.fz'),
+    /truncado ou corrompido/);
+  console.log('regressão v25.33 parser ok');
 }

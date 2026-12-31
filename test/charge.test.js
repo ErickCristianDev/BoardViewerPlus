@@ -107,3 +107,9 @@ console.log('charge.test.js OK');
 assert.strictEqual(C.interpret({ source: 'jack', vin: '19500mV' }).status, 'ok');
 assert.ok(!JSON.stringify(C.interpret({ source: 'jack', vin: '19,5', chargeA: '850mA' })).includes('850 A'));
 console.log('regressão v25.31 charge ok');
+
+// v25.33 regressão: medição inválida não vira veredito ok
+assert.strictEqual(C.interpret({ source: 'jack', vin: '19kV' }).status, 'inconclusivo');
+assert.strictEqual(C.interpret({ source: 'jack', vin: 'lixo', acok: 'alto' }).status, 'inconclusivo');
+assert.strictEqual(C.interpret({ source: 'jack', vin: '19' }).status, 'ok');
+console.log('regressão v25.33 charge ok');

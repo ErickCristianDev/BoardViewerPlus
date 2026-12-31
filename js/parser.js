@@ -44,7 +44,12 @@
   function tokens(line) {
     return line.trim().split(/[\s,;]+/).filter(Boolean);
   }
-  function num(v) { var n = parseFloat(v); return isNaN(n) ? 0 : n; }
+  function num(v) { var n = parseFloat(v); return isFinite(n) ? n : 0; }
+  // Math.min.apply estoura a pilha com placa grande (>~100 mil pinos)
+  function minOf(a) { var m = Infinity;
+    for (var i = 0; i < a.length; i++) if (a[i] < m) m = a[i]; return m; }
+  function maxOf(a) { var m = -Infinity;
+    for (var i = 0; i < a.length; i++) if (a[i] > m) m = a[i]; return m; }
   function sideFromCode(c) { return c === 1 ? 'top' : c === 2 ? 'bottom' : 'both'; }
 
   function emptyBoard(format) {
@@ -54,7 +59,7 @@
   /* ---------------- BRD2 ---------------- */
   function parseBRD2(text) {
     var board = emptyBoard('BRD2');
-    var nets = {}, block = 0, maxY = 0;
+    var nets = Object.create(null), block = 0, maxY = 0;
     var rawParts = [];
     text.split(/\r?\n/).forEach(function (raw) {
       var line = raw.trim();
@@ -101,7 +106,7 @@
     rawParts.forEach(function (p, i) {
       var end = (i + 1 < rawParts.length) ? rawParts[i + 1].pinStart : board.pins.length;
       if (p.side === 'bottom' && maxY) { p.p1.y = maxY - p.p1.y; p.p2.y = maxY - p.p2.y; }
-      for (var k = p.pinStart; k < end && k < board.pins.length; k++) {
+      for (var k = Math.max(0, p.pinStart); k < end && k < board.pins.length; k++) {
         board.pins[k].part = i;
         if (!board.pins[k].name) board.pins[k].name = String(k - p.pinStart + 1);
         if (board.pins[k].side !== 'top' && maxY) board.pins[k].y = maxY - board.pins[k].y;
@@ -294,7 +299,7 @@
     if (Array.isArray(files)) list = files;
     else if (files && typeof files === 'object')
       list = Object.keys(files).map(function (k) { return { name: k, text: files[k] }; });
-    var byName = {};
+    var byName = Object.create(null);
     list.forEach(function (f) {
       var base = ascBaseName(f && f.name);
       if (ASC_SET_NAMES.indexOf(base) === -1) return;
@@ -404,7 +409,7 @@
   /* ---------------- CAD (###Panel Added / C_PIN) ---------------- */
   function parseCAD(text) {
     var board = emptyBoard('CAD');
-    var partId = {}, nailNet = '', pinCount = {};
+    var partId = Object.create(null), nailNet = '', pinCount = {};
     text.split(/\r?\n/).forEach(function (raw) {
       var line = raw.trim();
       if (!line) return;
@@ -447,8 +452,8 @@
     if (board.outline.length > 2 || !board.pins.length) return;
     var xs = board.pins.map(function (p) { return p.x; });
     var ys = board.pins.map(function (p) { return p.y; });
-    var x1 = Math.min.apply(null, xs) - margin, x2 = Math.max.apply(null, xs) + margin;
-    var y1 = Math.min.apply(null, ys) - margin, y2 = Math.max.apply(null, ys) + margin;
+    var x1 = minOf(xs) - margin, x2 = maxOf(xs) + margin;
+    var y1 = minOf(ys) - margin, y2 = maxOf(ys) + margin;
     board.outline = [{ x: x1, y: y1 }, { x: x2, y: y1 }, { x: x2, y: y2 }, { x: x1, y: y2 }];
   }
 
@@ -457,8 +462,8 @@
   function parseGenCAD(text) {
     var board = emptyBoard('GenCAD');
     var scale = 1000; // padrão MM -> micrômetros
-    var shapes = {}, pads = {}, section = '', shape = null, comp = null, signal = '';
-    var compByName = {};
+    var shapes = Object.create(null), pads = Object.create(null), section = '', shape = null, comp = null, signal = '';
+    var compByName = Object.create(null);
     text.split(/\r?\n/).forEach(function (raw) {
       var line = raw.trim();
       if (!line) return;
@@ -532,7 +537,7 @@
   /* ---------------- AD (Protel/Altium ASCII) ---------------- */
   function parseAD(text) {
     var board = emptyBoard('AD');
-    var nets = {}, comps = {}, outlinePts = [];
+    var nets = Object.create(null), comps = Object.create(null), outlinePts = [];
     function fields(line) {
       var o = {};
       line.split('|').forEach(function (kv) {
@@ -581,10 +586,10 @@
       var xs = outlinePts.map(function (p) { return p.x; });
       var ys = outlinePts.map(function (p) { return p.y; });
       board.outline = [
-        { x: Math.min.apply(null, xs), y: Math.min.apply(null, ys) },
-        { x: Math.max.apply(null, xs), y: Math.min.apply(null, ys) },
-        { x: Math.max.apply(null, xs), y: Math.max.apply(null, ys) },
-        { x: Math.min.apply(null, xs), y: Math.max.apply(null, ys) }];
+        { x: minOf(xs), y: minOf(ys) },
+        { x: maxOf(xs), y: minOf(ys) },
+        { x: maxOf(xs), y: maxOf(ys) },
+        { x: minOf(xs), y: maxOf(ys) }];
     } else outlineFromPins(board, 100);
     return board;
   }
@@ -638,7 +643,7 @@
     var root = parseSexpr(text);
     if (sxHead(root) !== 'kicad_pcb')
       throw new Error('Arquivo KiCad sem o bloco (kicad_pcb …) inicial.');
-    var nets = {};
+    var nets = Object.create(null);
     sxChildren(root, 'net').forEach(function (net) {
       nets[String(sxVal(net[1]))] = sxVal(net[2]) || '';
     });
@@ -698,8 +703,8 @@
     var best = null, bestArea = -1;
     shapes.forEach(function (pts) {
       var xs = pts.map(function (p) { return p.x; }), ys = pts.map(function (p) { return p.y; });
-      var area = (Math.max.apply(null, xs) - Math.min.apply(null, xs)) *
-                 (Math.max.apply(null, ys) - Math.min.apply(null, ys));
+      var area = (maxOf(xs) - minOf(xs)) *
+                 (maxOf(ys) - minOf(ys));
       if (area > bestArea) { bestArea = area; best = pts; }
     });
     if (best) board.outline = best.map(function (p) {
@@ -803,7 +808,7 @@
         'biblioteca (.lbr). Abra o arquivo .brd da placa.');
     var board = emptyBoard('EAGLE');
     var scale = 1000; // mm -> µm
-    var packages = {}, elements = [], padNet = {}, segments = [], shapes = [];
+    var packages = Object.create(null), elements = [], padNet = Object.create(null), segments = [], shapes = [];
     var stack = [], curLibrary = '', curPackage = null, curSignal = '', curPolygon = null;
     var tagRe = /<(\/?)([a-zA-Z][\w.-]*)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/g, m;
     while ((m = tagRe.exec(text))) {
@@ -892,8 +897,8 @@
     var best = null, bestArea = -1;
     shapes.forEach(function (pts) {
       var xs = pts.map(function (p) { return p.x; }), ys = pts.map(function (p) { return p.y; });
-      var area = (Math.max.apply(null, xs) - Math.min.apply(null, xs)) *
-                 (Math.max.apply(null, ys) - Math.min.apply(null, ys));
+      var area = (maxOf(xs) - minOf(xs)) *
+                 (maxOf(ys) - minOf(ys));
       if (area > bestArea) { bestArea = area; best = pts; }
     });
     if (best) board.outline = best.map(function (p) {
@@ -950,7 +955,7 @@
       if (v.indexOf('.') !== -1) return n * (metric ? 1000 : 25400);
       return n * scale;
     }
-    var partByName = {};
+    var partByName = Object.create(null);
     text.split(/\r?\n/).forEach(function (raw) {
       var line = raw.replace(/\s+$/, '');
       var m = line.match(/^3(17|27|67)/);
@@ -1139,10 +1144,10 @@
       board.parts.forEach(function (p) { xs.push(p.p1.x, p.p2.x); ys.push(p.p1.y, p.p2.y); });
       var m = 2000;
       board.outline = [
-        { x: Math.min.apply(null, xs) - m, y: Math.min.apply(null, ys) - m },
-        { x: Math.max.apply(null, xs) + m, y: Math.min.apply(null, ys) - m },
-        { x: Math.max.apply(null, xs) + m, y: Math.max.apply(null, ys) + m },
-        { x: Math.min.apply(null, xs) - m, y: Math.max.apply(null, ys) + m }];
+        { x: minOf(xs) - m, y: minOf(ys) - m },
+        { x: maxOf(xs) + m, y: minOf(ys) - m },
+        { x: maxOf(xs) + m, y: maxOf(ys) + m },
+        { x: minOf(xs) - m, y: maxOf(ys) + m }];
     }
     return board;
   }
@@ -1204,7 +1209,7 @@
     // --- segunda passada, na ordem do arquivo: atributos X2 + blocos ---
     var objAttrs = {};        // .N rede, .C referência, .P [referência, pino]
     var fileSide = null, sawX2 = false;
-    var partByName = {}, partPinSeq = {};
+    var partByName = Object.create(null), partPinSeq = Object.create(null);
     function unesc(s) {
       return String(s || '').replace(/\\u([0-9a-fA-F]{4})/g, function (_, h) {
         return String.fromCharCode(parseInt(h, 16));
@@ -1291,8 +1296,8 @@
       });
       if (xs.length) {
         var mg2 = 300;
-        part.p1 = { x: Math.min.apply(null, xs) - mg2, y: Math.min.apply(null, ys) - mg2 };
-        part.p2 = { x: Math.max.apply(null, xs) + mg2, y: Math.max.apply(null, ys) + mg2 };
+        part.p1 = { x: minOf(xs) - mg2, y: minOf(ys) - mg2 };
+        part.p2 = { x: maxOf(xs) + mg2, y: maxOf(ys) + mg2 };
       }
     });
     if (contours.length) {
@@ -1303,10 +1308,10 @@
       var ys = board.pins.map(function (q) { return q.y; });
       var mg = 2000;
       board.outline = [
-        { x: Math.min.apply(null, xs) - mg, y: Math.min.apply(null, ys) - mg },
-        { x: Math.max.apply(null, xs) + mg, y: Math.min.apply(null, ys) - mg },
-        { x: Math.max.apply(null, xs) + mg, y: Math.max.apply(null, ys) + mg },
-        { x: Math.min.apply(null, xs) - mg, y: Math.max.apply(null, ys) + mg }];
+        { x: minOf(xs) - mg, y: minOf(ys) - mg },
+        { x: maxOf(xs) + mg, y: minOf(ys) - mg },
+        { x: maxOf(xs) + mg, y: maxOf(ys) + mg },
+        { x: minOf(xs) - mg, y: maxOf(ys) + mg }];
     }
     return board;
   }
@@ -1386,10 +1391,10 @@
       var ys = board.nails.map(function (q) { return q.y; });
       var mg = 2000;
       board.outline = [
-        { x: Math.min.apply(null, xs) - mg, y: Math.min.apply(null, ys) - mg },
-        { x: Math.max.apply(null, xs) + mg, y: Math.min.apply(null, ys) - mg },
-        { x: Math.max.apply(null, xs) + mg, y: Math.max.apply(null, ys) + mg },
-        { x: Math.min.apply(null, xs) - mg, y: Math.max.apply(null, ys) + mg }];
+        { x: minOf(xs) - mg, y: minOf(ys) - mg },
+        { x: maxOf(xs) + mg, y: minOf(ys) - mg },
+        { x: maxOf(xs) + mg, y: maxOf(ys) + mg },
+        { x: minOf(xs) - mg, y: maxOf(ys) + mg }];
     }
     return board;
   }
@@ -1786,6 +1791,25 @@
       }
     }
 
+    /* Em conectores/slots o retângulo do arquivo vem deslocado dos
+     * pinos (origem do decal): recentra o corpo nos pinos, mantendo
+     * o tamanho, quando o deslocamento é grande demais p/ ser real. */
+    board.parts.forEach(function (part, idx) {
+      var xs = [], ys = [];
+      board.pins.forEach(function (pin) {
+        if (pin.part === idx) { xs.push(pin.x); ys.push(pin.y); }
+      });
+      if (!xs.length) return;
+      var pcx = (minOf(xs) + maxOf(xs)) / 2;
+      var pcy = (minOf(ys) + maxOf(ys)) / 2;
+      var dx = pcx - (part.p1.x + part.p2.x) / 2;
+      var dy = pcy - (part.p1.y + part.p2.y) / 2;
+      if (Math.hypot(dx, dy) > 2000) {
+        part.p1.x += dx; part.p2.x += dx;
+        part.p1.y += dy; part.p2.y += dy;
+      }
+    });
+
     /* contorno: encadeia os segmentos da camada OUTLINE (tipo 12) */
     var segs = [];
     layers.forEach(function (l) { if (l.type === 12) segs = segs.concat(l.segs); });
@@ -1954,14 +1978,25 @@
     return { plain: plain, content: [contentStart, contentEnd], descr: descr };
   }
 
+  var INFLATE_MAX = 128 * 1024 * 1024; // teto anti zip-bomb (.fz falso)
   function inflateSyncNode(bytes) {
     if (typeof require !== 'function') return null;
-    try {
-      var zlib = require('zlib');
-      return new Uint8Array(zlib.inflateSync(Buffer.from(bytes)));
-    } catch (e) {
+    var zlib;
+    try { zlib = require('zlib'); }
+    catch (e) {
       if (e && e.code === 'MODULE_NOT_FOUND') return null;
       throw e;
+    }
+    try {
+      return new Uint8Array(zlib.inflateSync(Buffer.from(bytes),
+        { maxOutputLength: INFLATE_MAX }));
+    } catch (e) {
+      if (e && (e.code === 'ERR_BUFFER_TOO_LARGE' ||
+                /maxOutputLength|too large/i.test(e.message || '')))
+        throw new Error('Arquivo .fz/.cae descompacta p/ mais de 128 MB — ' +
+          'não parece boardview válido (ou está corrompido).');
+      throw new Error('Arquivo .fz/.cae truncado ou corrompido ' +
+        '(a descompressão falhou). Confira se o download veio inteiro.');
     }
   }
 
@@ -1974,7 +2009,21 @@
     async function attempt(slice) {
       var stream = new Blob([slice]).stream()
         .pipeThrough(new DecompressionStream('deflate'));
-      return new Uint8Array(await new Response(stream).arrayBuffer());
+      var reader = stream.getReader(), chunks = [], total = 0;
+      for (;;) {
+        var r = await reader.read();
+        if (r.done) break;
+        total += r.value.length;
+        if (total > INFLATE_MAX) {
+          try { await reader.cancel(); } catch (e) { /* já fechou */ }
+          throw new Error('Arquivo .fz/.cae descompacta p/ mais de 128 MB — ' +
+            'não parece boardview válido (ou está corrompido).');
+        }
+        chunks.push(r.value);
+      }
+      var out = new Uint8Array(total), off = 0;
+      chunks.forEach(function (c) { out.set(c, off); off += c.length; });
+      return out;
     }
     try {
       return await attempt(bytes);
@@ -1988,14 +2037,16 @@
           catch (e2) { /* tenta o próximo */ }
         }
       }
-      throw e;
+      if (e && /128 MB/.test(e.message || '')) throw e;
+      throw new Error('Arquivo .fz/.cae truncado ou corrompido ' +
+        '(a descompressão falhou). Confira se o download veio inteiro.');
     }
   }
 
   function parseFZText(contentText, descrText, kind) {
     var board = emptyBoard(kind === 'cae' ? 'CAE' : 'FZ');
     var multiplier = 1; // coordenadas em thou (0.001"); mm vira thou x25.4
-    var block = '', partId = {};
+    var block = '', partId = Object.create(null);
     function ensurePart(name, side) {
       if (partId[name] === undefined) {
         partId[name] = board.parts.length;
@@ -2202,17 +2253,36 @@
   }
 
   function finish(board) {
-    if (!board.parts.length && !board.pins.length && !board.nails.length)
+    // peça fantasma do CST ('...') sozinha não é placa
+    var realParts = board.parts.filter(function (p) { return p.name !== '...'; });
+    if (!realParts.length && !board.pins.length && !board.nails.length)
       throw new Error('Arquivo reconhecido como ' + board.format + ', mas sem componentes/pinos legíveis.');
-    // caixas dos componentes a partir dos pinos quando o formato não traz p1/p2
+    // pino apontando p/ peça inexistente (arquivo corrompido) vira solto,
+    // em vez de quebrar a interface depois
+    board.pins.forEach(function (pin) {
+      if (pin.part == null || pin.part < 0 || pin.part >= board.parts.length)
+        pin.part = -1;
+      if (!isFinite(pin.x)) pin.x = 0;
+      if (!isFinite(pin.y)) pin.y = 0;
+    });
+    // caixas dos componentes a partir dos pinos quando o formato não traz
+    // p1/p2 — uma passada só nos pinos (antes: peças × pinos)
+    var bounds = board.parts.map(function () { return null; });
+    board.pins.forEach(function (pin) {
+      if (pin.part < 0) return;
+      var b = bounds[pin.part];
+      if (!b) bounds[pin.part] = b = { x1: pin.x, y1: pin.y, x2: pin.x, y2: pin.y };
+      else {
+        if (pin.x < b.x1) b.x1 = pin.x;
+        if (pin.y < b.y1) b.y1 = pin.y;
+        if (pin.x > b.x2) b.x2 = pin.x;
+        if (pin.y > b.y2) b.y2 = pin.y;
+      }
+    });
     board.parts.forEach(function (p, i) {
       if (p.p1 && p.p2) return;
-      var xs = [], ys = [];
-      board.pins.forEach(function (pin) { if (pin.part === i) { xs.push(pin.x); ys.push(pin.y); } });
-      if (xs.length) {
-        p.p1 = { x: Math.min.apply(null, xs), y: Math.min.apply(null, ys) };
-        p.p2 = { x: Math.max.apply(null, xs), y: Math.max.apply(null, ys) };
-      }
+      var b = bounds[i];
+      if (b) { p.p1 = { x: b.x1, y: b.y1 }; p.p2 = { x: b.x2, y: b.y2 }; }
     });
     return board;
   }
