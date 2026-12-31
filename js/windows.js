@@ -53,6 +53,9 @@
     { id: 'workshop',  tab: 'workshop', icon: '🗄️', title: 'Oficina — estoque, doadoras e trocas',
       hint: 'Estoque de peças e placas doadoras, substituto p/ peça selecionada, histórico de trocas desta placa e compra só do que falta (F7)',
       width: 470, height: 660 },
+    { id: 'firmware',  tab: 'firmware', icon: '💾', title: 'BIOS / firmware SPI',
+      hint: 'Acha o chip de BIOS na placa, decodifica o código (capacidade/tensão 3,3×1,8 V), pinagem SOIC-8, analisa o dump .bin e checklist antes de regravar (F6)',
+      width: 470, height: 660 },
     { id: 'inspector', tab: null,      icon: '▦', title: 'Inspetor — ficha, volts e pinos',
       hint: 'Ficha técnica, volts esperados e tabela Pin | Netname da seleção (I)',
       width: 360, height: 560 }

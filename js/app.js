@@ -48,7 +48,8 @@
     toolCache: null, toolCacheBoard: null, // caixa de ferramentas (v25.23)
     thermal: { img: null, photoName: '', marking: false, spots: [],
                key: '', cfg: null }, // foto térmica sobreposta (v25.24)
-    workshop: { stock: [], history: [], key: '' } // oficina (v25.25)
+    workshop: { stock: [], history: [], key: '' }, // oficina (v25.25)
+    firmware: { code: '', dump: null, dumpName: '', checks: {}, key: '' } // BIOS SPI (v25.26)
   };
 
 
@@ -384,6 +385,17 @@
     twoPin('D2', 1500, 9700, 'top', 'GND', '+12V', 'Schottky');
     custom('MOV1', 2600, 9550, 800, 800, 'top', 'MOV 275V', [
       [220, 400, 'VIN_19V', '1'], [580, 400, 'GND', '2']]);
+    // v25.26: BIOS principal 3,3 V + flash menor de EC 1,8 V na demo
+    custom('U6', 4700, 9600, 1100, 800, 'top', 'W25Q64FV SOIC-8 BIOS', [
+      [180, 110, 'BIOS_CS#', '1'], [180, 310, 'SPI_MISO', '2'],
+      [180, 510, 'SPI_WP#', '3'], [180, 690, 'GND', '4'],
+      [920, 690, 'SPI_MOSI', '5'], [920, 510, 'SPI_CLK', '6'],
+      [920, 310, 'SPI_HOLD#', '7'], [920, 110, '+3V3', '8']]);
+    custom('U7', 6100, 9600, 1100, 800, 'top', 'GD25LQ32 EC firmware', [
+      [180, 110, 'EC_CS#', '1'], [180, 310, 'EC_MISO', '2'],
+      [180, 510, 'EC_WP#', '3'], [180, 690, 'GND', '4'],
+      [920, 690, 'EC_MOSI', '5'], [920, 510, 'EC_CLK', '6'],
+      [920, 310, 'EC_HOLD#', '7'], [920, 110, '+1V8', '8']]);
     custom('SW1', 3750, 9600, 700, 700, 'top', '', [
       [120, 120, 'GND', '1'], [580, 120, 'PWRBTN#', '2'],
       [120, 580, 'GND', '3'], [580, 580, 'PWRBTN#', '4']]);
@@ -6057,6 +6069,168 @@
     });
   }
 
+  /* ---------- BIOS / firmware SPI (v25.26) ---------- */
+  function saveFirmwareChecks() {
+    if (!state.firmware.key) return;
+    try { localStorage.setItem(state.firmware.key,
+      JSON.stringify(state.firmware.checks)); } catch (e) {}
+  }
+  function renderFirmwareList(ul, q) {
+    ul.innerHTML = '';
+    var F = window.BoardFirmware, fw = state.firmware;
+    var head = document.createElement('li');
+    head.className = 'compat-head';
+    if (!F) {
+      head.innerHTML = '<p class="power-hint">BIOS/firmware indisponível nesta cópia do app.</p>';
+      ul.appendChild(head); return;
+    }
+    var chips = state.board ? F.findChips(state.board) : [];
+    var manual = fw.code ? F.decodeChip(fw.code) : null;
+    var prog = F.checklistProgress(fw.checks);
+    // chip de referência p/ cruzar com o dump: código digitado ou o
+    // chip principal achado na placa
+    var refChip = manual || (chips.length && chips[0].chip) || null;
+    var cmp = fw.dump && refChip ? F.compareDumpChip(fw.dump, refChip) : null;
+    head.innerHTML =
+      '<strong>💾 BIOS / firmware SPI</strong>' +
+      '<p class="power-hint">Acha o <strong>chip de BIOS nesta placa</strong>, ' +
+      'decodifica o <strong>código impresso no corpo</strong> (capacidade e ' +
+      '<strong>3,3 V × 1,8 V</strong>), analisa o <strong>dump .bin</strong> ' +
+      'aqui mesmo (nada é enviado) e segura o <strong>checklist antes de ' +
+      'regravar</strong>. Tensão/papel são inferência: meça o VCC no pino 8.</p>' +
+      '<div class="diag-form">' +
+        '<label class="diag-field"><span>Código do chip</span>' +
+          '<input type="text" id="fwCode" value="' + esc(fw.code) + '" ' +
+          'placeholder="ex.: W25Q64FV, GD25LQ32, MX25U6435F"></label>' +
+      '</div>' +
+      '<div class="compat-actions">' +
+        '<button type="button" class="btn" id="fwDecode">Decodificar código</button>' +
+        '<button type="button" class="btn" id="fwExport">⬇ Relatório (.txt)</button>' +
+      '</div>' +
+      (fw.code
+        ? (manual
+          ? '<p class="power-hint"><strong>' + esc(manual.code) + '</strong> · ' +
+            esc(manual.maker) + ' · <strong>' + manual.mbit + ' Mbit = ' +
+            esc(manual.mb) + '</strong> · ' + esc(manual.voltsLabel) + ' · ' +
+            esc(manual.role) + '</p>' +
+            manual.warnings.map(function (w) {
+              return '<p class="power-hint">⚠️ ' + esc(w) + '</p>'; }).join('')
+          : '<p class="power-hint">⚠️ Não reconheci esse código como flash SPI ' +
+            'comum — confira a leitura do corpo (letra × número) e o datasheet.</p>')
+        : '') +
+      '<div class="diag-form">' +
+        '<label class="diag-field"><span>Dump p/ analisar (.bin/.rom)</span>' +
+          '<input type="file" id="fwDump" accept=".bin,.rom,.fd,.cap,.fw,.hex"></label>' +
+      '</div>' +
+      (fw.dump
+        ? '<p class="power-hint"><strong>' + esc(fw.dumpName) + '</strong> · ' +
+          fw.dump.bytes.toLocaleString('pt-BR') + ' bytes (' + esc(fw.dump.mb) + ')' +
+          (fw.dump.mbit ? ' = chip de ' + fw.dump.mbit + ' Mbit' : '') +
+          '<br>Veredito: <strong>' + esc(fw.dump.verdict) + '</strong>' +
+          '<br>FF ' + fw.dump.ffPct + '% · 00 ' + fw.dump.zeroPct +
+          '% · entropia ' + fw.dump.entropy +
+          ' · descritor Intel: ' + (fw.dump.intelDescriptor ? 'sim' : 'não') +
+          ' · volumes UEFI: ' + fw.dump.uefiVolumes +
+          (fw.dump.markers.length ? ' · ' + esc(fw.dump.markers.join(', ')) : '') +
+          '<br><code>' + esc(fw.dump.headHex) + '</code></p>' +
+          fw.dump.warnings.map(function (w) {
+            return '<p class="power-hint">⚠️ ' + esc(w) + '</p>'; }).join('') +
+          (cmp ? '<p class="power-hint">' + (cmp.ok ? '✅ ' : '⛔ ') +
+            esc(cmp.label) + '</p>' : '')
+        : '<p class="power-hint">Abra o backup lido do chip p/ conferir tamanho, ' +
+          'assinatura e se não está apagado/corrompido antes de gravar.</p>') +
+      '<p class="power-hint"><strong>Checklist antes de regravar: ' +
+        prog.done + '/' + prog.total + '</strong>' +
+        (prog.ready ? ' ✅ completo' : ' — não grave com item faltando') + '</p>' +
+      F.CHECKLIST.map(function (c) {
+        return '<label class="check" style="display:block">' +
+          '<input type="checkbox" class="fw-check" data-id="' + c.id + '"' +
+          (fw.checks[c.id] ? ' checked' : '') + '> ' + esc(c.label) + '</label>';
+      }).join('') +
+      '<details><summary>Pinagem SPI de 8 pinos (SOIC-8/WSON-8)</summary>' +
+        F.pinout8().map(function (p) {
+          return '<p class="power-hint"><strong>' + p.pin + ' · ' + esc(p.name) +
+            '</strong> — ' + esc(p.desc) + '</p>';
+        }).join('') +
+      '</details>';
+    ul.appendChild(head);
+
+    head.querySelector('#fwDecode').addEventListener('click', function () {
+      fw.code = head.querySelector('#fwCode').value.trim();
+      renderList();
+    });
+    head.querySelector('#fwCode').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { fw.code = e.target.value.trim(); renderList(); }
+    });
+    head.querySelector('#fwExport').addEventListener('click', function () {
+      downloadText('bios-' + (state.fileName || 'firmware').replace(/[^\w.-]+/g, '_') + '.txt',
+        F.report(state.fileName, chips, manual, fw.dump, fw.dumpName,
+          fw.checks, new Date().toLocaleString('pt-BR')),
+        'text/plain;charset=utf-8');
+    });
+    head.querySelector('#fwDump').addEventListener('change', function (e) {
+      var file = e.target.files && e.target.files[0];
+      if (!file) return;
+      file.arrayBuffer().then(function (buf) {
+        fw.dump = F.analyzeDump(new Uint8Array(buf));
+        fw.dumpName = file.name;
+        renderList();
+        toast(fw.dump ? 'Dump analisado: ' + fw.dump.verdict + '.'
+          : 'Arquivo vazio — nada p/ analisar.', !!fw.dump);
+      }).catch(function () { toast('Não consegui ler esse arquivo.'); });
+    });
+    head.querySelectorAll('.fw-check').forEach(function (box) {
+      box.addEventListener('change', function () {
+        fw.checks[box.getAttribute('data-id')] = box.checked;
+        fw.checks = F.sanitizeChecks(fw.checks);
+        saveFirmwareChecks(); renderList();
+      });
+    });
+
+    if (!state.board) {
+      var li0 = document.createElement('li');
+      li0.className = 'compat-head';
+      li0.innerHTML = '<p class="power-hint">Abra uma placa p/ eu apontar ' +
+        'qual peça é o chip de BIOS (código + redes SPI).</p>';
+      ul.appendChild(li0);
+      return;
+    }
+    if (!chips.length) {
+      var li1 = document.createElement('li');
+      li1.className = 'compat-head';
+      li1.innerHTML = '<p class="power-hint">Não identifiquei chip de firmware ' +
+        'nesta placa pelo código/redes SPI do arquivo. Procure um CI de 8 pinos ' +
+        'perto do PCH/EC e decodifique o código do corpo acima.</p>';
+      ul.appendChild(li1);
+      return;
+    }
+    chips.forEach(function (c) {
+      var li = document.createElement('li');
+      li.className = 'compat-head';
+      li.innerHTML = '<strong>💾 ' + esc(c.name) + '</strong> ' +
+        '<span class="meta">' + esc(c.value) + ' · ' + c.pinCount + ' pinos · ' +
+        esc(c.side) + ' · confiança ' + esc(c.confidence) + '</span>' +
+        (c.chip ? '<br><span class="meta">' + esc(c.chip.maker) + ' · ' +
+          c.chip.mbit + ' Mbit = ' + esc(c.chip.mb) + ' · ' +
+          esc(c.chip.voltsLabel) + ' · ' + esc(c.chip.role) + '</span>' : '') +
+        c.reasons.map(function (r) {
+          return '<br><span class="meta">• ' + esc(r) + '</span>'; }).join('') +
+        '<div class="compat-actions">' +
+          '<button type="button" class="btn fw-goto">◎ Ver na placa</button>' +
+          (c.chip ? '<button type="button" class="btn fw-use">Usar código ' +
+            esc(c.chip.code) + '</button>' : '') +
+        '</div>';
+      li.querySelector('.fw-goto').addEventListener('click', function () {
+        selectPart(c.index, true);
+      });
+      var use = li.querySelector('.fw-use');
+      if (use) use.addEventListener('click', function () {
+        fw.code = c.chip.code; renderList();
+      });
+      ul.appendChild(li);
+    });
+  }
+
   function renderList() {
     var ul = $('itemList'), b = state.board;
     $('partCount').textContent = b ? '(' + b.parts.length + ')' : '';
@@ -6073,7 +6247,7 @@
   function renderListInto(ul, tab, qRaw) {
     var b = state.board;
     if (!ul) return;
-    if (!b && tab !== 'compat' && tab !== 'toolbox' && tab !== 'workshop') { ul.innerHTML = ''; return; }
+    if (!b && tab !== 'compat' && tab !== 'toolbox' && tab !== 'workshop' && tab !== 'firmware') { ul.innerHTML = ''; return; }
     var q = String(qRaw || '').trim().toLowerCase();
     if (tab === 'power') { renderPowerList(ul, q); return; }
     if (tab === 'notes') { renderNotesList(ul, q); return; }
@@ -6087,6 +6261,7 @@
     if (tab === 'toolbox') { renderToolboxList(ul, q); return; }
     if (tab === 'thermal') { renderThermalList(ul, q); return; }
     if (tab === 'workshop') { renderWorkshopList(ul, q); return; }
+    if (tab === 'firmware') { renderFirmwareList(ul, q); return; }
     var items = tab !== 'nets'
       ? b.parts.map(function (p, i) {
           return { label: p.name, cat: window.BoardAudit ? window.BoardAudit.classifyPart(p.name) : 'other',
@@ -6302,6 +6477,14 @@
         ? window.BoardWorkshop.sanitizeHistory(
             localStorage.getItem(state.workshop.key)) : [];
     } catch (e) { state.workshop.history = []; }
+    state.firmware.key = state.notesKey.replace('boardviewerplus.notes.',
+      'boardviewerplus.firmware.checks.');
+    state.firmware.dump = null; state.firmware.dumpName = '';
+    try {
+      state.firmware.checks = window.BoardFirmware
+        ? window.BoardFirmware.sanitizeChecks(
+            localStorage.getItem(state.firmware.key)) : {};
+    } catch (e) { state.firmware.checks = {}; }
     state.routeKey = state.notesKey.replace('boardviewerplus.notes.',
       'boardviewerplus.routehistory.');
     try {
@@ -6868,6 +7051,8 @@
         ? '(' + window.BoardWorkshop.stockSummary(state.workshop.stock).items +
           ' estoque' + (b && state.workshop.history.length
             ? ' · ' + state.workshop.history.length + ' trocas' : '') + ')' : '',
+      firmware: b && window.BoardFirmware
+        ? '(' + window.BoardFirmware.findChips(b).length + ' chip(s))' : '',
       audit: ''
     };
     if (b) {
@@ -7364,6 +7549,7 @@
       case 'f9': e.preventDefault(); setTab('toolbox'); break;
       case 'f8': e.preventDefault(); setTab('thermal'); break;
       case 'f7': e.preventDefault(); setTab('workshop'); break;
+      case 'f6': e.preventDefault(); setTab('firmware'); break;
       case ',': if (window.__openPrefs) window.__openPrefs(); break;
       case 'x': case 'home': case '0': fit(); break;
       case '/': e.preventDefault(); focusSearch(); break;

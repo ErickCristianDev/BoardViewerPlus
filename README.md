@@ -15,6 +15,24 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
 
 ## ✨ Recursos
 
+- **💾 BIOS / firmware SPI (v25.26)**: janela própria na barra
+  (**BIOS**, tecla `F6`) p/ o serviço de BIOS sem o erro caro —
+  o app **acha o(s) chip(s) de firmware nesta placa** (código no
+  valor + redes SPI CS/CLK/MOSI/MISO/WP/HOLD, com o motivo e a
+  confiança de cada um, clique seleciona na placa), **decodifica
+  o código impresso no corpo** (`W25Q64FV`, `GD25LQ32`,
+  `MX25U6435F`…: fabricante, capacidade Mbit→MB, **3,3 V ×
+  1,8 V** e papel provável BIOS principal × flash de EC),
+  mostra a **pinagem SPI de 8 pinos** (SOIC-8/WSON-8) com o que
+  medir em cada pino, **analisa o dump .bin/.rom localmente**
+  (tamanho × capacidade do chip, apagado FF/zerado, descritor
+  Intel, volumes UEFI `_FVH`, marcadores, entropia) e segura o
+  **checklist antes de regravar** (backup, ID, tensão, tamanho,
+  DMI/serial, ME, verify — salvo por placa), com **relatório
+  TXT**. Funciona sem placa aberta. Tensão/papel são inferência:
+  medir o VCC no pino 8 e conferir o datasheet. O app não grava
+  chip nem baixa BIOS. Lógica pura em `js/firmware.js`
+
 - **🗄️ Oficina: estoque, doadoras e histórico de trocas (v25.25)**:
   janela própria na barra (**Oficina**, tecla `F7`) p/ não comprar o que
   já tem na gaveta — cadastre **peças soltas e placas doadoras**
@@ -842,6 +860,9 @@ BoardViewerPlus/
 ├── js/route.js         # caminho elétrico entre dois pontos + calculadora (também roda no Node)
 ├── js/toolbox.js       # caixa de ferramentas: código SMD/cores, conectores, busca por valor
 ├── js/schematic.js     # esquema elétrico sincronizado: busca no PDF + tela dividida (também roda no Node)
+├── js/thermal.js        # foto térmica sobreposta + pontos quentes
+├── js/workshop.js       # oficina: estoque/doadoras + histórico de trocas
+├── js/firmware.js       # BIOS/firmware SPI: chip, código, dump e checklist
 ├── js/vendor/pdfjs/    # pdf.js da Mozilla embutido local (Apache-2.0, build legacy)
 ├── examples/           # exemplos .brd, .bvr, .cad, .kicad_pcb, EAGLE, .ipc e .pos
 ├── desktop/            # executável desktop (Electron + electron-builder)
@@ -868,10 +889,51 @@ BoardViewerPlus/
 ├── test/diagnosis.test.js # testes do diagnóstico por sintoma + OS/laudo
 ├── test/route.test.js  # testes do caminho elétrico/calculadora
 ├── test/toolbox.test.js  # testes da caixa de ferramentas
-└── test/schematic.test.js # testes da busca/sincronização com o esquema
+├── test/schematic.test.js # testes da busca/sincronização com o esquema
+├── test/thermal.test.js # testes da foto térmica/pontos quentes
+├── test/workshop.test.js # testes da oficina (estoque/doadoras/trocas)
+└── test/firmware.test.js # testes da BIOS/firmware SPI (chip/código/dump)
 ```
 
 ## 📝 Changelog
+
+### v25.26 (BIOS / firmware SPI)
+- **Janela nova BIOS** (barra de ferramentas, menus e tecla
+  `F6`), no mesmo padrão das outras janelas próprias; funciona
+  também sem placa aberta
+- **Chip de firmware nesta placa**: identificado pelo código no
+  valor (`W25Q…`, `GD25LQ…`, `MX25U…` e outras famílias SPI NOR)
+  e pelas redes SPI (CS/CLK/MOSI/MISO/WP/HOLD), com motivo,
+  confiança, alimentação nas redes e clique p/ ver na placa —
+  inclusive o segundo chip menor (EC/auxiliar). A placa demo
+  ganhou U6 `W25Q64FV` (3,3 V) e U7 `GD25LQ32` (1,8 V)
+- **Decodificador do código do corpo**: fabricante, capacidade
+  (Mbit → MB do arquivo, incl. `MX25U6435F`, `W25Q80`,
+  `SST25VF016`), tensão provável com aviso forte p/ família de
+  1,8 V e papel provável; código desconhecido não ganha chute
+- **Pinagem SPI de 8 pinos** (SOIC-8/WSON-8) com o que esperar
+  e medir em cada pino (CS, DO, WP#, GND, DI, CLK, HOLD#, VCC)
+- **Analisador de dump local** (.bin/.rom, nada é enviado):
+  tamanho × capacidade do chip (exato/menor/maior), chip
+  apagado (FF) ou zerado, assinatura do descritor Intel,
+  volumes UEFI (`_FVH`), marcadores de fabricante, entropia,
+  cauda apagada e primeiros bytes em hex
+- **Checklist antes de regravar** salvo por placa (backup, ID,
+  tensão no pino 8, tamanho, revisão, DMI/serial, ME, verify)
+  + **relatório em TXT**
+- Lógica pura em `js/firmware.js` com `test/firmware.test.js`
+  (35 verificações)
+- Versão desktop 25.26.0 (numeração menor: …, 25.24, 25.25, 25.26)
+
+### v25.25 (oficina: estoque, doadoras e histórico de trocas)
+- **Janela nova Oficina** (barra, menus e tecla `F7`): estoque
+  de peças e placas doadoras (onde estão guardadas, importar
+  colando linhas, funciona sem placa), substituto no estoque
+  p/ a peça selecionada, lista de troca × estoque (comprar só
+  o que falta) e histórico de trocas desta placa com marca
+  ✓/↻/! na placa, custo/resultado e relatório TXT + estoque CSV
+- Lógica pura em `js/workshop.js` com `test/workshop.test.js`
+- Versão desktop 25.25.0
 
 ### v25.24 (foto térmica sobreposta + pontos quentes)
 - **Janela nova Térmica** (barra de ferramentas, menus e tecla
