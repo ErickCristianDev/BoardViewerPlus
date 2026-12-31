@@ -885,3 +885,28 @@ body[data-ui-theme="light"] .sch-view{background:#c9ced6}
   border:1px solid transparent;border-radius:var(--radius);
   color:var(--text-strong);padding:4px 7px;font-size:12px;outline:none}
 .diag-value:focus,.diag-note:focus{border-color:var(--sel-border)}
+
+/* caminho elétrico + calculadora (v25.20) */
+.route-check{display:flex;align-items:center;gap:6px;margin:6px 0;
+  font-size:12px;color:var(--muted);cursor:pointer;white-space:normal}
+.item-list li.route-result{border:1px solid var(--border-soft);
+  border-radius:var(--radius);padding:7px 9px;margin:6px 0}
+.item-list li.route-continuidade,.item-list li.route-mesma-rede{
+  border-color:#35c26a}
+.item-list li.route-resistor{border-color:#e8b93e}
+.item-list li.route-barreira,.item-list li.route-erro{border-color:#e5484d}
+.route-steps{margin:6px 0;padding-left:0;list-style:none}
+.route-steps li{margin:3px 0}
+.route-step{width:100%;text-align:left;background:var(--panel3);
+  border:1px solid var(--border-soft);border-radius:var(--radius);
+  color:var(--text);padding:5px 8px;font-size:12px;cursor:pointer;
+  font-family:inherit;white-space:normal}
+.route-step:hover{border-color:#00e5ff}
+.route-step .step{display:inline-block;min-width:18px;text-align:center;
+  border-radius:50%;background:#0b2a33;color:#7ee7fc;font-weight:700;
+  margin-right:4px;padding:1px 0}
+.route-calc-form{grid-template-columns:1fr 1fr 1fr}
+.route-calc-result{margin:8px 0;font-size:12px;line-height:1.55;
+  border:1px solid #00e5ff;border-radius:var(--radius);padding:7px 9px;
+  white-space:normal;color:var(--text)}
+@media (max-width:520px){.route-calc-form{grid-template-columns:1fr 1fr}}

@@ -15,6 +15,25 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
 
 ## ✨ Recursos
 
+- **🧭 Caminho elétrico + calculadora de bancada (v25.20)**: janela
+  própria na barra (**Caminho**, tecla `Z`) p/ as duas perguntas da
+  bancada — **de onde vem esta tensão** e **estes pontos têm
+  continuidade**. Informe rede (`+3V3`), componente (`PU1`) ou pino
+  (`PU1.3`), ou use a seleção atual como ponto A/B: o app traça o
+  **caminho elétrico mais provável** pelas pontes DC
+  (fusível/indutor/ferrite/jumper 0 Ω/shunt = mesmo ponto) e
+  resistores do arquivo, **desenha o caminho numerado na placa**,
+  soma a **resistência em série** que o multímetro deve ler, mostra
+  **caminhos alternativos** e o histórico por placa. Capacitor/
+  cristal **bloqueia DC** (não conta como caminho) e diodo/MOSFET/CI
+  é **barreira**: só atravessa se você ligar a opção, rotulado como
+  não sendo continuidade. Junto, a **calculadora de bancada**:
+  **injeção de tensão** em rail em curto (corrente, potência, risco
+  e por onde começar, com botão p/ usar os volts do rail),
+  **divisor de feedback FB** nos dois sentidos (Vout ou resistor
+  p/ tensão alvo) e **série/paralelo** p/ montar substituto.
+  Exportação do caminho em TXT. Lógica pura em `js/route.js`
+
 - **🩺 Diagnóstico por sintoma + OS/laudo (v25.19)**: janela própria
   na barra (**Diagnóstico**, tecla `Q`) p/ o dia a dia da bancada —
   escolha o **sintoma** (não liga, curto na entrada, liga sem vídeo,
@@ -702,6 +721,7 @@ node test/volts.test.js
 node test/update.test.js
 node test/lab.test.js
 node test/probe.test.js
+node test/route.test.js
 ```
 
 Eles cobrem BRD2, BVR1, BVR3, BDV/ASC (texto e codificado), BRD clássico
@@ -751,6 +771,7 @@ BoardViewerPlus/
 ├── js/compat.js        # modelos compatíveis: identidade da placa, fontes e confiança (também roda no Node)
 ├── js/sectors.js       # setores da placa: quem faz o quê, inferido (também roda no Node)
 ├── js/diagnosis.js     # diagnóstico por sintoma + OS/laudo (também roda no Node)
+├── js/route.js         # caminho elétrico entre dois pontos + calculadora (também roda no Node)
 ├── js/schematic.js     # esquema elétrico sincronizado: busca no PDF + tela dividida (também roda no Node)
 ├── js/vendor/pdfjs/    # pdf.js da Mozilla embutido local (Apache-2.0, build legacy)
 ├── examples/           # exemplos .brd, .bvr, .cad, .kicad_pcb, EAGLE, .ipc e .pos
@@ -776,10 +797,34 @@ BoardViewerPlus/
 ├── test/compat.test.js  # testes dos modelos compatíveis/fontes/confiança
 ├── test/sectors.test.js # testes dos setores da placa inferidos
 ├── test/diagnosis.test.js # testes do diagnóstico por sintoma + OS/laudo
+├── test/route.test.js  # testes do caminho elétrico/calculadora
 └── test/schematic.test.js # testes da busca/sincronização com o esquema
 ```
 
 ## 📝 Changelog
+
+### v25.20 (caminho elétrico entre dois pontos + calculadora de bancada)
+- **Janela 🧭 Caminho** na barra (tecla `Z`, menus
+  Exibir/Ferramentas): ponto A/B por rede, componente ou
+  componente.pino, com botões "A/B = seleção atual", inverter,
+  recentes salvos por placa e exportação TXT
+- **Grafo elétrico do arquivo** (`js/route.js`, Dijkstra): pontes DC
+  (fusível, indutor/ferrite, jumper 0 Ω, shunt) custam menos,
+  resistor entra com o valor somado em série (`4R7`, `10K`, código
+  SMD), capacitor/cristal bloqueia DC e diodo/MOSFET/CI só com a
+  opção "atravessar semicondutor", rotulado como barreira — sem
+  caminho DC, o app avisa se só existe via semicondutor
+- **Veredito de bancada**: mesma rede / continuidade / resistor no
+  meio (com a resistência esperada no multímetro) / barreira, com
+  **caminhos alternativos** e cada elo clicável p/ selecionar a peça
+- **Desenho na placa**: linha tracejada ciano numerada ligando os
+  pinos de cada elo (verde = partida, vermelho = chegada) nos temas
+  clássico e PCB, com enquadramento automático do caminho
+- **Calculadora de bancada** na mesma janela: injeção de tensão em
+  rail em curto (corrente sem/com limite da fonte, potência, risco,
+  tensão p/ começar e conselhos; botão usa os volts esperados do
+  rail de destino), divisor de feedback FB (Vout e resistor p/
+  alvo) e série/paralelo de resistores
 
 ### v25.19 (diagnóstico por sintoma + ordem de serviço/laudo)
 - **Janela 🩺 Diagnóstico + OS** na barra de ferramentas (tecla

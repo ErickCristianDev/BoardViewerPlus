@@ -37,7 +37,11 @@
     compatOnline: [], compatStatus: '', compatBusy: false,
     compatDraftModel: '', compatDraftNote: '',
     sectorId: '', sectorCache: null, sectorCacheBoard: null, // setores (v25.18)
-    diagCase: null, diagKey: '' // diagnóstico por sintoma + OS (v25.19)
+    diagCase: null, diagKey: '', // diagnóstico por sintoma + OS (v25.19)
+    routeFrom: '', routeTo: '', routeSemi: false, routeResult: null,
+    routeHistory: [], routeKey: '', // caminho elétrico (v25.20)
+    calc: { injV: '', injR: '', injI: '1', fbV: '0,8', fbTop: '', fbBot: '',
+            fbTarget: '', sp: '' }, calcResult: ''
   };
 
 
@@ -829,6 +833,62 @@
     }
     ctx.restore();
   }
+  /* Caminho elétrico (v25.20): linha numerada ligando os pinos de
+   * cada elo (guia visual entre os componentes do caminho, não é a
+   * trilha real da placa). */
+  function drawRouteOverlay(r) {
+    var route = state.routeResult;
+    if (!route || !route.ok || !route.points || route.points.length < 2) return;
+    var b = state.board;
+    var pts = route.points.map(function (i) { return b.pins[i]; })
+      .filter(Boolean);
+    if (pts.length < 2) return;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.lineWidth = 5;
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.beginPath();
+    pts.forEach(function (pt, i) {
+      var q = toScreen(pt);
+      if (i === 0) ctx.moveTo(q.x, q.y); else ctx.lineTo(q.x, q.y);
+    });
+    ctx.stroke();
+    ctx.strokeStyle = '#00e5ff'; ctx.lineWidth = 2.6;
+    ctx.setLineDash([9, 5]); ctx.lineDashOffset = -state.pulse * 30;
+    ctx.stroke(); ctx.setLineDash([]);
+    pts.forEach(function (pt, i) {
+      var q = toScreen(pt);
+      if (q.x < -30 || q.y < -30 || q.x > r.width + 30 || q.y > r.height + 30)
+        return;
+      ctx.beginPath(); ctx.arc(q.x, q.y, 10, 0, 7);
+      ctx.fillStyle = i === 0 ? '#35c26a'
+        : i === pts.length - 1 ? '#ff5252' : '#0b2a33';
+      ctx.fill();
+      ctx.strokeStyle = '#00e5ff'; ctx.lineWidth = 1.8; ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.font = '700 10px system-ui';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(String(i + 1), q.x, q.y + 0.5);
+    });
+    ctx.restore();
+  }
+  function fitRoute(route) {
+    if (!route || !route.points || !route.points.length) return;
+    var pts = route.points.map(function (i) { return state.board.pins[i]; })
+      .filter(Boolean);
+    if (!pts.length) return;
+    var os = pts.map(orient);
+    var xs = os.map(function (q) { return q.x; });
+    var ys = os.map(function (q) { return q.y; });
+    var w = Math.max.apply(null, xs) - Math.min.apply(null, xs) || 1;
+    var h = Math.max.apply(null, ys) - Math.min.apply(null, ys) || 1;
+    var r = canvas.getBoundingClientRect();
+    var target = Math.min(r.width / w, r.height / h) * 0.7;
+    state.scale = Math.max(state.fitScale * 0.8,
+      Math.min(state.fitScale * 8, target));
+    var cx = (Math.min.apply(null, xs) + Math.max.apply(null, xs)) / 2;
+    var cy = (Math.min.apply(null, ys) + Math.max.apply(null, ys)) / 2;
+    state.ox = r.width / 2 - cx * state.scale;
+    state.oy = r.height / 2 + cy * state.scale;
+  }
   function fitSector(sec) {
     if (!sec || !sec.parts.length) return;
     var pts = [];
@@ -1486,6 +1546,7 @@
       }
       drawClassic(r, b, cNetPins, cNetList, zoomPct);
       drawSectorOverlay(r);
+    drawRouteOverlay(r);
       drawNotes();
       $('hud').textContent = state.fileName + ' · ' + b.format + ' · ' +
         b.parts.length + ' componentes · ' + b.pins.length + ' pinos · ' +
@@ -1677,6 +1738,7 @@
     drawAllPartVolts(r, b);
     drawPowerOverlay(r);
     drawSectorOverlay(r);
+    drawRouteOverlay(r);
     drawNotes();
     if (state.measurePins.length) {
       var mp = state.measurePins.map(function (i) { return toScreen(b.pins[i]); });
@@ -3164,6 +3226,311 @@
   }
 
 
+  /* ---------- caminho elétrico + calculadora (v25.20) ----------
+   * De onde vem esta tensão / estes pontos têm continuidade: traça
+   * o caminho pelas pontes DC e resistores do arquivo, desenha na
+   * placa numerado e diz o que o multímetro deve ler. Junto, a
+   * calculadora de injeção/feedback/série-paralelo da bancada. */
+  function routeSelectionLabel() {
+    if (!state.board) return '';
+    if (state.selPin >= 0 && state.board.pins[state.selPin]) {
+      var pin = state.board.pins[state.selPin];
+      var part = state.board.parts[pin.part];
+      if (part) return part.name + '.' + (pin.name || '?');
+    }
+    if (state.selKind === 'net' && state.selNet) return state.selNet;
+    if (state.selPart >= 0 && state.board.parts[state.selPart])
+      return state.board.parts[state.selPart].name;
+    return state.selNet || '';
+  }
+  function traceRoute() {
+    if (!state.board || !window.BoardRoute) return;
+    // Enter no campo mantém o foco nele e a janela não se redesenha
+    // (proteção contra apagar digitação): solta o foco p/ mostrar o resultado
+    if (document.activeElement && document.activeElement.blur)
+      document.activeElement.blur();
+    var route = window.BoardRoute.findRoute(state.board, state.routeFrom,
+      state.routeTo, { allowSemi: state.routeSemi });
+    state.routeResult = route;
+    if (route.ok) {
+      fitRoute(route);
+      state.routeHistory = window.BoardRoute.pushHistory(
+        state.routeHistory, { from: state.routeFrom, to: state.routeTo,
+          verdict: route.verdict });
+      try {
+        localStorage.setItem(state.routeKey,
+          JSON.stringify(state.routeHistory));
+      } catch (e) { /* vale só nesta sessão */ }
+      toast('🧭 ' + route.from.label + ' → ' + route.to.label + ': ' +
+        route.hops + ' elo(s). ' + route.explain, true);
+    } else {
+      toast('🧭 ' + route.error, false);
+    }
+    renderList(); draw(); updateStatus();
+  }
+  function renderRouteList(ul, q) {
+    ul.innerHTML = '';
+    var R = window.BoardRoute;
+    var head = document.createElement('li');
+    head.className = 'compat-head';
+    if (!state.board || !R) {
+      head.innerHTML = '<p class="power-hint">Abra um boardview ' +
+        'primeiro: a janela traça o caminho elétrico entre dois ' +
+        'pontos e traz a calculadora de bancada.</p>';
+      ul.appendChild(head);
+      return;
+    }
+    var sel = routeSelectionLabel();
+    var route = state.routeResult;
+    var html =
+      '<strong>🧭 Caminho elétrico entre dois pontos</strong>' +
+      '<p class="power-hint">De onde vem esta tensão? Estes pontos ' +
+      'têm continuidade? Informe rede (<strong>+3V3</strong>), ' +
+      'componente (<strong>PU1</strong>) ou pino (<strong>PU1.3</strong>) ' +
+      '— o caminho é desenhado na placa, numerado, com o que o ' +
+      'multímetro deve ler. Ponte DC (fusível/indutor/jumper) é o ' +
+      'mesmo ponto; resistor entra somado; capacitor bloqueia.</p>' +
+      '<div class="diag-form">' +
+      '<label class="diag-field">De (ponto A)' +
+      '<input id="routeFrom" value="' + esc(state.routeFrom) +
+      '" placeholder="ex.: DCIN ou PJ1.1" autocomplete="off"></label>' +
+      '<label class="diag-field">Para (ponto B)' +
+      '<input id="routeTo" value="' + esc(state.routeTo) +
+      '" placeholder="ex.: +3V3 ou PU1.3" autocomplete="off"></label>' +
+      '</div>' +
+      '<div class="compat-actions">' +
+      '<button type="button" class="btn" id="routeTrace">🧭 Traçar caminho</button>' +
+      '<button type="button" class="btn" id="routeSwap" title="Inverter A e B">⇄ Inverter</button>' +
+      (sel ? '<button type="button" class="btn" id="routeUseA">A = ' +
+        esc(sel) + '</button><button type="button" class="btn" ' +
+        'id="routeUseB">B = ' + esc(sel) + '</button>' : '') +
+      (route && route.ok
+        ? '<button type="button" class="btn" id="routeExport">⬇ Exportar (.txt)</button>' +
+          '<button type="button" class="btn" id="routeClear">✕ Limpar destaque</button>'
+        : '') +
+      '</div>' +
+      '<label class="route-check"><input type="checkbox" id="routeSemi"' +
+      (state.routeSemi ? ' checked' : '') + '> Atravessar semicondutor/CI ' +
+      '<span class="meta">(diodo/MOSFET/CI — não é continuidade)</span></label>';
+    if (state.routeHistory.length && !q) {
+      html += '<div class="sector-chips"><span class="meta">Recentes: </span>' +
+        state.routeHistory.map(function (h, i) {
+          return '<button type="button" class="bench-chip route-hist" ' +
+            'data-hist="' + i + '">' + esc(h.from) + ' → ' + esc(h.to) +
+            '</button>';
+        }).join('') + '</div>';
+    }
+    head.innerHTML = html;
+    ul.appendChild(head);
+
+    var fromIn = head.querySelector('#routeFrom');
+    var toIn = head.querySelector('#routeTo');
+    fromIn.addEventListener('input', function () { state.routeFrom = fromIn.value; });
+    toIn.addEventListener('input', function () { state.routeTo = toIn.value; });
+    [fromIn, toIn].forEach(function (inp) {
+      inp.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); traceRoute(); }
+      });
+    });
+    head.querySelector('#routeTrace').addEventListener('click', traceRoute);
+    head.querySelector('#routeSwap').addEventListener('click', function () {
+      var t = state.routeFrom; state.routeFrom = state.routeTo;
+      state.routeTo = t; traceRoute();
+    });
+    var useA = head.querySelector('#routeUseA');
+    if (useA) useA.addEventListener('click', function () {
+      state.routeFrom = sel; renderList();
+    });
+    var useB = head.querySelector('#routeUseB');
+    if (useB) useB.addEventListener('click', function () {
+      state.routeTo = sel; renderList();
+    });
+    head.querySelector('#routeSemi').addEventListener('change', function (e) {
+      state.routeSemi = e.target.checked;
+      if (state.routeFrom && state.routeTo) traceRoute(); else renderList();
+    });
+    head.querySelectorAll('.route-hist').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var h = state.routeHistory[+btn.getAttribute('data-hist')];
+        if (!h) return;
+        state.routeFrom = h.from; state.routeTo = h.to; traceRoute();
+      });
+    });
+    var exp = head.querySelector('#routeExport');
+    if (exp) exp.addEventListener('click', function () {
+      downloadText((state.fileName || 'placa').replace(/\.[^.]+$/, '') +
+        '-caminho.txt',
+        R.exportText(route, state.fileName,
+          new Date().toLocaleString('pt-BR')));
+    });
+    var clr = head.querySelector('#routeClear');
+    if (clr) clr.addEventListener('click', function () {
+      state.routeResult = null; renderList(); draw(); updateStatus();
+    });
+
+    if (route) {
+      var res = document.createElement('li');
+      res.className = 'compat-head route-result route-' +
+        (route.ok ? route.verdict : 'erro');
+      if (!route.ok) {
+        res.innerHTML = '<strong>✕ Sem caminho</strong>' +
+          '<p class="power-hint">' + esc(route.error) + '</p>';
+      } else {
+        var rhtml = '<strong>' + esc(route.from.label) + ' → ' +
+          esc(route.to.label) + '</strong> <span class="meta">' +
+          route.hops + ' elo(s)' +
+          (route.totalOhms != null
+            ? ' · resistência em série ≈ ' + R.fmtOhms(route.totalOhms)
+            : '') + '</span>' +
+          '<p class="power-hint">' + esc(route.explain) + '</p>';
+        if (route.steps.length) {
+          rhtml += '<ol class="route-steps">' + route.steps.map(
+            function (s, i) {
+              return '<li><button type="button" class="route-step" ' +
+                'data-part="' + s.part + '" title="Selecionar ' +
+                esc(s.partName) + ' na placa"><span class="step">' +
+                (i + 1) + '</span> ' + esc(s.fromNet) + ' —[<strong>' +
+                esc(s.partName) + '</strong>' +
+                (s.value ? ' ' + esc(s.value) : '') + ' · ' + esc(s.label) +
+                (s.kind === 'resistor' && s.ohms != null
+                  ? ' ' + R.fmtOhms(s.ohms) : '') + ']→ ' + esc(s.toNet) +
+                '</button></li>';
+            }).join('') + '</ol>';
+        }
+        if (route.alternatives && route.alternatives.length) {
+          rhtml += '<p class="power-hint"><strong>Alternativos:</strong> ' +
+            route.alternatives.map(function (a) {
+              return esc(a.nets.join(' → ')) + ' (' + a.hops + ' elos)';
+            }).join(' · ') + '</p>';
+        }
+        res.innerHTML = rhtml;
+      }
+      ul.appendChild(res);
+      res.querySelectorAll('.route-step').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          selectPart(parseInt(btn.getAttribute('data-part'), 10), true, true);
+        });
+      });
+    }
+
+    /* calculadora de bancada */
+    var c = state.calc;
+    var calc = document.createElement('li');
+    calc.className = 'compat-head';
+    calc.innerHTML =
+      '<strong>🧮 Calculadora de bancada</strong>' +
+      '<p class="power-hint"><strong>Injeção em rail em curto:</strong> ' +
+      'tensão alvo, resistência medida p/ GND e limite da fonte.</p>' +
+      '<div class="diag-form route-calc-form">' +
+      '<label class="diag-field">Tensão alvo (V)<input id="calcInjV" value="' +
+        esc(c.injV) + '" placeholder="3,3" inputmode="decimal"></label>' +
+      '<label class="diag-field">Resistência p/ GND (Ω)<input id="calcInjR" value="' +
+        esc(c.injR) + '" placeholder="1,1" inputmode="decimal"></label>' +
+      '<label class="diag-field">Limite da fonte (A)<input id="calcInjI" value="' +
+        esc(c.injI) + '" placeholder="1" inputmode="decimal"></label>' +
+      '</div><div class="compat-actions">' +
+      '<button type="button" class="btn" id="calcInjBtn">Calcular injeção</button>' +
+      (route && route.ok && route.to && route.to.net
+        ? '<button type="button" class="btn" id="calcInjRail">Usar rail ' +
+          esc(route.to.net) + '</button>' : '') +
+      '</div>' +
+      '<p class="power-hint"><strong>Divisor de feedback (FB):</strong> ' +
+      'Vout = Vfb × (1 + R↑/R↓). Preencha os dois resistores, ou um ' +
+      'deles + a tensão alvo.</p>' +
+      '<div class="diag-form route-calc-form">' +
+      '<label class="diag-field">Vfb do CI (V)<input id="calcFbV" value="' +
+        esc(c.fbV) + '" placeholder="0,8" inputmode="decimal"></label>' +
+      '<label class="diag-field">R de cima<input id="calcFbTop" value="' +
+        esc(c.fbTop) + '" placeholder="100K"></label>' +
+      '<label class="diag-field">R de baixo<input id="calcFbBot" value="' +
+        esc(c.fbBot) + '" placeholder="10K"></label>' +
+      '<label class="diag-field">Tensão alvo (V)<input id="calcFbTarget" value="' +
+        esc(c.fbTarget) + '" placeholder="5" inputmode="decimal"></label>' +
+      '</div><div class="compat-actions">' +
+      '<button type="button" class="btn" id="calcFbBtn">Calcular feedback</button>' +
+      '</div>' +
+      '<p class="power-hint"><strong>Série/paralelo:</strong> valores ' +
+      'separados por vírgula (p/ montar substituto com o que tem).</p>' +
+      '<div class="diag-form"><label class="diag-field">Valores' +
+      '<input id="calcSp" value="' + esc(c.sp) +
+      '" placeholder="10K, 10K, 4R7"></label></div>' +
+      '<div class="compat-actions">' +
+      '<button type="button" class="btn" id="calcSpBtn">Calcular série/paralelo</button>' +
+      '</div>' +
+      (state.calcResult
+        ? '<div class="route-calc-result">' + state.calcResult + '</div>'
+        : '');
+    ul.appendChild(calc);
+    [['calcInjV', 'injV'], ['calcInjR', 'injR'], ['calcInjI', 'injI'],
+     ['calcFbV', 'fbV'], ['calcFbTop', 'fbTop'], ['calcFbBot', 'fbBot'],
+     ['calcFbTarget', 'fbTarget'], ['calcSp', 'sp']].forEach(function (pair) {
+      var inp = calc.querySelector('#' + pair[0]);
+      if (inp) inp.addEventListener('input', function () {
+        state.calc[pair[1]] = inp.value;
+      });
+    });
+    calc.querySelector('#calcInjBtn').addEventListener('click', function () {
+      if (document.activeElement) document.activeElement.blur();
+      var r = R.injection({ volts: c.injV, ohms: c.injR, limit: c.injI });
+      state.calcResult = r.ok
+        ? '<strong>Injeção:</strong> sem limite seriam ' +
+          R.fmtUnit(r.amps, 'A') + '; com o limite, a fonte segura ≈ ' +
+          R.fmtUnit(r.realVolts, 'V') + ' × ' + R.fmtUnit(r.realAmps, 'A') +
+          ' = <strong>' + R.fmtUnit(r.power, 'W') + '</strong> no curto ' +
+          '(risco ' + r.risk + ').<br>' +
+          r.advice.map(esc).join('<br>')
+        : '✕ ' + esc(r.error);
+      renderList();
+    });
+    var railBtn = calc.querySelector('#calcInjRail');
+    if (railBtn) railBtn.addEventListener('click', function () {
+      var nv = window.BoardVolts
+        ? window.BoardVolts.netVoltage(route.to.net) : null;
+      var volts = nv ? nv.volts : null;
+      if (volts != null) state.calc.injV = String(volts).replace('.', ',');
+      renderList();
+      toast(volts != null
+        ? 'Tensão alvo preenchida com os volts esperados de ' + route.to.net +
+          ' (inferido pelo nome da rede).'
+        : 'A rede ' + route.to.net + ' não traz a tensão no nome — ' +
+          'preencha a tensão alvo manualmente.', volts != null);
+    });
+    calc.querySelector('#calcFbBtn').addEventListener('click', function () {
+      if (document.activeElement) document.activeElement.blur();
+      var r = R.feedback({ vfb: c.fbV, rTop: c.fbTop, rBottom: c.fbBot,
+                           target: c.fbTarget });
+      if (!r.ok) { state.calcResult = '✕ ' + esc(r.error); renderList(); return; }
+      var parts = [];
+      if (r.vout != null)
+        parts.push('Com R↑ ' + R.fmtOhms(r.rTop) + ' e R↓ ' +
+          R.fmtOhms(r.rBottom) + ': <strong>Vout ≈ ' +
+          R.fmtUnit(r.vout, 'V') + '</strong> (divisor consome ' +
+          R.fmtUnit(r.dividerAmps, 'A') + ').');
+      if (r.rTopForTarget != null)
+        parts.push('P/ ' + R.fmtUnit(r.target, 'V') + ' com R↓ ' +
+          R.fmtOhms(r.rBottom) + ': <strong>R↑ ≈ ' +
+          R.fmtOhms(r.rTopForTarget) + '</strong>.');
+      if (r.rBottomForTarget != null)
+        parts.push('P/ ' + R.fmtUnit(r.target, 'V') + ' com R↑ ' +
+          R.fmtOhms(r.rTop) + ': <strong>R↓ ≈ ' +
+          R.fmtOhms(r.rBottomForTarget) + '</strong>.');
+      state.calcResult = '<strong>Feedback:</strong> ' + parts.join('<br>');
+      renderList();
+    });
+    calc.querySelector('#calcSpBtn').addEventListener('click', function () {
+      if (document.activeElement) document.activeElement.blur();
+      var r = R.seriesParallel(String(c.sp).split(/[,;]/));
+      state.calcResult = r.ok
+        ? '<strong>' + r.values.map(R.fmtOhms).join(' + ') +
+          ':</strong> série = <strong>' + R.fmtOhms(r.series) +
+          '</strong> · paralelo = <strong>' + R.fmtOhms(r.parallel) +
+          '</strong>.'
+        : '✕ ' + esc(r.error);
+      renderList();
+    });
+  }
+
+
   /* ---------- diagnóstico por sintoma + OS/laudo (v25.19) ----------
    * Escolhe o sintoma, segue o roteiro casado com as redes/setores
    * desta placa marcando ✓/✕/– com o valor lido, e fecha com a
@@ -4514,6 +4881,7 @@
     if (tab === 'compat') { renderCompatList(ul, q); return; }
     if (tab === 'sectors') { renderSectorsList(ul, q); return; }
     if (tab === 'diagnosis') { renderDiagnosisList(ul, q); return; }
+    if (tab === 'route') { renderRouteList(ul, q); return; }
     var items = tab !== 'nets'
       ? b.parts.map(function (p, i) {
           return { label: p.name, cat: window.BoardAudit ? window.BoardAudit.classifyPart(p.name) : 'other',
@@ -4613,6 +4981,8 @@
     state.selPart = -1; state.selPin = -1; state.selNet = ''; state.selKind = '';
     state.selRail = ''; state.allPower = false;
     state.sectorId = ''; state.sectorCache = null; state.sectorCacheBoard = null;
+    state.routeFrom = ''; state.routeTo = ''; state.routeResult = null;
+    state.calcResult = '';
     syncWindowButtons();
     state.measure = false; state.measurePins = [];
     var mb = $('measureBtn'); if (mb) mb.classList.remove('active');
@@ -4702,6 +5072,13 @@
       state.diagCase = window.BoardDiagnosis
         ? window.BoardDiagnosis.sanitizeCase(null) : { answers: {} };
     }
+    state.routeKey = state.notesKey.replace('boardviewerplus.notes.',
+      'boardviewerplus.routehistory.');
+    try {
+      state.routeHistory = window.BoardRoute
+        ? window.BoardRoute.sanitizeHistory(
+            localStorage.getItem(state.routeKey)) : [];
+    } catch (e) { state.routeHistory = []; }
     renderFavorites(); syncNavButtons();
     state.partCategory = 'all'; state.auditCache = null;
     state.compareDiff = state.compareBoard && window.BoardCompare
@@ -5251,6 +5628,8 @@
             var pr = window.BoardDiagnosis.progress(state.diagCase, pl);
             return pr.done + '/' + pr.total;
           })() + ')' : '',
+      route: b && state.routeResult && state.routeResult.ok
+        ? '(' + state.routeResult.hops + ' elos)' : '',
       audit: ''
     };
     if (b) {
@@ -5728,6 +6107,7 @@
       case 'j': setTab('compat'); break;
       case 'o': setTab('sectors'); break;
       case 'q': setTab('diagnosis'); break;
+      case 'z': setTab('route'); break;
       case ',': if (window.__openPrefs) window.__openPrefs(); break;
       case 'x': case 'home': case '0': fit(); break;
       case '/': e.preventDefault(); focusSearch(); break;
