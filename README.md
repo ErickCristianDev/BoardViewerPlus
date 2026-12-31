@@ -15,6 +15,24 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
 
 ## ✨ Recursos
 
+- **🔌 Energização / fonte de bancada (v25.28)**: janela própria na
+  barra (**Energização**, tecla `F4`) p/ a pergunta depois do
+  caça-curto — **esse consumo é normal?** Escolha o **perfil**
+  (notebook 19 V, USB-C 20 V, gamer, celular 5 V, genérica 12 V) e
+  o **estado** (standby, apertou o power, POST, vídeo/boot,
+  carregando bateria), digite a leitura (`35mA`, `0,85`) e o
+  comportamento (estável, subindo, **ciclando**, pulso, **batendo
+  no limite**) e o app interpreta — **zero, travado baixo, na
+  faixa, alto, curto provável ou proteção atuando** — com o
+  próximo passo de cada caso. Junto: **limite seguro p/ ajustar na
+  fonte** por estado (com teto do fusível informado), **entrada
+  desta placa** (redes DCIN/VIN/B+, fusível e shunt clicáveis),
+  **checklist antes de energizar** e **registro da sessão** por
+  placa (pico, estados cobertos, alertas) com **relatório TXT**.
+  Funciona também sem placa aberta. Faixa de consumo é referência
+  de bancada, não especificação do fabricante. Lógica pura em
+  `js/powerup.js`
+
 - **🔎 Identificador de CI + retrabalho SMD/BGA (v25.27)**: janela
   própria na barra (**CI / Retrab.**, tecla `F5`) p/ as duas perguntas
   da troca de CI — **que CI é esse pelo código do corpo** (`RT8223`,

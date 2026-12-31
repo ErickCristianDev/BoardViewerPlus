@@ -6,7 +6,7 @@ const W = require('../js/windows.js');
 // registro: cada função escondida em aba/Inspetor tem janela própria
 const ids = W.DEFS.map(d => d.id);
 assert.deepStrictEqual(ids,
-  ['power', 'bench', 'notes', 'compare', 'audit', 'compat', 'sectors', 'diagnosis', 'route', 'toolbox', 'thermal', 'workshop', 'firmware', 'chips', 'inspector']);
+  ['power', 'bench', 'notes', 'compare', 'audit', 'compat', 'sectors', 'diagnosis', 'route', 'toolbox', 'thermal', 'workshop', 'firmware', 'chips', 'powerup', 'inspector']);
 W.DEFS.forEach(d => {
   assert.ok(d.title && d.hint && d.icon, d.id + ' tem título/dica/ícone');
   assert.ok(d.width >= W.MIN_W && d.height >= W.MIN_H, d.id + ' tamanho ok');

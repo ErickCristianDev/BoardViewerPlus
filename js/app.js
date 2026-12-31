@@ -50,7 +50,9 @@
                key: '', cfg: null }, // foto térmica sobreposta (v25.24)
     workshop: { stock: [], history: [], key: '' }, // oficina (v25.25)
     firmware: { code: '', dump: null, dumpName: '', checks: {}, key: '' }, // BIOS SPI (v25.26)
-    chips: { code: '', kind: 'ci-pequeno', alloy: 'sem-chumbo', pitch: '', checks: {}, key: '' } // CI + retrabalho (v25.27)
+    chips: { code: '', kind: 'ci-pequeno', alloy: 'sem-chumbo', pitch: '', checks: {}, key: '' }, // CI + retrabalho (v25.27)
+    powerup: { profile: 'notebook-19v', stage: 'standby', volts: '', amps: '',
+               behavior: 'estavel', fuse: '', note: '', checks: {}, log: [], key: '' } // energização (v25.28)
   };
 
 
@@ -6402,6 +6404,195 @@
     });
   }
 
+  /* ---------- energização / fonte de bancada (v25.28) ---------- */
+  function savePowerup() {
+    if (!state.powerup.key) return;
+    try { localStorage.setItem(state.powerup.key, JSON.stringify(
+      { checks: state.powerup.checks, log: state.powerup.log })); } catch (e) {}
+  }
+  function renderPowerupList(ul, q) {
+    ul.innerHTML = '';
+    var P = window.BoardPowerup, pu = state.powerup;
+    var head = document.createElement('li');
+    head.className = 'compat-head';
+    if (!P) {
+      head.innerHTML = '<p class="power-hint">Energização indisponível nesta cópia do app.</p>';
+      ul.appendChild(head); return;
+    }
+    var scan = state.board ? P.scanBoard(state.board)
+      : { inputNets: [], fuses: [], shunts: [] };
+    var amps = P.parseAmps(pu.amps);
+    var verdict = P.interpret(pu.profile, pu.stage, amps, pu.behavior);
+    var limit = P.suggestedLimit(pu.profile, pu.stage, pu.fuse);
+    var prog = P.checklistProgress(pu.checks);
+    var sum = P.logSummary(pu.log);
+    function opts(map, cur, labelOf) {
+      return Object.keys(map).map(function (id) {
+        return '<option value="' + id + '"' + (id === cur ? ' selected' : '') +
+          '>' + esc(labelOf(map[id])) + '</option>';
+      }).join('');
+    }
+    var icon = { ok: '✅', 'alto-leve': '🟡', alto: '🔴', curto: '🔴',
+      ciclando: '🟠', baixo: '🟠', zero: '⚫', 'sem-leitura': '🔌' }[verdict.status] || '🔌';
+    head.innerHTML =
+      '<strong>🔌 Energização / fonte de bancada</strong>' +
+      '<p class="power-hint">Ligou na fonte e não sabe se o consumo é normal? ' +
+      'Escolha o <strong>perfil e o estado</strong>, digite a leitura e eu interpreto: ' +
+      '<strong>zero, travado baixo, na faixa, alto, no limite (curto) ou ciclando</strong> — ' +
+      'com o próximo passo. Faixa é referência de bancada; comportamento + tensões mandam.</p>' +
+      '<div class="diag-form">' +
+        '<label class="diag-field"><span>Perfil da placa</span>' +
+          '<select id="puProfile">' + opts(P.PROFILES, pu.profile,
+            function (p) { return p.label; }) + '</select></label>' +
+        '<label class="diag-field"><span>Estado</span>' +
+          '<select id="puStage">' + P.STAGES.map(function (s) {
+            return '<option value="' + s.id + '"' +
+              (s.id === pu.stage ? ' selected' : '') + '>' + esc(s.label) +
+              ' · ' + esc(P.fmtRange(P.rangeFor(pu.profile, s.id))) + '</option>';
+          }).join('') + '</select></label>' +
+        '<label class="diag-field"><span>Consumo lido (ex.: 35mA, 0,85)</span>' +
+          '<input type="text" id="puAmps" value="' + esc(pu.amps) + '" placeholder="ex.: 0,85"></label>' +
+        '<label class="diag-field"><span>Comportamento</span>' +
+          '<select id="puBehavior">' + opts(P.BEHAVIORS, pu.behavior,
+            function (b) { return b; }) + '</select></label>' +
+        '<label class="diag-field"><span>Fusível da entrada (A, opcional)</span>' +
+          '<input type="text" id="puFuse" value="' + esc(pu.fuse) + '" placeholder="ex.: 7"></label>' +
+        '<label class="diag-field"><span>Nota da leitura (opcional)</span>' +
+          '<input type="text" id="puNote" value="' + esc(pu.note) + '" placeholder="ex.: sem vídeo, cooler gira"></label>' +
+      '</div>' +
+      '<p class="power-hint">🎚️ <strong>Limite sugerido na fonte p/ este estado: ' +
+        esc(limit.label) + '</strong> · tensão do perfil: ' +
+        String(P.profile(pu.profile).volts).replace('.', ',') +
+        ' V. Comece pelo standby com limite baixo; suba só com leitura sã.</p>' +
+      '<div class="compat-actions">' +
+        '<button type="button" class="btn" id="puInterpret">Interpretar</button>' +
+        '<button type="button" class="btn" id="puLog">＋ Registrar leitura</button>' +
+        '<button type="button" class="btn" id="puExport">⬇ Relatório (.txt)</button>' +
+      '</div>' +
+      '<p class="power-hint"><strong>' + icon + ' ' + esc(verdict.title) + '</strong><br>' +
+        esc(verdict.detail) + '</p>' +
+      verdict.next.map(function (n) {
+        return '<p class="power-hint">• ' + esc(n) + '</p>'; }).join('') +
+      '<p class="power-hint"><strong>Checklist antes de energizar: ' +
+        prog.done + '/' + prog.total + '</strong>' +
+        (prog.ready ? ' ✅ completo' : ' — confira antes de ligar') + '</p>' +
+      P.CHECKLIST.map(function (c) {
+        return '<label class="check" style="display:block">' +
+          '<input type="checkbox" class="pu-check" data-id="' + c.id + '"' +
+          (pu.checks[c.id] ? ' checked' : '') + '> ' + esc(c.label) + '</label>';
+      }).join('');
+    ul.appendChild(head);
+
+    function readForm() {
+      pu.profile = head.querySelector('#puProfile').value;
+      pu.stage = head.querySelector('#puStage').value;
+      pu.amps = head.querySelector('#puAmps').value.trim();
+      pu.behavior = head.querySelector('#puBehavior').value;
+      pu.fuse = head.querySelector('#puFuse').value.trim();
+      pu.note = head.querySelector('#puNote').value.trim();
+    }
+    ['#puProfile', '#puStage', '#puBehavior'].forEach(function (sel) {
+      head.querySelector(sel).addEventListener('change', function () {
+        readForm(); renderList();
+      });
+    });
+    head.querySelector('#puInterpret').addEventListener('click', function () {
+      readForm(); renderList();
+    });
+    head.querySelector('#puAmps').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { readForm(); renderList(); }
+    });
+    head.querySelector('#puLog').addEventListener('click', function () {
+      readForm();
+      var a = P.parseAmps(pu.amps);
+      if (a == null) { toast('Digite o consumo lido (ex.: 35mA ou 0,85) p/ registrar.'); return; }
+      pu.log = P.sanitizeLog(pu.log.concat([{
+        when: new Date().toLocaleString('pt-BR'),
+        profile: pu.profile, stage: pu.stage,
+        volts: P.profile(pu.profile).volts, amps: a,
+        behavior: pu.behavior, note: pu.note }]));
+      pu.note = '';
+      savePowerup(); renderList();
+      toast('Leitura registrada na sessão desta placa.', true);
+    });
+    head.querySelector('#puExport').addEventListener('click', function () {
+      readForm();
+      downloadText('energizacao-' + (state.fileName || 'placa').replace(/[^\w.-]+/g, '_') + '.txt',
+        P.report(state.fileName, pu.profile, scan, pu.log, pu.checks,
+          new Date().toLocaleString('pt-BR')),
+        'text/plain;charset=utf-8');
+    });
+    head.querySelectorAll('.pu-check').forEach(function (box) {
+      box.addEventListener('change', function () {
+        pu.checks[box.getAttribute('data-id')] = box.checked;
+        pu.checks = P.sanitizeChecks(pu.checks);
+        savePowerup(); renderList();
+      });
+    });
+
+    // entrada desta placa: redes, fusíveis e shunts clicáveis
+    var entry = document.createElement('li');
+    entry.className = 'compat-head';
+    if (!state.board) {
+      entry.innerHTML = '<p class="power-hint">Abra uma placa p/ eu apontar a ' +
+        '<strong>rede de entrada, o fusível e o shunt</strong> dela. A interpretação ' +
+        'de consumo acima funciona sem placa também.</p>';
+    } else if (!scan.inputNets.length && !scan.fuses.length) {
+      entry.innerHTML = '<strong>Entrada nesta placa</strong>' +
+        '<p class="power-hint">Não achei rede de entrada (DCIN/VIN/B+…) nem fusível ' +
+        'pelo nome neste arquivo — confira no jack e siga a trilha até o charger.</p>';
+    } else {
+      entry.innerHTML = '<strong>Entrada nesta placa</strong>' +
+        scan.inputNets.map(function (n) {
+          return '<div class="compat-actions"><button type="button" class="btn pu-net" data-net="' +
+            esc(n.name) + '">⚡ ' + esc(n.name) +
+            (n.pinCount ? ' (' + n.pinCount + ' pinos)' : '') + '</button></div>';
+        }).join('') +
+        scan.fuses.concat(scan.shunts).map(function (f) {
+          return '<div class="compat-actions"><button type="button" class="btn pu-part" data-idx="' +
+            f.index + '">◎ ' + esc(f.name) + (f.value ? ' · ' + esc(f.value) : '') +
+            (f.nets.length ? ' · ' + esc(f.nets.join(' / ')) : '') + '</button></div>';
+        }).join('');
+      entry.querySelectorAll('.pu-net').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          selectNet(btn.getAttribute('data-net'), true);
+        });
+      });
+      entry.querySelectorAll('.pu-part').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          selectPart(parseInt(btn.getAttribute('data-idx'), 10), true);
+        });
+      });
+    }
+    ul.appendChild(entry);
+
+    // sessão registrada
+    var sess = document.createElement('li');
+    sess.className = 'compat-head';
+    sess.innerHTML = '<strong>Sessão de energização (' + sum.count + ' leitura(s)' +
+      (sum.count ? ' · pico ' + esc(P.fmtAmps(sum.maxAmps)) +
+        ' · ' + sum.stagesCovered + ' estado(s)' +
+        (sum.alerts ? ' · ' + sum.alerts + ' alerta(s)' : '') : '') + ')</strong>' +
+      (pu.log.length ? '' : '<p class="power-hint">Nenhuma leitura registrada ainda — ' +
+        'registre standby, power, POST e boot p/ comparar depois do reparo.</p>');
+    ul.appendChild(sess);
+    pu.log.forEach(function (e, i) {
+      var v = P.interpret(e.profile, e.stage, e.amps, e.behavior);
+      var li = document.createElement('li');
+      li.className = 'compat-head';
+      li.innerHTML = '<strong>' + esc(P.fmtAmps(e.amps)) + '</strong> · ' +
+        esc((P.STAGES.filter(function (s) { return s.id === e.stage; })[0] || {}).label || e.stage) +
+        '<br><span class="meta">' + esc(e.when || '') + ' · ' +
+        esc(P.BEHAVIORS[e.behavior] || e.behavior) + ' → ' + esc(v.title) +
+        (e.note ? ' · ' + esc(e.note) : '') + '</span>' +
+        '<div class="compat-actions"><button type="button" class="btn pu-del">Apagar</button></div>';
+      li.querySelector('.pu-del').addEventListener('click', function () {
+        pu.log.splice(i, 1); savePowerup(); renderList();
+      });
+      ul.appendChild(li);
+    });
+  }
+
   function renderList() {
     var ul = $('itemList'), b = state.board;
     $('partCount').textContent = b ? '(' + b.parts.length + ')' : '';
@@ -6418,7 +6609,7 @@
   function renderListInto(ul, tab, qRaw) {
     var b = state.board;
     if (!ul) return;
-    if (!b && tab !== 'compat' && tab !== 'toolbox' && tab !== 'workshop' && tab !== 'firmware' && tab !== 'chips') { ul.innerHTML = ''; return; }
+    if (!b && tab !== 'compat' && tab !== 'toolbox' && tab !== 'workshop' && tab !== 'firmware' && tab !== 'chips' && tab !== 'powerup') { ul.innerHTML = ''; return; }
     var q = String(qRaw || '').trim().toLowerCase();
     if (tab === 'power') { renderPowerList(ul, q); return; }
     if (tab === 'notes') { renderNotesList(ul, q); return; }
@@ -6434,6 +6625,7 @@
     if (tab === 'workshop') { renderWorkshopList(ul, q); return; }
     if (tab === 'firmware') { renderFirmwareList(ul, q); return; }
     if (tab === 'chips') { renderChipsList(ul, q); return; }
+    if (tab === 'powerup') { renderPowerupList(ul, q); return; }
     var items = tab !== 'nets'
       ? b.parts.map(function (p, i) {
           return { label: p.name, cat: window.BoardAudit ? window.BoardAudit.classifyPart(p.name) : 'other',
@@ -6664,6 +6856,15 @@
         ? window.BoardChips.sanitizeChecks(
             localStorage.getItem(state.chips.key)) : {};
     } catch (e) { state.chips.checks = {}; }
+    state.powerup.key = state.notesKey.replace('boardviewerplus.notes.',
+      'boardviewerplus.powerup.');
+    try {
+      var puSaved = JSON.parse(localStorage.getItem(state.powerup.key) || 'null');
+      state.powerup.checks = window.BoardPowerup
+        ? window.BoardPowerup.sanitizeChecks(puSaved && puSaved.checks) : {};
+      state.powerup.log = window.BoardPowerup
+        ? window.BoardPowerup.sanitizeLog(puSaved && puSaved.log) : [];
+    } catch (e) { state.powerup.checks = {}; state.powerup.log = []; }
     state.routeKey = state.notesKey.replace('boardviewerplus.notes.',
       'boardviewerplus.routehistory.');
     try {
@@ -7234,6 +7435,8 @@
         ? '(' + window.BoardFirmware.findChips(b).length + ' chip(s))' : '',
       chips: b && window.BoardChips
         ? '(' + window.BoardChips.scanBoard(b).length + ' CI(s))' : '',
+      powerup: state.powerup.log.length
+        ? '(' + state.powerup.log.length + ' leitura(s))' : '',
       audit: ''
     };
     if (b) {
@@ -7732,6 +7935,7 @@
       case 'f7': e.preventDefault(); setTab('workshop'); break;
       case 'f6': e.preventDefault(); setTab('firmware'); break;
       case 'f5': e.preventDefault(); setTab('chips'); break;
+      case 'f4': e.preventDefault(); setTab('powerup'); break;
       case ',': if (window.__openPrefs) window.__openPrefs(); break;
       case 'x': case 'home': case '0': fit(); break;
       case '/': e.preventDefault(); focusSearch(); break;
