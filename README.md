@@ -15,6 +15,25 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
 
 ## ✨ Recursos
 
+- **🗄️ Oficina: estoque, doadoras e histórico de trocas (v25.25)**:
+  janela própria na barra (**Oficina**, tecla `F7`) p/ não comprar o que
+  já tem na gaveta — cadastre **peças soltas e placas doadoras**
+  (código, valor, pacote, quantidade e **onde está guardado**; repetido
+  soma a quantidade, dá p/ **importar colando linhas**
+  `código;valor;pacote;qtd;onde` e funciona sem placa aberta). Com uma
+  peça selecionada, o app aponta **substituto no estoque/doadora**
+  (valor/código/pacote/pinos, com o motivo do casamento) e cruza a
+  **lista de troca × estoque** mostrando só o que **falta comprar**.
+  Junto, o **histórico de trocas desta placa**: o que foi
+  trocado/retirado/testado/reballing/firmware, origem
+  (doadora/estoque/novo), custo e resultado (resolveu/sem
+  mudança/piorou/pendente) — com **marca ✓/↻/! na peça na placa**,
+  resumo de custo/pendentes, clique p/ ver na placa e **relatório
+  TXT + estoque CSV**. Estoque vale p/ todas as placas (localStorage);
+  histórico é por placa. Casamento é sugestão: conferir pacote,
+  pinagem e tensão antes de transplantar. Lógica pura em
+  `js/workshop.js`
+
 - **🌡️ Foto térmica / foto da placa sobreposta (v25.24)**: janela
   própria na barra (**Térmica**, tecla `F8`) p/ o caça-curto com
   câmera térmica — abra a **foto térmica** (ou foto da placa) e ela

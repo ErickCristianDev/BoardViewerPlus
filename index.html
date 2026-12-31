@@ -66,6 +66,7 @@
         <button class="menu-item check-item" type="button" data-window-check="route" role="menuitemcheckbox"><span class="tick"></span>Janela: 🧭 Caminho elétrico + calculadora de bancada</button>
         <button class="menu-item check-item" type="button" data-window-check="toolbox" role="menuitemcheckbox"><span class="tick"></span>Janela: 🧰 Caixa de ferramentas (código SMD/cores, conectores, busca por valor)</button>
         <button class="menu-item check-item" type="button" data-window-check="thermal" role="menuitemcheckbox"><span class="tick"></span>Janela: 🌡️ Foto térmica / foto da placa sobreposta</button>
+        <button class="menu-item check-item" type="button" data-window-check="workshop" role="menuitemcheckbox"><span class="tick"></span>Janela: 🗄️ Oficina (estoque, doadoras e histórico de trocas)</button>
         <div class="menu-sep"></div>
         <button class="menu-item check-item" type="button" data-sch-mode-check="board" role="menuitemradio"><span class="tick"></span>Esquema: só a placa<span class="menu-key">E alterna</span></button>
         <button class="menu-item check-item" type="button" data-sch-mode-check="split" role="menuitemradio"><span class="tick"></span>Esquema: tela dividida placa | esquema</button>
@@ -108,6 +109,7 @@
         <button class="menu-item" type="button" data-window="route" role="menuitem">Caminho elétrico entre dois pontos + calculadora<span class="menu-key">Z</span></button>
         <button class="menu-item" type="button" data-window="toolbox" role="menuitem">Caixa de ferramentas: código da peça, cores, conectores e busca por valor<span class="menu-key">F9</span></button>
         <button class="menu-item" type="button" data-window="thermal" role="menuitem">Foto térmica / foto da placa sobreposta + pontos quentes<span class="menu-key">F8</span></button>
+        <button class="menu-item" type="button" data-window="workshop" role="menuitem">Oficina: estoque, doadoras, histórico de trocas e compra inteligente<span class="menu-key">F7</span></button>
         <button class="menu-item" type="button" data-schematic-open role="menuitem">Esquema elétrico sincronizado (PDF ao lado da placa)<span class="menu-key">E / Shift+E</span></button>
         <button class="menu-item" type="button" data-window="inspector" role="menuitem">Janela do Inspetor (ficha, volts e pinos)<span class="menu-key">I</span></button>
         <div class="menu-sep"></div>
@@ -148,6 +150,7 @@
   <button class="tool tool-win tool-tiny-hide" type="button" data-window="route" aria-pressed="false" title="Janela Caminho elétrico: de onde vem esta tensão / estes pontos têm continuidade? Caminho desenhado na placa + calculadora de injeção e feedback (Z)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="19" r="2.4"/><circle cx="19" cy="5" r="2.4"/><path d="M7 17.5 12 12l-2.5-2.5L15 6.5" stroke-dasharray="3 2.4"/></svg><span class="tool-label">Caminho</span></button>
   <button class="tool tool-win tool-tiny-hide" type="button" data-window="toolbox" aria-pressed="false" title="Janela Caixa de ferramentas: código impresso no corpo da peça (SMD/EIA-96), código de cores, guia de conectores cruzado com as redes da placa e busca por valor/pacote (F9)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h16v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M9 9V6a3 3 0 0 1 6 0v3"/><path d="M4 13h16"/></svg><span class="tool-label">Ferramentas</span></button>
   <button class="tool tool-win tool-tiny-hide" type="button" data-window="thermal" aria-pressed="false" title="Janela Foto térmica: foto da câmera térmica (ou da placa) sobreposta ao boardview, alinhamento e pontos quentes com peças/redes próximas (F8)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4a2 2 0 1 0-4 0v9.3a4.5 4.5 0 1 0 4 0z"/><circle cx="12" cy="18" r="1.6" fill="currentColor" stroke="none"/><path d="M12 9v7"/></svg><span class="tool-label">Térmica</span></button>
+  <button class="tool tool-win tool-tiny-hide" type="button" data-window="workshop" aria-pressed="false" title="Janela Oficina: estoque de peças, placas doadoras, substituto p/ peça selecionada, histórico de trocas desta placa e compra só do que falta (F7)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v6H4zM4 14h16v6H4z"/><path d="M10 7h4M10 17h4"/></svg><span class="tool-label">Oficina</span></button>
   <button class="tool tool-win" type="button" data-window="inspector" aria-pressed="false" title="Janela do Inspetor: ficha técnica, volts esperados e pinos da seleção (I)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="1"/><path d="M4 8h16M9 8v13"/></svg><span class="tool-label">Inspetor</span></button>
   <button class="tool tool-narrow-hide" id="navigatorBtn" type="button" title="Mostrar/ocultar o Navegador (componentes e redes)"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span class="tool-label">Navegador</span></button>
   <span class="sep"></span>
@@ -298,7 +301,7 @@
           <li><kbd>Alt+←</kbd>/<kbd>Alt+→</kbd> voltar/avançar seleção · <kbd>H</kbd> favoritar (★ fica salvo na placa)</li>
           <li><kbd>Shift+T</kbd> marcar componente na lista de troca/compra (ficha técnica no Inspetor, lista na Bancada)</li>
           <li><kbd>L</kbd> lista de redes · <kbd>Shift+K</kbd> componentes · <kbd>1</kbd>–<kbd>2</kbd> abas · <kbd>3</kbd>–<kbd>9</kbd> janelas</li>
-          <li><kbd>J</kbd> modelos compatíveis · <kbd>O</kbd> setores da placa · <kbd>Q</kbd> diagnóstico + OS · <kbd>Z</kbd> caminho elétrico + calculadora · <kbd>F9</kbd> caixa de ferramentas (código da peça/conectores) · <kbd>F8</kbd> foto térmica sobreposta + pontos quentes · <kbd>E</kbd> esquema (tela dividida) · <kbd>Shift+E</kbd> abrir PDF do esquema</li>
+          <li><kbd>J</kbd> modelos compatíveis · <kbd>O</kbd> setores da placa · <kbd>Q</kbd> diagnóstico + OS · <kbd>Z</kbd> caminho elétrico + calculadora · <kbd>F9</kbd> caixa de ferramentas (código da peça/conectores) · <kbd>F8</kbd> foto térmica sobreposta + pontos quentes · <kbd>F7</kbd> oficina (estoque/doadoras/trocas) · <kbd>E</kbd> esquema (tela dividida) · <kbd>Shift+E</kbd> abrir PDF do esquema</li>
           <li><kbd>C</kbd> mira em cruz do cursor · <kbd>Ctrl+,</kbd> configurações · <kbd>?</kbd> esta ajuda</li>
           <li>Arrastar a <strong>borda dos painéis</strong> ajusta a largura (duplo clique = padrão); botão na borda da janela reabre painel recolhido</li>
           <li>Arrastar move a placa · clique seleciona componente/pino</li>
@@ -607,6 +610,7 @@
 <script src="js/route.js"></script>
 <script src="js/toolbox.js"></script>
 <script src="js/thermal.js"></script>
+<script src="js/workshop.js"></script>
 <script src="js/app.js"></script>
 <script src="js/library.js"></script>
 <script src="js/schematic.js"></script>

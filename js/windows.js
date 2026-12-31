@@ -50,6 +50,9 @@
     { id: 'thermal',   tab: 'thermal', icon: '🌡️', title: 'Foto térmica / foto da placa',
       hint: 'Foto (câmera térmica ou da placa) sobreposta ao boardview, alinhamento e pontos quentes com peças/redes próximas (F8)',
       width: 440, height: 640 },
+    { id: 'workshop',  tab: 'workshop', icon: '🗄️', title: 'Oficina — estoque, doadoras e trocas',
+      hint: 'Estoque de peças e placas doadoras, substituto p/ peça selecionada, histórico de trocas desta placa e compra só do que falta (F7)',
+      width: 470, height: 660 },
     { id: 'inspector', tab: null,      icon: '▦', title: 'Inspetor — ficha, volts e pinos',
       hint: 'Ficha técnica, volts esperados e tabela Pin | Netname da seleção (I)',
       width: 360, height: 560 }

@@ -47,12 +47,20 @@
             'dourado', 'marrom', 'vermelho'], connId: '', search: '' },
     toolCache: null, toolCacheBoard: null, // caixa de ferramentas (v25.23)
     thermal: { img: null, photoName: '', marking: false, spots: [],
-               key: '', cfg: null } // foto térmica sobreposta (v25.24)
+               key: '', cfg: null }, // foto térmica sobreposta (v25.24)
+    workshop: { stock: [], history: [], key: '' } // oficina (v25.25)
   };
 
 
   state.diagCase = window.BoardDiagnosis
     ? window.BoardDiagnosis.sanitizeCase(null) : { answers: {} };
+  // estoque da oficina vale sem placa aberta (v25.25); função definida
+  // abaixo é hoisted, então dá p/ chamar já aqui
+  try {
+    state.workshop.stock = window.BoardWorkshop
+      ? window.BoardWorkshop.sanitizeStock(
+          localStorage.getItem('boardviewerplus.workshop.stock')) : [];
+  } catch (e) { state.workshop.stock = []; }
 
   /* ---------- configurações / preferências (v14) ---------- */
   var PREF_DEFAULTS = {
@@ -1907,6 +1915,7 @@
     drawRouteOverlay(r);
       drawNotes();
       drawThermalSpots();
+    drawWorkshopMarks();
       $('hud').textContent = state.fileName + ' · ' + b.format + ' · ' +
         b.parts.length + ' componentes · ' + b.pins.length + ' pinos · ' +
         state.nets.length + ' redes' + (state.measure ? ' · MODO MEDIR: clique em 2 pinos' : '');
@@ -2102,6 +2111,7 @@
     drawRouteOverlay(r);
     drawNotes();
     drawThermalSpots();
+    drawWorkshopMarks();
     if (state.measurePins.length) {
       var mp = state.measurePins.map(function (i) { return toScreen(b.pins[i]); });
       ctx.strokeStyle = '#f472b6'; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
@@ -5794,6 +5804,259 @@
     });
   }
 
+  /* ---------- oficina: estoque/doadoras + histórico de trocas (v25.25) ---------- */
+  function saveWorkshopStock() {
+    try { localStorage.setItem('boardviewerplus.workshop.stock',
+      JSON.stringify(state.workshop.stock)); } catch (e) {}
+  }
+  function saveWorkshopHistory() {
+    if (!state.workshop.key) return;
+    try { localStorage.setItem(state.workshop.key,
+      JSON.stringify(state.workshop.history)); } catch (e) {}
+  }
+  function loadWorkshopStock() {
+    try {
+      state.workshop.stock = window.BoardWorkshop
+        ? window.BoardWorkshop.sanitizeStock(
+            localStorage.getItem('boardviewerplus.workshop.stock')) : [];
+    } catch (e) { state.workshop.stock = []; }
+  }
+  /* Marca ✓/⏳/⚠ nas peças já trocadas nesta placa (histórico). */
+  function drawWorkshopMarks() {
+    var W = window.BoardWorkshop;
+    if (!W || !state.board || !state.workshop.history.length) return;
+    var byName = {};
+    state.board.parts.forEach(function (p, i) { byName[p.name] = i; });
+    W.swappedParts(state.workshop.history).forEach(function (m) {
+      var idx = byName[m.part];
+      if (idx == null) return;
+      var part = state.board.parts[idx];
+      if (!visibleSide(part.side)) return;
+      var c = null;
+      if (part.p1 && part.p2) c = { x: (part.p1.x + part.p2.x) / 2, y: (part.p1.y + part.p2.y) / 2 };
+      else if (part._bbox) c = { x: (part._bbox.x1 + part._bbox.x2) / 2, y: (part._bbox.y1 + part._bbox.y2) / 2 };
+      if (!c) return;
+      var s = toScreen(c);
+      var color = m.result === 'resolveu' ? '#2ecc71'
+        : m.result === 'piorou' ? '#ff5252'
+        : m.result === 'pendente' ? '#ffb300' : '#9e9e9e';
+      ctx.save();
+      ctx.beginPath(); ctx.arc(s.x + 11, s.y - 11, 8, 0, 7);
+      ctx.fillStyle = color; ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = '#101010'; ctx.font = '700 10px system-ui';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(m.result === 'resolveu' ? '✓' : m.result === 'piorou' ? '!' : '↻',
+        s.x + 11, s.y - 10.5);
+      ctx.restore();
+    });
+  }
+  function renderWorkshopList(ul, q) {
+    ul.innerHTML = '';
+    var W = window.BoardWorkshop, ws = state.workshop;
+    var head = document.createElement('li');
+    head.className = 'compat-head';
+    if (!W) {
+      head.innerHTML = '<p class="power-hint">Oficina indisponível nesta cópia do app.</p>';
+      ul.appendChild(head); return;
+    }
+    var ss = W.stockSummary(ws.stock), hs = W.historySummary(ws.history);
+    var selPart = state.board && state.selPart >= 0 ? state.board.parts[state.selPart] : null;
+    var matches = selPart ? W.matchForPart(selPart, partPins(state.selPart).length, ws.stock) : [];
+    var plan = W.shoppingPlan(state.swapList || [], ws.stock);
+    head.innerHTML =
+      '<strong>🗄️ Oficina — estoque, doadoras e trocas</strong>' +
+      '<p class="power-hint">Cadastre suas <strong>peças e placas doadoras</strong> ' +
+      '(onde estão guardadas) e o app acha <strong>substituto p/ peça selecionada</strong>, ' +
+      'cruza a lista de troca p/ <strong>comprar só o que falta</strong> e guarda o ' +
+      '<strong>histórico de trocas desta placa</strong> (marca ✓ na placa). ' +
+      'Estoque vale p/ todas as placas; histórico é desta placa.</p>' +
+      '<p class="power-hint"><strong>' + ss.pieces + ' peça(s) · ' + ss.units +
+      ' un. · ' + ss.donors + ' doadora(s)</strong>' +
+      (ss.zero.length ? ' · ⚠️ ' + ss.zero.length + ' zerado(s)' : '') +
+      (state.board ? ' · histórico: ' + hs.total + ' registro(s), ' +
+        hs.swappedCount + ' trocada(s), custo ' + W.money(hs.cost) +
+        (hs.pending ? ', ⏳ ' + hs.pending + ' pendente(s)' : '') : '') + '</p>' +
+      (selPart
+        ? '<p class="power-hint">Selecionada: <strong>' + esc(selPart.name) +
+          (selPart.value ? ' · ' + esc(selPart.value) : '') + '</strong> — ' +
+          (matches.length
+            ? 'substituto(s) no estoque/doadora: ' + matches.map(function (m) {
+                return '<b>' + esc(m.item.code || m.item.value) + '</b> (' +
+                  esc(m.reasons.join(', ')) + ' ×' + m.item.qty +
+                  (m.item.place ? ' @ ' + esc(m.item.place) : '') + ')';
+              }).join(' · ')
+            : 'nenhum substituto cadastrado com valor/pacote igual.') + '</p>'
+        : '<p class="power-hint">Selecione uma peça na placa p/ ver substituto no estoque.</p>') +
+      ((state.swapList || []).length
+        ? '<p class="power-hint">🛒 Lista de troca × estoque: <strong>' +
+          plan.have.length + ' já tem</strong> · <strong>' + plan.buy.length +
+          ' falta comprar</strong>' +
+          (plan.buy.length ? ' (' + plan.buy.map(function (b) {
+              return esc(b.label); }).join(', ') + ')' : '') + '</p>'
+        : '') +
+      '<div class="diag-form">' +
+        '<label class="diag-field"><span>Tipo</span><select id="wsKind">' +
+          '<option value="peca">Peça solta</option><option value="doadora">Placa doadora</option></select></label>' +
+        '<label class="diag-field"><span>Código/referência</span>' +
+          '<input type="text" id="wsCode" placeholder="ex.: RT8223, AO4407, LA-9981P"></label>' +
+        '<label class="diag-field"><span>Valor/descrição</span>' +
+          '<input type="text" id="wsValue" placeholder="ex.: 10u 25V, MOSFET 30V"></label>' +
+        '<label class="diag-field"><span>Pacote</span>' +
+          '<input type="text" id="wsPkg" placeholder="0603, SO-8, QFN-32"></label>' +
+        '<label class="diag-field"><span>Qtd</span>' +
+          '<input type="number" id="wsQty" value="1" min="0"></label>' +
+        '<label class="diag-field"><span>Onde está</span>' +
+          '<input type="text" id="wsPlace" placeholder="gaveta A1, caixa doadoras"></label>' +
+      '</div>' +
+      '<div class="compat-actions">' +
+        '<button type="button" class="btn" id="wsAdd">＋ Cadastrar no estoque</button>' +
+        (selPart ? '<button type="button" class="btn" id="wsAddSel">＋ Cadastrar selecionada (' +
+          esc(selPart.name) + ')</button>' : '') +
+        '<button type="button" class="btn" id="wsExport">⬇ Relatório (.txt)</button>' +
+        '<button type="button" class="btn" id="wsCsv">⬇ Estoque (.csv)</button>' +
+      '</div>' +
+      '<details><summary>Importar estoque colando linhas</summary>' +
+        '<p class="power-hint">Uma por linha: <code>código;valor;pacote;qtd;onde</code></p>' +
+        '<textarea id="wsImport" rows="4" style="width:100%" ' +
+          'placeholder="AO4407;MOSFET 30V;SO-8;5;gaveta FET"></textarea>' +
+        '<div class="compat-actions"><button type="button" class="btn" id="wsImportBtn">Importar</button></div>' +
+      '</details>';
+    ul.appendChild(head);
+
+    function val(id) { var e = head.querySelector('#' + id); return e ? e.value : ''; }
+    head.querySelector('#wsAdd').addEventListener('click', function () {
+      var r = W.addStock(ws.stock, { kind: val('wsKind'), code: val('wsCode'),
+        value: val('wsValue'), pkg: val('wsPkg'), qty: val('wsQty'), place: val('wsPlace') });
+      if (!r.item) { toast('Preencha código ou valor p/ cadastrar.'); return; }
+      ws.stock = r.stock; saveWorkshopStock(); renderList();
+      toast(r.merged ? 'Quantidade somada no item que já existia.' : 'Cadastrado no estoque.', true);
+    });
+    var addSel = head.querySelector('#wsAddSel');
+    if (addSel) addSel.addEventListener('click', function () {
+      var r = W.addStock(ws.stock, { kind: 'peca', code: selPart.value || selPart.name,
+        value: selPart.value || '', pkg: selPart.pkg || '', qty: 1, place: '' });
+      ws.stock = r.stock; saveWorkshopStock(); renderList();
+      toast('Selecionada cadastrada — edite qtd/onde na lista abaixo.', true);
+    });
+    head.querySelector('#wsExport').addEventListener('click', function () {
+      downloadText('oficina-' + (state.fileName || 'estoque').replace(/[^\w.-]+/g, '_') + '.txt',
+        W.report(state.fileName, ws.stock, ws.history,
+          new Date().toLocaleString('pt-BR')), 'text/plain;charset=utf-8');
+    });
+    head.querySelector('#wsCsv').addEventListener('click', function () {
+      downloadText('estoque-boardviewerplus.csv', W.stockCsv(ws.stock),
+        'text/csv;charset=utf-8');
+    });
+    head.querySelector('#wsImportBtn').addEventListener('click', function () {
+      var items = W.parseStockText(val('wsImport'));
+      if (!items.length) { toast('Nenhuma linha válida p/ importar.'); return; }
+      items.forEach(function (it) { ws.stock = W.addStock(ws.stock, it).stock; });
+      saveWorkshopStock(); renderList();
+      toast(items.length + ' item(ns) importado(s).', true);
+    });
+
+    // lista do estoque (filtrada pela busca da janela)
+    W.searchStock(ws.stock, q).forEach(function (s) {
+      var li = document.createElement('li');
+      li.className = 'compat-head';
+      li.innerHTML = '<strong>' + (s.kind === 'doadora' ? '🪛 ' : '🔩 ') +
+        esc(s.code || s.value) + '</strong> <span class="meta">' +
+        esc([s.value !== s.code ? s.value : '', s.pkg,
+             s.place ? '@ ' + s.place : ''].filter(Boolean).join(' · ')) +
+        '</span> <b>×' + s.qty + '</b>' +
+        (s.qty <= 0 ? ' <span class="meta">⚠️ zerado</span>' : '') +
+        '<div class="compat-actions">' +
+          '<button type="button" class="btn ws-minus">−1</button>' +
+          '<button type="button" class="btn ws-plus">＋1</button>' +
+          '<button type="button" class="btn ws-del">✕ Apagar</button></div>';
+      li.querySelector('.ws-minus').addEventListener('click', function () {
+        ws.stock = W.adjustQty(ws.stock, s.id, -1); saveWorkshopStock(); renderList();
+      });
+      li.querySelector('.ws-plus').addEventListener('click', function () {
+        ws.stock = W.adjustQty(ws.stock, s.id, 1); saveWorkshopStock(); renderList();
+      });
+      li.querySelector('.ws-del').addEventListener('click', function () {
+        ws.stock = W.removeStock(ws.stock, s.id); saveWorkshopStock(); renderList();
+      });
+      ul.appendChild(li);
+    });
+
+    if (!state.board) return;
+    // registrar troca/histórico
+    var form = document.createElement('li');
+    form.className = 'compat-head';
+    form.innerHTML = '<strong>🔧 Registrar nesta placa</strong>' +
+      '<div class="diag-form">' +
+        '<label class="diag-field"><span>Peça</span>' +
+          '<input type="text" id="wsPart" value="' + esc(selPart ? selPart.name : '') +
+          '" placeholder="PQ12, PU1, U6 (BIOS)"></label>' +
+        '<label class="diag-field"><span>Ação</span><select id="wsAction">' +
+          W.ACTIONS.map(function (a) { return '<option value="' + a + '">' +
+            W.ACTION_LABEL[a] + '</option>'; }).join('') + '</select></label>' +
+        '<label class="diag-field"><span>Origem</span><select id="wsSource">' +
+          W.SOURCES.map(function (a) { return '<option value="' + a + '">' + a + '</option>'; }).join('') +
+          '</select></label>' +
+        '<label class="diag-field"><span>Doadora/onde</span>' +
+          '<input type="text" id="wsDonor" placeholder="LA-9981P, gaveta A1"></label>' +
+        '<label class="diag-field"><span>Custo (R$)</span>' +
+          '<input type="text" id="wsCost" placeholder="0,00"></label>' +
+        '<label class="diag-field"><span>Resultado</span><select id="wsResult">' +
+          W.RESULTS.map(function (a) { return '<option value="' + a + '">' +
+            W.RESULT_LABEL[a] + '</option>'; }).join('') + '</select></label>' +
+        '<label class="diag-field"><span>Nota</span>' +
+          '<input type="text" id="wsNote" placeholder="ex.: estava em curto D-S"></label>' +
+      '</div>' +
+      '<div class="compat-actions"><button type="button" class="btn" id="wsHistAdd">' +
+      '＋ Registrar no histórico</button></div>';
+    ul.appendChild(form);
+    form.querySelector('#wsHistAdd').addEventListener('click', function () {
+      function fv(id) { return form.querySelector('#' + id).value; }
+      var r = W.addHistory(ws.history, { part: fv('wsPart'), action: fv('wsAction'),
+        source: fv('wsSource'), donor: fv('wsDonor'), cost: fv('wsCost'),
+        result: fv('wsResult'), note: fv('wsNote') },
+        new Date().toLocaleDateString('pt-BR'));
+      if (!r.entry) { toast('Informe a peça (ex.: PQ12).'); return; }
+      ws.history = r.history; saveWorkshopHistory(); draw(); renderList();
+      toast(r.entry.part + ' registrado no histórico desta placa.', true);
+    });
+
+    ws.history.forEach(function (h) {
+      var li = document.createElement('li');
+      li.className = 'compat-head';
+      li.innerHTML = '<strong>' + esc(h.part) + '</strong> <span class="meta">' +
+        esc(h.date) + ' · ' + esc(W.ACTION_LABEL[h.action]) + ' · ' + esc(h.source) +
+        (h.donor ? ' (' + esc(h.donor) + ')' : '') +
+        (h.cost ? ' · ' + W.money(h.cost) : '') + '</span><br>' +
+        '<span class="meta">' + esc(W.RESULT_LABEL[h.result]) +
+        (h.note ? ' — ' + esc(h.note) : '') + '</span>' +
+        '<div class="compat-actions">' +
+          '<button type="button" class="btn ws-goto">◎ Ver na placa</button>' +
+          W.RESULTS.filter(function (r) { return r !== h.result; }).map(function (r) {
+            return '<button type="button" class="btn ws-res" data-r="' + r + '">' +
+              esc(W.RESULT_LABEL[r]) + '</button>';
+          }).join('') +
+          '<button type="button" class="btn ws-hdel">✕</button></div>';
+      li.querySelector('.ws-goto').addEventListener('click', function () {
+        for (var i = 0; i < state.board.parts.length; i++)
+          if (state.board.parts[i].name === h.part) { selectPart(i, true); return; }
+        toast('Não achei ' + h.part + ' nesta placa.');
+      });
+      li.querySelectorAll('.ws-res').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          ws.history = W.updateHistory(ws.history, h.id,
+            { result: btn.getAttribute('data-r') });
+          saveWorkshopHistory(); draw(); renderList();
+        });
+      });
+      li.querySelector('.ws-hdel').addEventListener('click', function () {
+        ws.history = W.removeHistory(ws.history, h.id);
+        saveWorkshopHistory(); draw(); renderList();
+      });
+      ul.appendChild(li);
+    });
+  }
+
   function renderList() {
     var ul = $('itemList'), b = state.board;
     $('partCount').textContent = b ? '(' + b.parts.length + ')' : '';
@@ -5810,7 +6073,7 @@
   function renderListInto(ul, tab, qRaw) {
     var b = state.board;
     if (!ul) return;
-    if (!b && tab !== 'compat' && tab !== 'toolbox') { ul.innerHTML = ''; return; }
+    if (!b && tab !== 'compat' && tab !== 'toolbox' && tab !== 'workshop') { ul.innerHTML = ''; return; }
     var q = String(qRaw || '').trim().toLowerCase();
     if (tab === 'power') { renderPowerList(ul, q); return; }
     if (tab === 'notes') { renderNotesList(ul, q); return; }
@@ -5823,6 +6086,7 @@
     if (tab === 'route') { renderRouteList(ul, q); return; }
     if (tab === 'toolbox') { renderToolboxList(ul, q); return; }
     if (tab === 'thermal') { renderThermalList(ul, q); return; }
+    if (tab === 'workshop') { renderWorkshopList(ul, q); return; }
     var items = tab !== 'nets'
       ? b.parts.map(function (p, i) {
           return { label: p.name, cat: window.BoardAudit ? window.BoardAudit.classifyPart(p.name) : 'other',
@@ -6030,6 +6294,14 @@
         ? window.BoardThermal.sanitizeSettings(null) : null;
       state.thermal.spots = [];
     }
+    state.workshop.key = state.notesKey.replace('boardviewerplus.notes.',
+      'boardviewerplus.workshop.history.');
+    loadWorkshopStock();
+    try {
+      state.workshop.history = window.BoardWorkshop
+        ? window.BoardWorkshop.sanitizeHistory(
+            localStorage.getItem(state.workshop.key)) : [];
+    } catch (e) { state.workshop.history = []; }
     state.routeKey = state.notesKey.replace('boardviewerplus.notes.',
       'boardviewerplus.routehistory.');
     try {
@@ -6592,6 +6864,10 @@
         return m.score > 0; }).length + ' conectores)' : '',
       thermal: b && state.thermal.spots.length
         ? '(' + state.thermal.spots.length + ' pontos)' : '',
+      workshop: window.BoardWorkshop
+        ? '(' + window.BoardWorkshop.stockSummary(state.workshop.stock).items +
+          ' estoque' + (b && state.workshop.history.length
+            ? ' · ' + state.workshop.history.length + ' trocas' : '') + ')' : '',
       audit: ''
     };
     if (b) {
@@ -7087,6 +7363,7 @@
       case 'z': setTab('route'); break;
       case 'f9': e.preventDefault(); setTab('toolbox'); break;
       case 'f8': e.preventDefault(); setTab('thermal'); break;
+      case 'f7': e.preventDefault(); setTab('workshop'); break;
       case ',': if (window.__openPrefs) window.__openPrefs(); break;
       case 'x': case 'home': case '0': fit(); break;
       case '/': e.preventDefault(); focusSearch(); break;
