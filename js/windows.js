@@ -47,6 +47,9 @@
     { id: 'toolbox',   tab: 'toolbox', icon: '🧰', title: 'Caixa de ferramentas',
       hint: 'Código SMD/corpo da peça, código de cores, guia de conectores cruzado com a placa e busca por valor/pacote (F9)',
       width: 460, height: 640 },
+    { id: 'thermal',   tab: 'thermal', icon: '🌡️', title: 'Foto térmica / foto da placa',
+      hint: 'Foto (câmera térmica ou da placa) sobreposta ao boardview, alinhamento e pontos quentes com peças/redes próximas (F8)',
+      width: 440, height: 640 },
     { id: 'inspector', tab: null,      icon: '▦', title: 'Inspetor — ficha, volts e pinos',
       hint: 'Ficha técnica, volts esperados e tabela Pin | Netname da seleção (I)',
       width: 360, height: 560 }

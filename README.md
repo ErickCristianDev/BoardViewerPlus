@@ -15,6 +15,19 @@ no estilo do BoardViewer clássico, mas com interface nova e escura.
 
 ## ✨ Recursos
 
+- **🌡️ Foto térmica / foto da placa sobreposta (v25.24)**: janela
+  própria na barra (**Térmica**, tecla `F8`) p/ o caça-curto com
+  câmera térmica — abra a **foto térmica** (ou foto da placa) e ela
+  entra **por cima do boardview**, alinhada ao contorno, com
+  **opacidade, escala, deslocamento, giro de 90° e espelho** p/
+  casar com a placa de verdade (segue zoom/rotação/flip da vista).
+  Ligue **Marcar ponto quente** e clique onde esquentou: o ponto
+  fica **salvo nesta placa** (com temperatura e nota) e o app lista
+  as **peças e redes mais próximas** de cada ponto — clique p/
+  selecionar na placa — com **relatório em TXT** p/ guardar junto
+  do serviço. A foto vale só na sessão (não é gravada); os pontos
+  e o alinhamento ficam. Lógica pura em `js/thermal.js`
+
 - **🧰 Caixa de ferramentas da bancada (v25.23)**: janela própria
   na barra (**Ferramentas**, tecla `F9`) com as consultas rápidas
   de quem está com a placa na mão — **código impresso no corpo da
@@ -840,6 +853,30 @@ BoardViewerPlus/
 ```
 
 ## 📝 Changelog
+
+### v25.24 (foto térmica sobreposta + pontos quentes)
+- **Janela nova Térmica** (barra de ferramentas, menus e tecla
+  `F8`), no mesmo padrão das outras janelas próprias
+- **Foto sobreposta ao boardview**: câmera térmica ou foto da
+  placa entra alinhada ao contorno, com opacidade (5–100%),
+  escala, deslocamento ↔/↕, giro de 90° e espelho horizontal/
+  vertical p/ casar com a placa; acompanha zoom, rotação livre,
+  flip topo/baixo e espelho da vista, nos temas Clássico e PCB.
+  Mostrar/ocultar, tirar a foto e realinhar num clique. A foto
+  **não é salva** (só na sessão) — o alinhamento fica por placa
+- **Pontos quentes marcados na placa**: modo marcar (clique na
+  placa, `Esc` para), ponto numerado desenhado com a temperatura,
+  salvo por placa com temperatura/nota editáveis; cada ponto lista
+  as **peças mais próximas** (distância até a borda, ou "ponto
+  dentro da peça") e as **redes mais próximas** (pelo pino),
+  clicáveis p/ selecionar, com ir-ao-ponto e apagar
+- **Relatório em TXT** dos pontos (placa, foto, temperatura,
+  nota, peças/redes próximas) p/ anexar ao serviço, com o aviso
+  honesto de que ponto quente pode ser a vítima do curto
+- Lógica pura em `js/thermal.js` com `test/thermal.test.js`
+  (32 verificações); suíte completa verde e smoke no Electron
+  (abrir janela, marcar ponto clicando no canvas, peças próximas)
+- Versão desktop 25.24.0 (numeração menor: …, 25.22, 25.23, 25.24)
 
 ### v25.23 (caixa de ferramentas da bancada)
 - **Janela nova Ferramentas** (barra de ferramentas, menu e tecla

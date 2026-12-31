@@ -45,7 +45,9 @@
     tool: { code: '', kind: 'auto', value: '', series: 'E24',
             bandCount: 4, bands: ['marrom', 'preto', 'vermelho',
             'dourado', 'marrom', 'vermelho'], connId: '', search: '' },
-    toolCache: null, toolCacheBoard: null // caixa de ferramentas (v25.23)
+    toolCache: null, toolCacheBoard: null, // caixa de ferramentas (v25.23)
+    thermal: { img: null, photoName: '', marking: false, spots: [],
+               key: '', cfg: null } // foto térmica sobreposta (v25.24)
   };
 
 
@@ -1774,6 +1776,68 @@
     }
     return null;
   }
+  /* ---------- foto térmica / foto da placa sobreposta (v25.24) ----------
+   * A foto entra alinhada ao contorno da placa (opacidade, escala,
+   * deslocamento, rotação de 90° e espelho p/ casar com a placa de
+   * verdade) e os pontos quentes marcados ficam salvos por placa.
+   * A foto em si vale só na sessão — não é gravada. */
+  function thermalCfg() {
+    if (!state.thermal.cfg)
+      state.thermal.cfg = window.BoardThermal
+        ? window.BoardThermal.sanitizeSettings(null) : null;
+    return state.thermal.cfg;
+  }
+  function saveThermal() {
+    if (!state.thermal.key || !window.BoardThermal) return;
+    try {
+      localStorage.setItem(state.thermal.key, JSON.stringify({
+        cfg: thermalCfg(), spots: state.thermal.spots
+      }));
+    } catch (e) { /* sem localStorage: vale só nesta sessão */ }
+  }
+  function drawThermalOverlay() {
+    var t = state.thermal, T = window.BoardThermal;
+    if (!t.img || !T || !state.board || !state.bounds) return;
+    var cfg = thermalCfg();
+    if (!cfg.show) return;
+    var rect = T.rectFor(state.bounds, cfg);
+    var corners = T.rectCorners(rect).map(toScreen);
+    var map = T.cornerMap(cfg);
+    // cantos da foto na tela: TL, TR, BL definem a transformação afim
+    var tl = corners[map[0]], tr = corners[map[1]], bl = corners[map[3]];
+    var iw = t.img.naturalWidth || t.img.width;
+    var ih = t.img.naturalHeight || t.img.height;
+    if (!iw || !ih) return;
+    var dpr = window.devicePixelRatio || 1;
+    ctx.save();
+    ctx.globalAlpha = cfg.opacity;
+    ctx.setTransform(dpr * (tr.x - tl.x) / iw, dpr * (tr.y - tl.y) / iw,
+                     dpr * (bl.x - tl.x) / ih, dpr * (bl.y - tl.y) / ih,
+                     dpr * tl.x, dpr * tl.y);
+    ctx.drawImage(t.img, 0, 0);
+    ctx.restore();
+  }
+  function drawThermalSpots() {
+    var t = state.thermal;
+    if (!state.board || !t.spots.length) return;
+    t.spots.forEach(function (spot, i) {
+      if (spot.side !== state.side) return;
+      var s = toScreen(spot);
+      ctx.save();
+      ctx.beginPath(); ctx.arc(s.x, s.y, 13, 0, 7);
+      ctx.strokeStyle = '#ff5722'; ctx.lineWidth = 2.5; ctx.stroke();
+      ctx.beginPath(); ctx.arc(s.x, s.y, 4, 0, 7);
+      ctx.fillStyle = '#ff5722'; ctx.fill();
+      var label = String(i + 1) + (spot.temp ? ' · ' + spot.temp : '');
+      ctx.font = '700 12px system-ui'; ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      var tw = ctx.measureText(label).width;
+      ctx.fillStyle = 'rgba(40,12,4,.92)';
+      ctx.fillRect(s.x + 16, s.y - 11, tw + 12, 22);
+      ctx.fillStyle = '#ffb59d'; ctx.fillText(label, s.x + 22, s.y);
+      ctx.restore();
+    });
+  }
   function drawNotes() {
     if (!prefs.showNotes || !state.board || !window.BoardNotes) return;
     window.BoardNotes.list(state.notes).forEach(function (note) {
@@ -1838,9 +1902,11 @@
         if (cNet) cNet.pins.forEach(function (i) { cNetPins[i] = true; cNetList.push(i); });
       }
       drawClassic(r, b, cNetPins, cNetList, zoomPct);
+      drawThermalOverlay();
       drawSectorOverlay(r);
     drawRouteOverlay(r);
       drawNotes();
+      drawThermalSpots();
       $('hud').textContent = state.fileName + ' · ' + b.format + ' · ' +
         b.parts.length + ' componentes · ' + b.pins.length + ' pinos · ' +
         state.nets.length + ' redes' + (state.measure ? ' · MODO MEDIR: clique em 2 pinos' : '');
@@ -1874,6 +1940,8 @@
       ctx.fillText(state.side === 'top' ? 'TOP' : 'BOT', tl.x + 14, tl.y + 12);
       ctx.globalAlpha = 1;
     }
+
+    drawThermalOverlay();
 
     var netPins = {}, netList = [];
     if (state.selNet) {
@@ -2033,6 +2101,7 @@
     drawSectorOverlay(r);
     drawRouteOverlay(r);
     drawNotes();
+    drawThermalSpots();
     if (state.measurePins.length) {
       var mp = state.measurePins.map(function (i) { return toScreen(b.pins[i]); });
       ctx.strokeStyle = '#f472b6'; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
@@ -5472,6 +5541,259 @@
     });
   }
 
+  /* ---------- foto térmica / foto da placa (v25.24) ---------- */
+  function exportThermalReport() {
+    var T = window.BoardThermal;
+    if (!T || !state.thermal.spots.length) {
+      toast('Marque um ponto quente primeiro (botão Marcar ponto, clique na placa).');
+      return;
+    }
+    var txt = T.report(state.board, state.thermal.spots, state.fileName,
+      new Date().toLocaleString('pt-BR'), state.thermal.photoName);
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([txt],
+      { type: 'text/plain;charset=utf-8' }));
+    a.download = 'pontos-quentes-' +
+      (state.fileName || 'placa').replace(/[^\w.-]+/g, '_') + '.txt';
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+    toast(state.thermal.spots.length + ' ponto(s) exportado(s).', true);
+  }
+  function renderThermalList(ul, q) {
+    ul.innerHTML = '';
+    var T = window.BoardThermal, t = state.thermal;
+    var head = document.createElement('li');
+    head.className = 'compat-head';
+    if (!T) {
+      head.innerHTML = '<p class="power-hint">Foto térmica indisponível ' +
+        'nesta cópia do app.</p>';
+      ul.appendChild(head);
+      return;
+    }
+    if (!state.board) {
+      head.innerHTML = '<strong>🌡️ Foto térmica / foto da placa</strong>' +
+        '<p class="power-hint">Abra um boardview primeiro: a foto entra ' +
+        '<strong>sobre a placa</strong> e cada ponto quente marcado ' +
+        'mostra as peças e redes mais próximas.</p>';
+      ul.appendChild(head);
+      return;
+    }
+    var cfg = thermalCfg();
+    function slider(id, label, min, max, step, val, fmt) {
+      return '<label class="diag-field"><span>' + label + ' <b id="' +
+        id + 'Val">' + fmt + '</b></span>' +
+        '<input type="range" id="' + id + '" min="' + min + '" max="' +
+        max + '" step="' + step + '" value="' + val + '"></label>';
+    }
+    head.innerHTML =
+      '<strong>🌡️ Foto térmica / foto da placa sobreposta</strong>' +
+      '<p class="power-hint">Injetou tensão e achou o ponto quente na ' +
+      'câmera térmica? Abra a foto aqui: ela entra <strong>por cima do ' +
+      'boardview</strong> — ajuste opacidade/escala/deslocamento até ' +
+      'casar com a placa, ligue <strong>Marcar ponto</strong> e clique ' +
+      'no ponto quente. O app lista as <strong>peças e redes mais ' +
+      'próximas</strong> p/ medir primeiro. A foto vale só nesta sessão; ' +
+      'os pontos ficam salvos nesta placa.</p>' +
+      '<div class="compat-actions">' +
+        '<label class="btn" for="thermalPhotoInput">📷 Abrir foto…' +
+        '</label>' +
+        '<input type="file" id="thermalPhotoInput" ' +
+          'accept="image/*" hidden>' +
+        (t.img
+          ? '<button type="button" class="btn" id="thermalShowBtn">' +
+              (cfg.show ? '🙈 Ocultar foto' : '👁 Mostrar foto') + '</button>' +
+            '<button type="button" class="btn" id="thermalRemoveBtn">' +
+              '✕ Tirar foto</button>'
+          : '') +
+      '</div>' +
+      (t.img
+        ? '<p class="power-hint">Foto: <strong>' + esc(t.photoName) +
+          '</strong></p>' +
+          '<div class="diag-form">' +
+            slider('thOpacity', 'Opacidade', 5, 100, 1,
+              Math.round(cfg.opacity * 100), Math.round(cfg.opacity * 100) + '%') +
+            slider('thScale', 'Escala', 30, 300, 1,
+              Math.round(cfg.scale * 100), Math.round(cfg.scale * 100) + '%') +
+            slider('thDx', 'Deslocar ↔', -50, 50, 1,
+              Math.round(cfg.dx * 100), Math.round(cfg.dx * 100) + '%') +
+            slider('thDy', 'Deslocar ↕', -50, 50, 1,
+              Math.round(cfg.dy * 100), Math.round(cfg.dy * 100) + '%') +
+          '</div>' +
+          '<div class="compat-actions">' +
+            '<button type="button" class="btn" id="thRotBtn">⟳ Girar foto 90°' +
+              (cfg.rot ? ' (' + cfg.rot + '°)' : '') + '</button>' +
+            '<button type="button" class="btn" id="thFlipXBtn">' +
+              (cfg.flipX ? '● ' : '') + '⇋ Espelhar ↔</button>' +
+            '<button type="button" class="btn" id="thFlipYBtn">' +
+              (cfg.flipY ? '● ' : '') + '⇵ Espelhar ↕</button>' +
+            '<button type="button" class="btn" id="thResetBtn">' +
+              '↩ Realinhar</button>' +
+          '</div>'
+        : '<p class="power-hint">Sem foto ainda — dá p/ marcar pontos ' +
+          'direto na placa também.</p>') +
+      '<div class="compat-actions">' +
+        '<button type="button" class="btn" id="thMarkBtn">' +
+          (t.marking ? '● Marcando: clique na placa (clique p/ parar)'
+                     : '📍 Marcar ponto quente') + '</button>' +
+        (t.spots.length
+          ? '<button type="button" class="btn" id="thExportBtn">' +
+              '⬇ Relatório (.txt)</button>' +
+            '<button type="button" class="btn" id="thClearBtn">' +
+              '🗑 Limpar pontos</button>'
+          : '') +
+      '</div>' +
+      (t.spots.length
+        ? '<p class="power-hint"><strong>' + t.spots.length +
+          ' ponto(s) marcado(s)</strong> — clique numa peça/rede p/ ' +
+          'selecionar na placa.</p>'
+        : '');
+    ul.appendChild(head);
+
+    var photoInput = head.querySelector('#thermalPhotoInput');
+    photoInput.addEventListener('change', function () {
+      var file = photoInput.files && photoInput.files[0];
+      if (!file) return;
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        t.img = img; t.photoName = file.name;
+        if (!cfg.show) { cfg.show = true; saveThermal(); }
+        draw(); renderList();
+        toast('Foto sobreposta: ajuste a opacidade/escala até casar ' +
+          'com a placa e marque o ponto quente.', true);
+      };
+      img.onerror = function () {
+        URL.revokeObjectURL(url);
+        toast('Não consegui abrir essa imagem. Tente JPG/PNG da câmera ' +
+          'térmica ou do celular.');
+      };
+      img.src = url;
+    });
+    function bindSlider(id, apply, fmt) {
+      var el = head.querySelector('#' + id);
+      if (!el) return;
+      el.addEventListener('input', function () {
+        apply(parseFloat(el.value));
+        var val = head.querySelector('#' + id + 'Val');
+        if (val) val.textContent = fmt(parseFloat(el.value));
+        saveThermal(); draw();
+      });
+    }
+    bindSlider('thOpacity', function (v) { cfg.opacity = v / 100; },
+      function (v) { return Math.round(v) + '%'; });
+    bindSlider('thScale', function (v) { cfg.scale = v / 100; },
+      function (v) { return Math.round(v) + '%'; });
+    bindSlider('thDx', function (v) { cfg.dx = v / 100; },
+      function (v) { return Math.round(v) + '%'; });
+    bindSlider('thDy', function (v) { cfg.dy = -v / 100; },
+      function (v) { return Math.round(v) + '%'; });
+    function bindBtn(id, fn) {
+      var el = head.querySelector('#' + id);
+      if (el) el.addEventListener('click', fn);
+    }
+    bindBtn('thermalShowBtn', function () {
+      cfg.show = !cfg.show; saveThermal(); draw(); renderList();
+    });
+    bindBtn('thermalRemoveBtn', function () {
+      t.img = null; t.photoName = ''; draw(); renderList();
+    });
+    bindBtn('thRotBtn', function () {
+      cfg.rot = (cfg.rot + 90) % 360; saveThermal(); draw(); renderList();
+    });
+    bindBtn('thFlipXBtn', function () {
+      cfg.flipX = !cfg.flipX; saveThermal(); draw(); renderList();
+    });
+    bindBtn('thFlipYBtn', function () {
+      cfg.flipY = !cfg.flipY; saveThermal(); draw(); renderList();
+    });
+    bindBtn('thResetBtn', function () {
+      state.thermal.cfg = T.sanitizeSettings(null);
+      saveThermal(); draw(); renderList();
+    });
+    bindBtn('thMarkBtn', function () {
+      t.marking = !t.marking;
+      renderList(); draw();
+      if (t.marking)
+        toast('Modo marcar: clique no ponto quente na placa. ' +
+          'Esc ou o botão de novo p/ parar.', true);
+    });
+    bindBtn('thExportBtn', exportThermalReport);
+    bindBtn('thClearBtn', function () {
+      t.spots = []; saveThermal(); draw(); renderList();
+      toast('Pontos apagados desta placa.', true);
+    });
+
+    t.spots.forEach(function (spot, i) {
+      var near = T.nearest(state.board, spot.x, spot.y, spot.side, 6);
+      var li = document.createElement('li');
+      li.className = 'compat-head';
+      li.innerHTML =
+        '<strong>📍 Ponto ' + (i + 1) + '</strong> <span class="meta">' +
+          (spot.side === 'bottom' ? 'baixo' : 'topo') + ' · X ' +
+          T.fmtDist(spot.x) + ' · Y ' + T.fmtDist(spot.y) + '</span>' +
+        '<div class="diag-form">' +
+          '<label class="diag-field"><span>Temperatura</span>' +
+            '<input type="text" class="th-temp" value="' +
+            esc(spot.temp) + '" placeholder="ex.: 87°C"></label>' +
+          '<label class="diag-field"><span>Nota</span>' +
+            '<input type="text" class="th-note" value="' +
+            esc(spot.note) + '" placeholder="ex.: esquenta ao injetar 1V">' +
+            '</label>' +
+        '</div>' +
+        (near.parts.length
+          ? '<p class="power-hint">Peças próximas: ' +
+            near.parts.map(function (p) {
+              return '<button type="button" class="bench-chip th-part" ' +
+                'data-part="' + p.index + '" title="' +
+                (p.inside ? 'ponto dentro da peça'
+                          : T.fmtDist(p.dist) + ' da borda') + '">' +
+                esc(p.name) + (p.value ? ' ' + esc(p.value) : '') +
+                '</button>';
+            }).join(' ') + '</p>'
+          : '') +
+        (near.nets.length
+          ? '<p class="power-hint">Redes próximas: ' +
+            near.nets.map(function (n) {
+              return '<button type="button" class="bench-chip th-net" ' +
+                'data-net="' + esc(n.name) + '" title="pino ' +
+                esc(n.pinLabel) + ' · ' + T.fmtDist(n.dist) + '">' +
+                esc(n.name) + '</button>';
+            }).join(' ') + '</p>'
+          : '') +
+        '<div class="compat-actions">' +
+          '<button type="button" class="btn th-goto">◎ Ir ao ponto</button>' +
+          '<button type="button" class="btn th-del">✕ Apagar ponto</button>' +
+        '</div>';
+      li.querySelector('.th-temp').addEventListener('input', function (e) {
+        t.spots = T.updateSpot(t.spots, spot.id, { temp: e.target.value });
+        saveThermal(); draw();
+      });
+      li.querySelector('.th-note').addEventListener('input', function (e) {
+        t.spots = T.updateSpot(t.spots, spot.id, { note: e.target.value });
+        saveThermal();
+      });
+      li.querySelectorAll('.th-part').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          selectPart(parseInt(btn.getAttribute('data-part'), 10), true);
+        });
+      });
+      li.querySelectorAll('.th-net').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          selectNet(btn.getAttribute('data-net'), true);
+        });
+      });
+      li.querySelector('.th-goto').addEventListener('click', function () {
+        if (spot.side !== state.side) flipSide();
+        centerOn(spot); draw();
+      });
+      li.querySelector('.th-del').addEventListener('click', function () {
+        t.spots = T.removeSpot(t.spots, spot.id);
+        saveThermal(); draw(); renderList();
+      });
+      ul.appendChild(li);
+    });
+  }
+
   function renderList() {
     var ul = $('itemList'), b = state.board;
     $('partCount').textContent = b ? '(' + b.parts.length + ')' : '';
@@ -5500,6 +5822,7 @@
     if (tab === 'diagnosis') { renderDiagnosisList(ul, q); return; }
     if (tab === 'route') { renderRouteList(ul, q); return; }
     if (tab === 'toolbox') { renderToolboxList(ul, q); return; }
+    if (tab === 'thermal') { renderThermalList(ul, q); return; }
     var items = tab !== 'nets'
       ? b.parts.map(function (p, i) {
           return { label: p.name, cat: window.BoardAudit ? window.BoardAudit.classifyPart(p.name) : 'other',
@@ -5689,6 +6012,23 @@
     } catch (e) {
       state.diagCase = window.BoardDiagnosis
         ? window.BoardDiagnosis.sanitizeCase(null) : { answers: {} };
+    }
+    state.thermal.key = state.notesKey.replace('boardviewerplus.notes.',
+      'boardviewerplus.thermal.');
+    state.thermal.img = null; state.thermal.photoName = '';
+    state.thermal.marking = false;
+    try {
+      var thSaved = JSON.parse(
+        localStorage.getItem(state.thermal.key) || 'null');
+      state.thermal.cfg = window.BoardThermal
+        ? window.BoardThermal.sanitizeSettings(thSaved && thSaved.cfg)
+        : null;
+      state.thermal.spots = window.BoardThermal
+        ? window.BoardThermal.sanitizeSpots(thSaved && thSaved.spots) : [];
+    } catch (e) {
+      state.thermal.cfg = window.BoardThermal
+        ? window.BoardThermal.sanitizeSettings(null) : null;
+      state.thermal.spots = [];
     }
     state.routeKey = state.notesKey.replace('boardviewerplus.notes.',
       'boardviewerplus.routehistory.');
@@ -6250,6 +6590,8 @@
         ? '(' + state.routeResult.hops + ' elos)' : '',
       toolbox: b ? '(' + toolboxMatches().filter(function (m) {
         return m.score > 0; }).length + ' conectores)' : '',
+      thermal: b && state.thermal.spots.length
+        ? '(' + state.thermal.spots.length + ' pontos)' : '',
       audit: ''
     };
     if (b) {
@@ -6568,6 +6910,21 @@
   function pick(e) {
     var r = canvas.getBoundingClientRect();
     var mx = e.clientX - r.left, my = e.clientY - r.top;
+    if (state.thermal.marking && window.BoardThermal) {
+      var world0 = screenToWorld(mx, my);
+      var added = window.BoardThermal.addSpot(state.thermal.spots,
+        world0.x, world0.y, state.side);
+      state.thermal.spots = added.spots;
+      saveThermal(); draw(); renderList();
+      var near0 = window.BoardThermal.nearest(state.board,
+        world0.x, world0.y, state.side, 3);
+      toast('Ponto ' + (added.index + 1) + ' marcado' +
+        (near0.parts.length
+          ? ' — peça mais perto: ' + near0.parts[0].name +
+            (near0.parts[0].inside ? ' (ponto dentro dela)' : '')
+          : '') + '. Clique de novo p/ outro, Esc p/ parar.', true);
+      return;
+    }
     // área de clique maior que a bolinha desenhada (máx. 13px), p/ seguir fácil
     var best = -1, bestD = 18;
     state.board.pins.forEach(function (pin, i) {
@@ -6729,6 +7086,7 @@
       case 'q': setTab('diagnosis'); break;
       case 'z': setTab('route'); break;
       case 'f9': e.preventDefault(); setTab('toolbox'); break;
+      case 'f8': e.preventDefault(); setTab('thermal'); break;
       case ',': if (window.__openPrefs) window.__openPrefs(); break;
       case 'x': case 'home': case '0': fit(); break;
       case '/': e.preventDefault(); focusSearch(); break;
@@ -6757,6 +7115,9 @@
             window.__setSchematicMode) {
           window.__setSchematicMode('board');
           break;
+        }
+        if (state.thermal.marking) {
+          state.thermal.marking = false; renderList(); draw(); break;
         }
         var frontWin = window.BoardWindows
           ? window.BoardWindows.frontOpen(winLayout || {}) : null;
