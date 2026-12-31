@@ -28,11 +28,17 @@
   function upper(s) { return String(s == null ? '' : s).trim().toUpperCase(); }
   function num(v) {
     if (typeof v === 'number') return isFinite(v) ? v : null;
-    var s = String(v == null ? '' : v).trim().replace(',', '.')
-      .replace(/[vVaA]$/, '');
+    var s = String(v == null ? '' : v).trim()
+      .replace(/^(-?\d{1,3}(?:\.\d{3})+),(\d+)(.*)$/, function (a, b, c, d) {
+        return b.replace(/\./g, '') + '.' + c + d;
+      }).replace(',', '.');
     if (!s) return null;
+    // v25.31: '19500mV'/'850mA' valem milésimos, não 19500 V / 850 A
+    var milli = /m[vVaA]$/.test(s);
+    s = s.replace(/m?[vVaA]$/, '');
     var n = parseFloat(s);
-    return isFinite(n) ? n : null;
+    if (!isFinite(n)) return null;
+    return milli ? n / 1000 : n;
   }
   function fmt(n, casas) {
     if (n == null || !isFinite(n)) return '—';

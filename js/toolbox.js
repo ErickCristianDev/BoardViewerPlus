@@ -491,6 +491,11 @@
    * "0603", "25v", combinações "10u 25v". Devolve alvo numérico
    * (base + unidade) e filtros de texto/pacote/tensão. */
   function parseQuery(raw) {
+    // v25.31: '10mΩ' é miliohm (shunt), não 10 MΩ
+    var milliM = String(raw || '').trim()
+      .match(/^(\d+(?:[.,]\d+)?)\s*m[Ωω]$/);
+    if (milliM) return { base: parseFloat(milliM[1].replace(',', '.')) / 1000,
+      unit: 'Ω', voltage: null, pkg: '', text: String(raw).trim().toLowerCase() };
     var s = String(raw || '').trim().toLowerCase()
       .replace(/[µμ]/g, 'u').replace(/Ω/g, 'r');
     var out = { base: null, unit: '', voltage: null, pkg: '', text: s };

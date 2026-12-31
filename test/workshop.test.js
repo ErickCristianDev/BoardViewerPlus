@@ -68,3 +68,7 @@ ok(W.stockCsv(stock).split('\n').length === stock.length + 1, 'csv estoque');
 ok(W.money(18.5) === 'R$ 18,50', 'moeda pt-BR');
 
 console.log('workshop.test.js: ' + n + ' verificações OK');
+
+// v25.31 regressão: custo com milhar pt-BR
+assert.strictEqual(W.sanitizeHistory([{ part: 'PU1', cost: '1.234,56' }])[0].cost, 1234.56);
+console.log('regressão v25.31 workshop ok');

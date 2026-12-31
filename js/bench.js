@@ -46,12 +46,19 @@
 
   /* Valor de resistor em ohms a partir de "10k", "4R7", "0.01", "100"… */
   function resistorOhms(value) {
-    var s = String(value || '').trim().toUpperCase().replace(',', '.');
-    var m = s.match(/^([\d.]+)\s*([KM])?/);
-    if (!m) {
-      var r = s.match(/^([\d]+)R([\d]+)$/);
-      return r ? parseFloat(r[1] + '.' + r[2]) : null;
+    var raw = String(value || '').trim();
+    // mΩ minúsculo é miliohm (shunt) — não pode virar MΩ no toUpperCase
+    var mm = raw.match(/^(\d+(?:[.,]\d+)?)\s*m[Ωω]$/);
+    if (mm) return parseFloat(mm[1].replace(',', '.')) / 1000;
+    var s = raw.toUpperCase().replace(',', '.').replace(/[Ωω]/g, '');
+    // notação com letra no meio do número: 4R7, 0R01, 4K7, 1M5 (v25.31)
+    var r = s.match(/^(\d+)([RKM])(\d+)$/);
+    if (r) {
+      var rv = parseFloat(r[1] + '.' + r[3]);
+      return rv * (r[2] === 'K' ? 1000 : r[2] === 'M' ? 1000000 : 1);
     }
+    var m = s.match(/^([\d.]+)\s*([KM])?/);
+    if (!m) return null;
     var v = parseFloat(m[1]);
     if (isNaN(v)) return null;
     if (m[2] === 'K') v *= 1000;
@@ -101,8 +108,13 @@
     var s = String(input == null ? '' : input).trim();
     if (!s) return null;
     if (/^(ol|open|aberto|infinito|∞)$/i.test(s)) return { kind: 'open', value: Infinity, raw: s };
-    var low = s.toLowerCase().replace(',', '.').replace(/ω/g, 'Ω');
-    var m = low.match(/(-?[\d.]+)\s*(mv|v|kΩ|mΩ|Ω|ohm|ohms|kohm|diodo|diode)?/);
+    // v25.31: MΩ (mega) × mΩ (mili) — a caixa importa; e milhar pt-BR
+    var norm = s.replace(/M\s*[Ωω]/g, ' megΩ').replace(/m\s*[Ωω]/g, ' milΩ')
+      .replace(/^(\s*-?\d{1,3}(?:\.\d{3})+),(\d+)/, function (a, b, c) {
+        return b.replace(/\./g, '') + '.' + c;
+      });
+    var low = norm.toLowerCase().replace(',', '.').replace(/ω/g, 'Ω');
+    var m = low.match(/(-?[\d.]+)\s*(mv|v|kΩ|megΩ|milΩ|Ω|ohm|ohms|kohm|diodo|diode|k|m)?(?![a-zΩ])/);
     if (!m || m[1] === '.' || m[1] === '-') return null;
     var v = parseFloat(m[1]), unit = m[2] || '';
     if (isNaN(v)) return null;
@@ -110,8 +122,9 @@
     if (unit === 'v') return { kind: 'voltage', value: v, raw: s };
     if (unit === 'diodo' || unit === 'diode') return { kind: 'diode', value: v, raw: s };
     if (unit) {
-      if (unit === 'kΩ' || unit === 'kohm') v *= 1000;
-      if (unit === 'mΩ') v *= 1000000;
+      if (unit === 'kΩ' || unit === 'kohm' || unit === 'k') v *= 1000;
+      if (unit === 'megΩ' || unit === 'm') v *= 1000000;
+      if (unit === 'milΩ') v /= 1000;
       return { kind: 'resistance', value: v, raw: s };
     }
     // sem unidade: número "pelado" é tensão (o uso mais comum na bancada)
@@ -136,6 +149,8 @@
   function assess(expectedVolts, meas) {
     if (!meas) return { status: 'info', label: 'sem medição' };
     if (meas.kind === 'open') return { status: 'open', label: 'aberto (OL) — sem continuidade p/ GND' };
+    if ((meas.kind === 'resistance' || meas.kind === 'diode') && meas.value < 0)
+      return { status: 'info', label: 'leitura negativa — pontas invertidas ou erro de digitação, não é curto' };
     if (meas.kind === 'resistance') {
       if (meas.value < 2) return { status: 'short', label: 'resistência quase zero p/ GND — curto provável' };
       if (meas.value < 20) return { status: 'low', label: 'resistência bem baixa p/ GND — suspeito, comparar com placa boa' };

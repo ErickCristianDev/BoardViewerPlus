@@ -340,8 +340,13 @@
     if (!s) return null;
     if (/^(ol|open|aberto|infinito|∞)/i.test(s))
       return { kind: 'open', value: Infinity, raw: s };
-    var low = s.toLowerCase().replace(',', '.').replace(/ω/g, 'Ω');
-    var m = low.match(/(-?[\d.]+)\s*(mv|v|kΩ|mΩ|Ω|ohm|ohms|kohm|diodo|diode)?/);
+    // v25.31: MΩ (mega) × mΩ (mili) — a caixa importa; e milhar pt-BR
+    var norm = s.replace(/M\s*[Ωω]/g, ' megΩ').replace(/m\s*[Ωω]/g, ' milΩ')
+      .replace(/^(\s*-?\d{1,3}(?:\.\d{3})+),(\d+)/, function (a, b, c) {
+        return b.replace(/\./g, '') + '.' + c;
+      });
+    var low = norm.toLowerCase().replace(',', '.').replace(/ω/g, 'Ω');
+    var m = low.match(/(-?[\d.]+)\s*(mv|v|kΩ|megΩ|milΩ|Ω|ohm|ohms|kohm|diodo|diode|k|m)?(?![a-zΩ])/);
     if (!m || m[1] === '.' || m[1] === '-') return null;
     var v = parseFloat(m[1]), unit = m[2] || '';
     if (isNaN(v)) return null;
@@ -350,8 +355,9 @@
     if (unit === 'diodo' || unit === 'diode')
       return { kind: 'diode', value: v, raw: s };
     if (unit) {
-      if (unit === 'kΩ' || unit === 'kohm') v *= 1000;
-      if (unit === 'mΩ') v *= 1000000;
+      if (unit === 'kΩ' || unit === 'kohm' || unit === 'k') v *= 1000;
+      if (unit === 'megΩ' || unit === 'm') v *= 1000000;
+      if (unit === 'milΩ') v /= 1000;
       return { kind: 'resistance', value: v, raw: s };
     }
     return { kind: 'voltage', value: v, raw: s };

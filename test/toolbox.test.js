@@ -151,3 +151,7 @@ ok(s.total === 0, 'sem placa = nada');
 
 console.log('toolbox: ' + n + ' verificações, ' + fails + ' falha(s)');
 process.exit(fails ? 1 : 0);
+
+// v25.31 regressão: busca 10mΩ é shunt, não megaohm
+assert.strictEqual(T.parseQuery('10mΩ').base, 0.01);
+console.log('regressão v25.31 toolbox ok');

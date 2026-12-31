@@ -985,6 +985,27 @@ BoardViewerPlus/
 
 ## 📝 Changelog
 
+### v25.31 (bugfix e usabilidade — sem feature nova)
+- **Unidades de medição corrigidas** (auditoria com testes de borda):
+  `10mΩ` é shunt de 0,01 Ω e não 10 MΩ (antes escondia curto franco
+  na Bancada, na placa de referência, na ficha da peça e na busca por
+  valor); `10kΩ`/`1MΩ` no Teste peça mantêm o multiplicador (antes
+  condenava resistor bom); `19500mV`/`850mA` na Carga são milésimos
+  (antes viravam 19500 V / 850 A); `12k`/`1M` na Bancada são
+  resistência, não tensão; milhar pt-BR `1.234,5` não trunca mais;
+  leitura negativa não vira "curto"/"saudável" (pontas invertidas);
+  `4R7`/`0R01`/`1M5` e fusível `500mA` lidos certos. Cada correção
+  com teste de regressão
+- **Barra de ferramentas não perde mais botão**: em tela de notebook
+  (1366px) Exportar/Configurações caíam p/ fora da tela; agora a
+  barra encolhe, os botões diminuem em tela estreita e o excedente
+  rola na horizontal dentro da própria barra
+- **Teclado**: `F1`–`F9` funcionam mesmo com o foco num campo de
+  texto (F2 na busca abre a Carga) e `Esc` dentro de um modal fecha
+  o modal em vez de só tirar o foco; foco de teclado (`Tab`) ganhou
+  contorno visível nos botões/menus/abas
+- Versão desktop 25.31.0 (numeração menor: …, 25.29, 25.30, 25.31)
+
 ### v25.30 (carga — adaptador, USB-C PD e bateria)
 - **Janela nova Carga** (barra de ferramentas, menus e tecla `F2`),
   no mesmo padrão das outras janelas próprias; funciona também sem

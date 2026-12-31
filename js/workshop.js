@@ -18,7 +18,11 @@
   'use strict';
 
   function str(v, max) { return String(v == null ? '' : v).trim().slice(0, max || 120); }
-  function num(v, fb) { v = parseFloat(String(v).replace(',', '.')); return isFinite(v) ? v : fb; }
+  function num(v, fb) { // v25.31: '1.234,56' é milhar pt-BR
+    var s = String(v).trim().replace(/^(-?\d{1,3}(?:\.\d{3})+),(\d+)$/,
+      function (a, b, c) { return b.replace(/\./g, '') + '.' + c; });
+    v = parseFloat(s.replace(',', '.')); return isFinite(v) ? v : fb;
+  }
   function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
   function norm(s) {
     return String(s || '').toLowerCase()

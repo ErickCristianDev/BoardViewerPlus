@@ -127,3 +127,8 @@ assert.strictEqual(P.sanitizeSwapList([{ label: 'C1' }, { label: 'c1' }, null]).
 console.log('lista de troca ok');
 
 console.log('parts.test.js: tudo passou');
+
+// v25.31 regressão: shunt mΩ e fusível mA
+assert.strictEqual(P.parseValue({ name: 'PR1', value: '10mΩ' }).base, 0.01);
+assert.strictEqual(P.parseValue({ name: 'PF1', value: '500mA/32V' }).current, 0.5);
+console.log('regressão v25.31 parts ok');

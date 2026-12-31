@@ -8411,8 +8411,23 @@
     var tag = (e.target.tagName || '').toLowerCase();
     if (tag === 'input' || tag === 'textarea' || tag === 'select' ||
         e.target.isContentEditable) {
-      if (key === 'escape') e.target.blur();
-      return;
+      // v25.31: F1–F9 não digitam nada — funcionam mesmo com o foco
+      // num campo (antes F2 na busca não abria a janela Carga).
+      if (!/^f[1-9]$/.test(key)) {
+        if (key === 'escape') {
+          // Esc dentro de modal fecha o modal, não só tira o foco
+          var mIds = ['helpModal', 'prefsModal', 'exportModal',
+            'fileSearchModal', 'libraryModal', 'settings'];
+          var anyOpen = mIds.some(function (id) {
+            var m = $(id); return m && !m.hidden;
+          });
+          if (anyOpen) mIds.forEach(function (id) {
+            var m = $(id); if (m) m.hidden = true;
+          });
+          else e.target.blur();
+        }
+        return;
+      }
     }
     var step = e.shiftKey ? 180 : 60;
     switch (key) {

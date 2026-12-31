@@ -90,3 +90,8 @@ assert.ok(txt.includes('CHECKLIST ANTES DE ENERGIZAR: ' +
   P.CHECKLIST.length + '/' + P.CHECKLIST.length));
 
 console.log('powerup.test.js OK');
+
+// v25.31 regressão: negativo rejeitado, milhar pt-BR
+assert.strictEqual(P.parseAmps('-0,85'), null);
+assert.strictEqual(P.parseAmps('1.234,5mA'), 1.2345);
+console.log('regressão v25.31 powerup ok');

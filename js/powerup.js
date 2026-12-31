@@ -87,8 +87,11 @@
   /* "350mA" "0,85" "1.2A" "850 ma" → amperes (número) ou null. */
   function parseAmps(raw) {
     if (typeof raw === 'number') return isFinite(raw) && raw >= 0 ? raw : null;
-    var s = String(raw == null ? '' : raw).trim().toLowerCase().replace(',', '.');
-    if (!s) return null;
+    var s = String(raw == null ? '' : raw).trim().toLowerCase()
+      .replace(/^(\d{1,3}(?:\.\d{3})+),(\d+)(.*)$/, function (a, b, c, d) {
+        return b.replace(/\./g, '') + '.' + c + d;
+      }).replace(',', '.');
+    if (!s || s.charAt(0) === '-') return null; // v25.31: sinal não some
     var m = s.match(/([\d.]+)\s*(ma|a)?/);
     if (!m) return null;
     var v = parseFloat(m[1]);

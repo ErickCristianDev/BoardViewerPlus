@@ -108,9 +108,10 @@
     if (m) out.tolerance = parseFloat(m[1].replace(',', '.'));
     m = up.match(/(?:^|[\s\/,(])(\d+(?:[.,]\d+)?)\s*V(?:DC)?\b/);
     if (m && kind.id !== 'resistor') out.voltage = parseFloat(m[1].replace(',', '.'));
-    m = up.match(/(\d+(?:[.,]\d+)?)\s*(?:A|AMP)\b/);
+    m = s.match(/(\d+(?:[.,]\d+)?)\s*(mA|A|AMP)\b/);
     if (m && (kind.id === 'fuse' || kind.id === 'inductor' || kind.id === 'diode'))
-      out.current = parseFloat(m[1].replace(',', '.'));
+      out.current = parseFloat(m[1].replace(',', '.')) *
+        (m[2] === 'mA' ? 1e-3 : 1); // v25.31: fusível de 500mA
     m = up.match(/(\d+)\s*\/\s*(\d+)\s*W\b/);
     if (m && kind.id === 'resistor')
       out.power = parseInt(m[1], 10) / parseInt(m[2], 10);
@@ -123,6 +124,9 @@
 
     if (kind.id === 'resistor') {
       out.unit = 'Ω';
+      // v25.31: '10mΩ' é shunt de 0,01 Ω — o toUpperCase virava 10 MΩ
+      var milliM = raw.match(/^(\d+(?:[.,]\d+)?)\s*m[Ωω]$/);
+      if (milliM) out.base = parseFloat(milliM[1].replace(',', '.')) / 1000;
       m = up.match(/^(\d+)R(\d+)$/) || up.match(/^R(\d+)$/);
       if (m) out.base = parseFloat((m[2] != null ? m[1] : '0') + '.' + (m[2] != null ? m[2] : m[1]));
       if (out.base == null) {

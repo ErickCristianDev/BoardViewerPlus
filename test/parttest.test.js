@@ -89,3 +89,11 @@ const rep = T.report('placa.brd', log, '31/12/2026 10:30');
 assert.ok(rep.includes('PQ1') && rep.includes('PC1') && rep.includes('seco'));
 
 console.log('parttest.test.js OK');
+
+// v25.31 regressão: kΩ/MΩ/mΩ e negativo inválido
+assert.strictEqual(T.parseOhms('10kΩ').ohms, 10000);
+assert.strictEqual(T.parseOhms('4,7kΩ').ohms, 4700);
+assert.strictEqual(T.parseOhms('1MΩ').ohms, 1000000);
+assert.strictEqual(T.parseOhms('10mΩ').ohms, 0.01);
+assert.strictEqual(T.parseOhms('-5').ohms, null);
+console.log('regressão v25.31 parttest ok');

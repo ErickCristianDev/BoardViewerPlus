@@ -28,7 +28,10 @@
   function upper(s) { return String(s == null ? '' : s).trim().toUpperCase(); }
   function num(v) {
     if (typeof v === 'number') return isFinite(v) ? v : null;
-    var s = String(v == null ? '' : v).trim().replace(',', '.');
+    var s = String(v == null ? '' : v).trim()
+      .replace(/^(-?\d{1,3}(?:\.\d{3})+),(\d+)$/, function (a, b, c) {
+        return b.replace(/\./g, '') + '.' + c;
+      }).replace(',', '.');
     if (!s) return null;
     var n = parseFloat(s);
     return isFinite(n) ? n : null;
@@ -83,16 +86,16 @@
   /* Resistência: "10k" "4k7" "0,8" "100Ω" "1M" "2R2" → ohms. */
   function parseOhms(raw) {
     if (isOpen(raw)) return { open: true, ohms: null };
+    // v25.31: '10kΩ' perdia o k (Ω minúsculo não era removido) e
+    // '10mΩ' é miliohm, não megaohm
+    var milli = /^\s*(\d+(?:[.,]\d+)?)\s*m[Ωω]\s*$/.test(String(raw || ''));
     var s = String(raw == null ? '' : raw).trim().toLowerCase()
-      .replace(',', '.').replace(/ohms?|Ω/g, '').trim();
+      .replace(',', '.').replace(/ohms?|[Ωω]/g, '').trim();
     var m = s.match(/^([\d.]+)\s*([kmr])?\s*(\d+)?$/);
-    if (!m) {
-      var n = num(s);
-      return { open: false, ohms: n };
-    }
+    if (!m) return { open: false, ohms: null }; // negativo/lixo = inválido
     var base = parseFloat(m[1]);
     if (!isFinite(base)) return { open: false, ohms: null };
-    var mult = m[2] === 'k' ? 1e3 : m[2] === 'm' ? 1e6 : 1;
+    var mult = milli ? 1e-3 : m[2] === 'k' ? 1e3 : m[2] === 'm' ? 1e6 : 1;
     if (m[2] && m[3]) base = parseFloat(m[1] + '.' + m[3]);
     return { open: false, ohms: base * mult };
   }

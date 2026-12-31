@@ -102,3 +102,8 @@ assert.ok(rep.includes('placa.brd') && rep.includes('CC1 0,42'));
 assert.deepStrictEqual(C.sanitizeLog(null), []);
 
 console.log('charge.test.js OK');
+
+// v25.31 regressão: mV/mA são milésimos
+assert.strictEqual(C.interpret({ source: 'jack', vin: '19500mV' }).status, 'ok');
+assert.ok(!JSON.stringify(C.interpret({ source: 'jack', vin: '19,5', chargeA: '850mA' })).includes('850 A'));
+console.log('regressão v25.31 charge ok');

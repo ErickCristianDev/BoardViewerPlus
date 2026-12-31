@@ -81,3 +81,16 @@ assert.strictEqual(B.netPath(board, 'SDA', 'NAO_EXISTE'), null);
 console.log('caminho entre redes ok:', path2.map(s => s.net).join(' → '));
 
 console.log('Todos os testes de bancada (v22) passaram ✔');
+
+// v25.31 regressão: mΩ≠MΩ, 12k é resistência, milhar pt-BR, negativo
+assert.strictEqual(B.parseMeasured('10mΩ').value, 0.01);
+assert.strictEqual(B.assess(null, B.parseMeasured('10mΩ')).status, 'short');
+assert.strictEqual(B.parseMeasured('10MΩ').value, 10000000);
+assert.deepStrictEqual(B.parseMeasured('12k').kind, 'resistance');
+assert.strictEqual(B.parseMeasured('12k').value, 12000);
+assert.strictEqual(B.parseMeasured('1.234,5 Ω').value, 1234.5);
+assert.strictEqual(B.resistorOhms('4R7'), 4.7);
+assert.strictEqual(B.resistorOhms('0R01'), 0.01);
+assert.strictEqual(B.resistorOhms('1M5'), 1500000);
+assert.strictEqual(B.assess(null, B.parseMeasured('-0,45 diodo')).status, 'info');
+console.log('regressão v25.31 bench ok');
